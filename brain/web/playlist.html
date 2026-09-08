@@ -177,6 +177,11 @@
     .arrange-position { color:var(--muted); font-variant-numeric:tabular-nums; }
     .track-facts,.effective-note { display:flex; flex-direction:column; color:var(--muted); font-size:12px; }
     .effective-note strong { color:var(--ink); }
+    .effective-note > span { white-space:pre-wrap; overflow-wrap:anywhere; }
+    .song-note-editor summary { cursor:pointer; color:var(--ink); padding:7px 0; font-weight:600; }
+    .song-note-editor textarea { display:block; width:100%; min-height:150px; box-sizing:border-box; resize:vertical; }
+    .song-note-editor button { margin:4px 2px 4px 0; }
+    .song-note-editor p { line-height:1.4; }
     .transition-card { width:calc(100% - 32px); margin:5px 16px; display:grid; grid-template-columns:30px minmax(190px,1fr) minmax(100px,.5fr) minmax(160px,1fr); align-items:center; gap:10px; min-height:52px; text-align:left; border-style:dashed; background:#f8fbfa; color:var(--ink); }
     .transition-card small { display:block; color:var(--muted); }
     .transition-card.is-overridden { border-style:solid; border-color:var(--green); }
@@ -352,6 +357,7 @@
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end">
               <button type="button" id="back-curate">← Back to curate</button>
+              <a href="#arrange" title="Open Arrange, then Edit playback note on a song">Edit song playback notes → Arrange</a>
               <button type="button" id="refresh-finalized" title="Reload crate + rewrite playlist.json from the enabled set">Refresh list</button>
               <button type="button" id="rescan-tags" title="Re-read tags/filenames for the set (picks up renames like Many Man→Many Men)">Rescan titles/paths</button>
               <button type="button" id="sync-mixxx" title="Pull BPM/key already in Mixxx's DB into claw-dj">Sync from Mixxx</button>

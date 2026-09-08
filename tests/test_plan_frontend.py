@@ -51,6 +51,7 @@ checkbox.dataset = {selectTrack: 'c'};
 element('arrange-root').querySelectorAll = selector =>
   selector === 'input[data-select-track]' ? [checkbox] : [];
 const snapshot = {
+  slug: 'saved-plan',
   tracks: ['a', 'b', 'c'].map(track_id => ({track_id, title: `Song ${track_id}`})),
   bunches: [{bunch_id: 'run', label: 'Proven run', enabled: true,
     span: {start: 0, end: 1}, track_ids: ['a', 'b']}],
@@ -60,6 +61,7 @@ const snapshot = {
 let reads = 0;
 const context = vm.createContext({
   document: {getElementById: element, addEventListener() {}},
+  window: {addEventListener() {}},
   client: {async refreshPlan(slug) {
     assert.equal(slug, 'saved-plan'); reads++; return snapshot;
   }},
@@ -109,6 +111,12 @@ setImmediate(async () => {
             capture_output=True, text=True, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    @skipUnless(shutil.which("node"), "node is not installed")
+    def test_song_note_editor_behavior(self):
+        result = subprocess.run([shutil.which("node"), str(ROOT / "tests/song_notes_frontend.cjs")],
+                                cwd=ROOT, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_playlist_integrates_picker_above_workflow_and_arrange_hash_tab(self):
         html = (WEB / "playlist.html").read_text()
