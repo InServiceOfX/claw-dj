@@ -11,6 +11,18 @@ unreliable despite dedicated worker, 50ms unchanged. No listening acceptance
 inferred. Saved JSON unchanged, no auto playback. Details
 `docs/requirements/requests/2026-11-18-incoming-lead-12.md`.
 
+## Curate scan meter and log (2026-11-27, branch `fix/scan-stops-check-again`)
+
+- Rebased onto master. Backend recovery is master's (`scan_pid`, dead/legacy owner
+  recovery, R8–R11 in `prompts/brain/library_index_Python.prompt`); the branch's
+  older Oct 15 backend was dropped in favour of it.
+- New here: `brain/web/playlist.html` Curate shows a scan meter and a terminal-style
+  log under **Check for new music** (Discovering → Reading tags → Finishing → Done /
+  Stopped), driven only by existing `/api/ingest` fields.
+- Story: `user_stories/story__when_a_scan_stops_i_can_check_for_new_music_again.md`
+  (linked from the mount story). Tests: `tests/test_collection_frontend.py`,
+  `tests/test_scan_status_lock.py` (dead pid releases, live pid stays).
+
 ## 2026-11-18 — Automatic crossfader preview
 
 Ernest wants AI-operated Mixxx, not manual crossfader use. Optional

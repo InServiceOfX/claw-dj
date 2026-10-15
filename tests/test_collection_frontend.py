@@ -20,6 +20,9 @@ class CollectionPickerFrontendTest(TestCase):
         html = (WEB / "playlist.html").read_text()
         self.assertLess(html.index('id="collection-picker"'), html.index('id="add-root"'))
         self.assertIn('aria-live="polite"', html[html.index('id="collection-picker"'):])
+        self.assertLess(html.index('id="scan"'), html.index('id="scan-deck"'))
+        self.assertIn('id="scan-log"', html)
+        self.assertIn('role="progressbar"', html)
         self.assertIn("import './collection_picker.js'", (WEB / "arrange.js").read_text())
 
     def test_new_collection_requires_estimate_and_confirmation_before_scan(self):

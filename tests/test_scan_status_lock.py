@@ -1,6 +1,7 @@
 """Status polls must not fight a long scan for a schema write lock."""
 from __future__ import annotations
 
+import os
 import sqlite3
 import tempfile
 import threading
@@ -29,6 +30,38 @@ class ScanStatusLockTests(unittest.TestCase):
             self.assertEqual(status["discovered"], 10)
             self.assertEqual(status["processed"], 3)
             self.assertFalse(status.get("locked"))
+
+    def test_dead_scan_process_releases_the_button(self) -> None:
+        dead_pid = 2**22
+        while library_index._pid_alive(dead_pid):
+            dead_pid += 1
+        with tempfile.TemporaryDirectory() as directory:
+            index = Path(directory) / "library.sqlite3"
+            with library_index.connect(index) as db:
+                db.execute(
+                    "UPDATE scan_state SET running=1, discovered=28000, processed=0, "
+                    "scan_pid=? WHERE id=1",
+                    (dead_pid,),
+                )
+                db.commit()
+            status = library_index.scan_status(index)
+        self.assertEqual(status["running"], 0)
+        self.assertIn("Nothing is scanning", status["error"])
+        self.assertIsNone(status["scan_pid"])
+
+    def test_live_scan_process_stays_running(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            index = Path(directory) / "library.sqlite3"
+            with library_index.connect(index) as db:
+                db.execute(
+                    "UPDATE scan_state SET running=1, discovered=10, processed=1, "
+                    "scan_pid=? WHERE id=1",
+                    (os.getpid(),),
+                )
+                db.commit()
+            status = library_index.scan_status(index)
+        self.assertEqual(status["running"], 1)
+        self.assertEqual(status["processed"], 1)
 
     def test_scan_status_returns_placeholder_when_database_is_locked(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

@@ -4,6 +4,12 @@
 
 `clawdj ctl` now supports `list [GROUP]`, `ensure-decks 2|3|4`, `load`, `effects` and `select-effect UNIT SLOT ID` against the matching Mixxx review branch. The `clawdj` Rust library implements the same operations. These are primitives, not automatic changes to an existing mix plan. `clawdj/examples/mixxx_decks.rs` (under `core-rust`) is the driver for Mixxx's isolated `DeckCounts/RustMixerTest` acceptance suite. See the fork's `docs/control-api-mixer.md` for commands and verification limits. No real-session or listening approval is implied.
 
+## Curate scan meter and log (2026-11-27)
+
+Branch `fix/scan-stops-check-again`, rebased onto master. Curate shows a meter and a
+scan log while scanning; scan recovery itself is master's `scan_pid` owner recovery.
+Story: `story__when_a_scan_stops_i_can_check_for_new_music_again.md`.
+
 ## Latest — incoming lead 10/12 allowed; severe FX stall remains
 
 Ernest requested lead10/12, native and Python preview now permit 0..16 beats;

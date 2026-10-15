@@ -61,9 +61,25 @@
     .missing { color:var(--red); }
     .empty { padding:30px 18px; color:var(--muted); text-align:center; }
     .notice { min-height:24px; margin-top:10px; color:var(--muted); }
-    .ingest { display:flex; align-items:center; justify-content:space-between; gap:18px; padding:14px; margin-bottom:12px; border:1px solid var(--line); background:var(--panel); }
+    .ingest { display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:18px; padding:14px; margin-bottom:12px; border:1px solid var(--line); background:var(--panel); }
     .ingest h2 { margin-bottom:3px; }
     .ingest-detail { color:var(--muted); }
+    .scan-deck { flex:1 0 100%; background:#121417; color:#e7fff4; border-radius:12px; padding:14px 14px 12px; box-shadow:inset 0 0 0 1px #2c3b34, 0 10px 24px rgba(18,20,23,.08); }
+    .scan-deck-top { display:grid; grid-template-columns:minmax(120px,160px) minmax(0,1fr) auto; gap:12px; align-items:center; }
+    .scan-phase { font:12px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing:.12em; text-transform:uppercase; color:#78d7ac; }
+    .scan-meter { position:relative; height:10px; border-radius:99px; background:#24302c; overflow:hidden; }
+    .scan-meter-fill { position:absolute; left:0; top:0; bottom:0; width:0; border-radius:inherit; background:linear-gradient(90deg,#0e4d36,#8ef0c4); transition:width .45s ease; }
+    .scan-meter.is-finding .scan-meter-fill { width:28%; transition:none; animation:scan-comet 1.5s ease-in-out infinite; }
+    @keyframes scan-comet { 0% { transform:translateX(-120%); } 100% { transform:translateX(380%); } }
+    .scan-count { text-align:right; font:13px/1.25 ui-monospace,SFMono-Regular,Menlo,monospace; font-variant-numeric:tabular-nums; color:#f4fff9; }
+    .scan-count small { display:block; margin-top:3px; color:#7f9c8e; font-size:11px; letter-spacing:.04em; }
+    .scan-log { margin:12px 0 0; max-height:148px; overflow:auto; font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace; color:#b7ead3; white-space:pre-wrap; }
+    .scan-deck.is-live .scan-log::after { content:"▍"; color:#78d7ac; animation:scan-caret 1s steps(1) infinite; }
+    @keyframes scan-caret { 50% { opacity:0; } }
+    @media (max-width:720px) {
+      .scan-deck-top { grid-template-columns:1fr auto; }
+      .scan-phase { grid-column:1 / -1; }
+    }
     .collection-picker { padding:14px; margin-bottom:12px; border:1px solid var(--line); background:var(--panel); }
     .collection-picker-row { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:8px; }
     .collection-picker-row select { min-width:240px; }
@@ -289,6 +305,16 @@
           <input id="add-root" type="text" placeholder="/Volumes/.../Music/NewFolder" style="min-width:220px" aria-label="Add a music folder to scan">
           <button id="add-root-btn" title="Add a new folder as a scan root, then scan it">Add music folder</button>
           <button id="scan">Check for new music</button>
+        </div>
+        <div class="scan-deck" id="scan-deck" hidden>
+          <div class="scan-deck-top">
+            <div class="scan-phase" id="scan-phase">Idle</div>
+            <div class="scan-meter" id="scan-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Music scan progress">
+              <div class="scan-meter-fill" id="scan-meter-fill"></div>
+            </div>
+            <div class="scan-count"><span id="scan-figure">0</span><small id="scan-elapsed"></small></div>
+          </div>
+          <pre class="scan-log" id="scan-log" aria-live="polite"></pre>
         </div>
       </div>
       <div class="brain picks-anchor" id="brain-panel">
@@ -551,14 +577,95 @@
       el('artist').innerHTML = '<option value="">All artists</option>' + state.meta.artists.map(a => `<option>${esc(a)}</option>`).join('');
       el('artist').value = currentArtist;
     }
+    const scanLog = [];
+    let scanLogPhase = '';
+    let scanSeenDiscovered = null;
+    let scanSeenProcessed = null;
+    function scanClock() {
+      return new Date().toLocaleTimeString([], { hour12: false });
+    }
+    function scanElapsed(startedAt) {
+      if (!startedAt) return '';
+      const seconds = Math.max(0, Math.round(Date.now() / 1000 - startedAt));
+      const minutes = Math.floor(seconds / 60);
+      return `${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+    }
+    function pushScanLine(text, progress) {
+      const line = `${scanClock()}  ${text}`;
+      if (progress && scanLog.progress) scanLog[scanLog.length - 1] = line;
+      else {
+        scanLog.push(line);
+        scanLog.progress = Boolean(progress);
+      }
+      if (scanLog.length > 80) scanLog.splice(0, scanLog.length - 80);
+      const log = el('scan-log');
+      log.textContent = scanLog.join('\n');
+      log.scrollTop = log.scrollHeight;
+    }
+    function renderScanDeck(data) {
+      const deck = el('scan-deck');
+      const running = Boolean(data.running);
+      const discovered = Number(data.discovered || 0);
+      const processed = Number(data.processed || 0);
+      const show = running || Boolean(data.error) || Boolean(data.finished_at);
+      deck.hidden = !show;
+      if (!show) return;
+      deck.classList.toggle('is-live', running);
+      const finding = running && processed === 0;
+      const reading = running && processed > 0 && discovered > processed;
+      const finishing = running && discovered > 0 && processed >= discovered;
+      let phase = 'Done';
+      if (data.error && !running) phase = 'Stopped';
+      else if (finding) phase = 'Discovering';
+      else if (reading) phase = 'Reading tags';
+      else if (finishing) phase = 'Finishing';
+      el('scan-phase').textContent = phase;
+      const meter = el('scan-meter');
+      const fill = el('scan-meter-fill');
+      meter.classList.toggle('is-finding', finding);
+      if (finding) {
+        fill.style.width = '';
+        meter.removeAttribute('aria-valuenow');
+        meter.setAttribute('aria-valuetext', `${discovered.toLocaleString()} audio files found. Total still unknown.`);
+        el('scan-figure').textContent = `${discovered.toLocaleString()} found`;
+      } else {
+        const pct = discovered ? Math.min(100, Math.round((processed / discovered) * 100)) : (running ? 0 : 100);
+        fill.style.width = `${data.error && !running ? 0 : pct}%`;
+        meter.setAttribute('aria-valuenow', String(pct));
+        meter.setAttribute('aria-valuetext', `${processed.toLocaleString()} of ${discovered.toLocaleString()} files`);
+        el('scan-figure').textContent = discovered
+          ? `${processed.toLocaleString()} / ${discovered.toLocaleString()}`
+          : '0';
+      }
+      el('scan-elapsed').textContent = running ? scanElapsed(data.started_at) : (data.error ? 'needs another run' : 'complete');
+      if (phase !== scanLogPhase) {
+        scanLogPhase = phase;
+        const folder = (data.roots || []).join(', ') || 'the music folder';
+        if (finding) pushScanLine(`walk started · ${folder}`);
+        else if (reading) pushScanLine(`${processed.toLocaleString()} unchanged · reading tags for ${(discovered - processed).toLocaleString()} file(s)`);
+        else if (finishing) pushScanLine('writing the index');
+        else if (data.error) pushScanLine(`stopped · ${data.error}`);
+        else pushScanLine(`${data.new_count || 0} new · ${data.changed_count || 0} changed · ${data.unchanged_count || 0} unchanged`);
+      }
+      if (finding && discovered !== scanSeenDiscovered) {
+        scanSeenDiscovered = discovered;
+        pushScanLine(`discovering · ${discovered.toLocaleString()} audio files`, true);
+      } else if ((reading || finishing) && processed !== scanSeenProcessed) {
+        scanSeenProcessed = processed;
+        pushScanLine(`reading · ${processed.toLocaleString()} / ${discovered.toLocaleString()}`, true);
+      }
+    }
     async function loadIngest() {
       const data = await api('/api/ingest');
       const roots = (data.roots || []).map(path => path.split('/').pop()).join(' + ');
+      renderScanDeck(data);
       if (data.error) el('ingest-detail').textContent = `Scan failed: ${data.error}`;
       else if (data.running) {
-        const counts = `${data.processed || 0}/${data.discovered || '?'} files`;
+        const counts = data.processed
+          ? `${(data.processed || 0).toLocaleString()}/${(data.discovered || 0).toLocaleString()} files`
+          : `${(data.discovered || 0).toLocaleString()} audio files found`;
         el('ingest-detail').textContent = data.locked
-          ? `Scanning ${roots || 'configured folders'}… ${counts} (index busy — progress updates when free; watch the terminal for live lines)`
+          ? `Scanning ${roots || 'configured folders'}… ${counts} (index busy — progress updates when free)`
           : `Scanning ${roots || 'configured folders'}… ${counts}`;
       }
       else if (data.finished_at) el('ingest-detail').textContent = `${data.new_count} new · ${data.changed_count} changed · ${data.unchanged_count} unchanged · ${data.untagged_count} need tags`;

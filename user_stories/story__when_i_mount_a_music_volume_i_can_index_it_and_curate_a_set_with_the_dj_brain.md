@@ -60,6 +60,9 @@ routine “check for new music” stays cheap after the first full index.
      `N new · N changed · N unchanged · N need tags` and the
      `Scanned folders: …` line, with a **Check for new music** button that
      runs the incremental re-check above.
+   - A stopped, crashed, or unfinished scan does not keep that button
+     disabled. That recovery is
+     `story__when_a_scan_stops_i_can_check_for_new_music_again.md`.
 
 ## Out of scope for this story
 
