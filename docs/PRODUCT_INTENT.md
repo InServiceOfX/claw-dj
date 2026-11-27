@@ -1,5 +1,61 @@
 # Product Intent (PRD)
 
+## 2026-11-18 — Fix timing transport, preserve the liked music
+
+Explicit request to fix repeated .70/lead4/fade44 failures: repair GUI-thread
+control transport, not50ms/30ms thresholds, cues, faders, FX strength or plan.
+Dedicated runtime worker required; GUI-owned FX setters use high-priority events
+and ACK only after application. No autoplay or repeat-until-pass. Idle timing
+improved and synthetic tests passed; no active-playback certification. Restart
+exposed saved AirPlay unavailable; ask human output rather than silently switch
+speakers/HDMI. Plan hash/defaults and callout remain unchanged. See
+[repair/evidence](requirements/requests/2026-11-18-combo1-control-worker-timing.md).
+
+## Latest refinement — preserve liked combo1, expose audition controls
+Human likes seam3 combo1 and requests more strength/earlier B entry/fade speed. Preview-only --fx-wet0..0.70, --incoming-lead-beats0..8, --incoming-fade-beats16..64; lead0 default separation stays, positive lead explicitly authorizes bounded foreground overlap without key/sync/cue nudges. Temporary CENTER orientations avoid an inaudible B or CF-cut A; restore on incoming CF side. Independent stream cleanup hardening and negative-bar validation accompany controls. Original full-plan JSON remains unchanged until a requested result is accepted. Repeated successful and failed attempts prove current musical feedback is distinct from unresolved122.7/118.8ms RTT reliability. No retries/wider50ms, playback/render/source changes or approval claims for new parameter combinations. Request2026-11-17-combo1-preview-controls.md.
+
+
+## Current correction — rejected forced Say I overlaps (2026-11-17)
+Ernest explicitly rejects both local seams' off-count/vocal-clashing/late-fade sound and ACK109.9/148.4ms failures. Do not force overlap, guess a half-beat jump, use an already naturally fading outro or call a software pass approval. Use earlier phrase candidates and outgoing Echo+HPF, gentle16+beat exit THEN gentle clean intro entry (no foreground bed overlap), preserve one-shot callout/unrelated seams. Real same-JSON short preview,50ms strict calibrated source-epoch automation; no playback auto-retry/no claim underlying API stalls fixed. Old approved-excerpt wet.50 preference is NOT approval of new seam/record. No recording/versions/commits/pushes. Current request:2026-11-17-rejected-say-i-handoffs.md.
+
+
+## Latest authorized WIP scope — combo1 full-plan transition (2026-11-17)
+Ernest now explicitly asks to USE combo1 as a transition in the named existing full mix (or a later alternate-song section), not just play an isolated accent. Apply outgoing-only Echo/HPF wet.50 to Say I instrumental -> full vocal, preserve the call-out overlay and other seams. Full mix uses a real dispatch; short exact-event preview, no song-length ride. .50 preferred/.55 optional/.60 excessive on the earlier excerpt; no genre-wide or two-track approval inferred. Combos2/3 off, second EQ video research-only. No recording/source or global-note edits/versions/commits/pushes. Spec/evidence: docs/requirements/requests/2026-11-17-combo1-full-plan-handoff.md. This explicitly supersedes older no-integration limitations, not transport/reliability caveats.
+
+
+## Combo1 listening correction — stronger explicit wet trials, 2026-11-17
+
+Ernest dislikes wet.20 and likes.35/.40 on the Say I excerpt; allow stronger
+explicit trials up to.70, recommend.50 next, preserve default.20 and all other
+settings/source/timing safeguards. Intermittent late ACKs remain unresolved and
+must not be hidden by raising deadlines. Source tutorial is a phrase-end FX demo,
+not proof of a two-song recipe; a handoff needs separate A/B authoring/listening.
+No full-plan promotion. [Feedback/request](requirements/requests/2026-11-17-combo1-stronger-wet-and-transition-context.md).
+
+## Say I WIP — human call-out role / individual combo auditions, 2026-11-17
+
+Ernest explicitly authorizes direct edits to the named Christina Milian/Cool & Dre
+experiment plan, without saved versions until requested. The short Say I (Call Out)
+is a one-shot overlay over another recording, never a standalone foreground song.
+Preserve originals, hard notes and unrelated handoffs; try the three existing
+combos one at a time, beginning with echo+HPF. No automatic approval or global
+library-note changes. [Current request](requirements/requests/2026-11-17-say-i-callout-and-combo-one.md).
+Runtime/actual failed-live evidence: plan `authoring/README.md`; no successful
+baseline or combo1 listening verdict yet.
+
+## Three DJ combos as empirical experiments — authorized 2026-11-17
+
+Ernest authorizes the three Phil Harris combos as opt-in original-source Mixxx
+experiments for hip-hop/R&B, with parameterized iterations and matched baselines.
+A tutorial or genre comment is a hypothesis, not listening approval. Preserve
+existing mixes, source restrictions, normal gentle fades and originals; no
+automatic plan promotion or recording. A second 16-bar EQ-blending reference is
+research-only in this pass. Source intent:
+[original request](requirements/requests/2026-11-17-phil-harris-three-combos.md),
+[authorization/empirical clarification](requirements/requests/2026-11-17-phil-harris-eq-reference.md)
+and `intents/intent__users-ernestyeung-openclaw-workspace-data-public-e6818f63.md`.
+Experiment guide: [EXPERIMENTAL_FX_COMBOS.md](EXPERIMENTAL_FX_COMBOS.md).
+
 ## One-shot first pass and continuing agent refinement — accepted 2026-10-06
 
 A casual listener selects songs, feel and a DJ brain and presses Build mix plan
@@ -506,3 +562,19 @@ Usage: [OBS_AGENT_CONTROL.md](OBS_AGENT_CONTROL.md).
 > 5. The live runner refuses a plan containing an abrupt exit that is not marked as Ernest's deliberate request, naming each transition, before anything plays.
 > Beat juggling and same-song handoffs of identical material keep their existing exemptions.
 <!-- pdd-intent-entry:no-abrupt-cut-offs-echo-cut-and-brake-exits-only-22291d42:end -->
+
+<!-- pdd-intent-entry:users-ernestyeung-openclaw-workspace-data-public-e6818f63:start -->
+## /Users/ernestyeung/.openclaw/workspace/Data/Public/Videos/TikTok for...
+
+- Intent event: [`docs/intents/intent__users-ernestyeung-openclaw-workspace-data-public-e6818f63.md`](intents/intent__users-ernestyeung-openclaw-workspace-data-public-e6818f63.md)
+- Change kind: `add`
+- Supersedes: none
+- Scope: `existing_pdd_change`
+- Technology: `python, rust`
+
+> /Users/ernestyeung/.openclaw/workspace/Data/Public/Videos/TikTok for this file in there: Download.mp4 help me rename it into an appropriate filename, I got the video from here: https://www.tiktok.com/@djphilharris/video/7697287199431216406?is_from_webapp=1&sender_device=pc&web_id=7691175570239751694 then, for claw-dj repo, here /Users/ernestyeung/.openclaw/workspace/repos/claw-dj parse this video for audio transcript and screenshots and take a "cluster" around when he actually shows you in the video how to do a DJ technique on the deck. And then after parsing, implement Rust and if necessary Python functions to do these techniques on mixxx please with claw-dj please.
+>
+> and while these are techniques for electronic music, we could try it for hip-hop and rnb. and these techniques are subject or the Rust/PYthon AI tools in claw-dj are subject to our iterative testing please. there should be 3 techniques
+>
+> or "combos"
+<!-- pdd-intent-entry:users-ernestyeung-openclaw-workspace-data-public-e6818f63:end -->

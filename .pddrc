@@ -1,6 +1,45 @@
 version: "1.0"
 
 contexts:
+  control_api_rust:
+    paths: ["*core/control_api*"]
+    defaults:
+      outputs:
+        code:
+          path: "core-rust/clawdj/src/control_api.rs"
+  fx_handoff_python:
+    paths: ["*hands/fx_handoff*"]
+    defaults:
+      outputs:
+        code:
+          path: "hands/fx_handoff.py"
+  fx_handoff_rust:
+    paths: ["*core/fx_handoff*"]
+    defaults:
+      outputs:
+        code:
+          path: "core-rust/clawdj/src/fx_handoff.rs"
+  callout_overlay_python:
+    paths: ["*hands/callout_overlay*"]
+    defaults:
+      outputs:
+        code:
+          path: "hands/callout_overlay.py"
+
+  fx_combos_python:
+    paths: ["*hands/fx_combos*"]
+    defaults:
+      outputs:
+        code:
+          path: "hands/fx_combos.py"
+
+  fx_combos_rust:
+    paths: ["*core/fx_combos*"]
+    defaults:
+      outputs:
+        code:
+          path: "core-rust/clawdj/src/fx_combos.rs"
+
   pitch_play_python:
     paths: ["*hands/pitch_play*"]
     defaults:

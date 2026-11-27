@@ -84,6 +84,12 @@ LIVE_RUNNER_MARKERS = (
     "hands/audition_transition.py",
     "hands.stem_layer",
     "hands/stem_layer.py",
+    "hands.fx_combos",
+    "hands/fx_combos.py",
+    "phil_harris_combos.py",
+    "audition_combo.py",
+    "hands.pitch_play",
+    "hands/pitch_play.py",
 )
 
 EXIT_REFUSED = 2
@@ -283,6 +289,31 @@ def _grid_beat(grid: dict, seconds: float) -> int:
     return int(round((float(seconds) - float(grid["first_beat_seconds"])) * float(grid["grid_bpm"]) / 60.0))
 
 
+def preview_fx_overrides(plan: dict, number: int, *, wet=None, incoming_lead_beats=None, incoming_fade_beats=None, crossfade_start_beats=None, crossfade_beats=None) -> dict:
+    """Copy only the selected FX recipe. No source cue, phase or plan-file writes."""
+    import copy
+    from hands.fx_handoff import config
+
+    overrides = {k: v for k, v in dict(wet=wet, incoming_lead_beats=incoming_lead_beats,
+                                      incoming_fade_beats=incoming_fade_beats, crossfade_start_beats=crossfade_start_beats, crossfade_beats=crossfade_beats).items() if v is not None}
+    if not overrides:
+        return plan
+    result = copy.deepcopy(plan)
+    indexes = _transition_indexes(result.get("events") or [])
+    if not 1 <= number <= len(indexes):
+        raise AuditionError(f"no transition {number}")
+    event = result["events"][indexes[number - 1]]
+    if not isinstance(event.get("fx_combo"), dict) or not event["fx_combo"].get("entry_after_fade"):
+        raise AuditionError("FX entry controls require an explicit echo_filter_exit transition; other seams unchanged")
+    event["fx_combo"].update(overrides)
+    try:
+        config(event)
+    except (TypeError, ValueError) as error:
+        raise AuditionError(str(error)) from error
+    event["notes"] = "PREVIEW-ONLY overrides (saved plan unchanged): " + json.dumps(overrides) + ". Authored default notes below may describe different timing. " + (event.get("notes") or "")
+    return result
+
+
 def plan_audition(
     plan: dict,
     number: int,
@@ -296,6 +327,8 @@ def plan_audition(
     lead-in placement on the outgoing grid, any approximations made, and the
     event list handed to ``_run_events``.
     """
+    if type(lead_bars) is not int or lead_bars < 1 or type(tail_bars) is not int or tail_bars < 0:
+        raise AuditionError("lead-bars must be an integer >=1; tail-bars must be an integer >=0")
     if plan.get("execution_mode"):
         raise AuditionError(
             f"this plan is a {plan['execution_mode']} performance, not a transition-by-transition "
@@ -547,6 +580,11 @@ def describe(spec: dict, *, plan_path: Path | str | None = None) -> list[str]:
         f"[audition] {tr.get('technique')}, {tr.get('transition_beats')} beats, "
         f"moves: {', '.join(tr.get('moves') or []) or 'none'}"
     )
+    if tr.get("fx_combo"):
+        fx = tr["fx_combo"]
+        from hands.fx_handoff import entry_description
+        mode = entry_description(tr, fx)
+        lines.append(f"[audition] EXPERIMENT {fx['name']}, wet{fx.get('wet', .5)}: {mode}; outgoing-only FX; same full-plan handler")
     if out["bpm_target"] is not None:
         tempo = f"held at {out['bpm_target']:.2f} BPM ({out['tempo_reason']})"
     elif out["native_bpm"]:
@@ -698,6 +736,8 @@ def run_audition(
     # Mandatory source ends apply here exactly as in a full run.
     prepared = prepare_plan(plan, dry_run=dry_run)
     spec = plan_audition(prepared, number, lead_bars=lead_bars, tail_bars=tail_bars)
+    from hands.fx_handoff import validate_events as validate_fx_handoffs
+    validate_fx_handoffs(spec["events"])
     for line in describe(spec, plan_path=plan_path):
         print(line)
     if dry_run:
@@ -765,10 +805,30 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--nudge-ms", type=float, default=None, metavar="MS",
                         help="try this incoming nudge instead of the plan's incoming_nudge_ms "
                              "(positive = incoming hits earlier; 0 = none; the plan file is not changed)")
+    parser.add_argument("--fx-wet", type=float, default=None, help="preview-only Echo wet 0..0.75")
+    parser.add_argument("--incoming-lead-beats", type=float, default=None, help="preview-only 0..16 beats before outgoing fade finishes; >0 deliberately overlaps source beds")
+    parser.add_argument("--incoming-fade-beats", type=float, default=None, help="preview-only incoming rise 16..64 beats; 24 is slower than 16")
+    parser.add_argument("--crossfade-start-beats", type=float, default=None, help="automatic crossfader start, beats after outgoing fade begins; requires --crossfade-beats")
+    parser.add_argument("--crossfade-beats", type=float, default=None, help="automatic crossfader full-travel duration 16..64 beats; routes decks left/right")
     args = parser.parse_args(argv)
+    if args.lead_bars < 1 or args.tail_bars < 0:
+        parser.error("--lead-bars must be >=1; --tail-bars must be >=0")
+    has_fx_overrides = any(v is not None for v in (args.fx_wet,args.incoming_lead_beats,args.incoming_fade_beats,args.crossfade_start_beats,args.crossfade_beats))
+    if has_fx_overrides and (args.transition is None or args.list):
+        parser.error("FX preview controls require --transition N (not --list)")
 
     plan_path = resolve_plan_argument(args.plan)
     plan = load_executable_plan(plan_path)
+    if has_fx_overrides:
+        try:
+            plan = preview_fx_overrides(plan, args.transition, wet=args.fx_wet,
+                                       incoming_lead_beats=args.incoming_lead_beats,
+                                       incoming_fade_beats=args.incoming_fade_beats,
+                                       crossfade_start_beats=args.crossfade_start_beats,
+                                       crossfade_beats=args.crossfade_beats)
+        except AuditionError as error:
+            parser.error(str(error))
+        print("[audition] FX overrides for this preview ONLY; saved full plan unchanged")
     if args.nudge_ms is not None and args.transition is not None:
         from hands.run_mix_plan import MAX_NUDGE_MS
 
@@ -821,9 +881,13 @@ def main(argv: list[str] | None = None) -> int:
     except AuditionRefused as error:
         print(f"[audition] refused ({error.code}): {error}")
         return EXIT_REFUSED
-    except (AuditionError, CueVerificationError) as error:
+    except (AuditionError, CueVerificationError, ValueError) as error:
         print(f"[audition] error: {error}")
         return EXIT_REFUSED
+    except RuntimeError as error:
+        print(f"[audition] error: {error}")
+        print("[audition] cleanup attempted; verify decks stopped if cleanup reported a failure")
+        return 1
     except KeyboardInterrupt:
         return EXIT_STOPPED
     finally:

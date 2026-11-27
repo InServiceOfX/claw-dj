@@ -705,17 +705,17 @@ def read_source_clock(mixxx: MixxxControl, group: str, duration: float, grid: di
     return seconds, (before+after)/2
 
 
-def wait_for_source_anchor(mixxx: MixxxControl, event: dict) -> None:
+def wait_for_source_anchor(mixxx: MixxxControl, event: dict, *, ready_beats: float = .35) -> None:
     """Wait on original source time, irrespective of earlier load/counter delays."""
     try:
-        _wait_for_source_anchor(mixxx, event)
+        _wait_for_source_anchor(mixxx, event, ready_beats=ready_beats)
     except CueVerificationError:
         raise
     except Exception as error:
         raise CueVerificationError(f'source-clock read failed: {error}') from error
 
 
-def _wait_for_source_anchor(mixxx: MixxxControl, event: dict) -> None:
+def _wait_for_source_anchor(mixxx: MixxxControl, event: dict, *, ready_beats: float = .35) -> None:
     target = source_clock_anchor(event)
     if target is None:
         raise ValueError('missing source-clock anchor')
@@ -727,7 +727,9 @@ def _wait_for_source_anchor(mixxx: MixxxControl, event: dict) -> None:
     if abs(mixxx.get(group, 'file_bpm') - float(grid['grid_bpm'])) > .01:
         raise CueVerificationError('source-clock grid changed since the blend was measured')
     # Return shortly before the desired beat, for the existing next-edge gate.
-    ready = target - .35 * 60 / float(grid['grid_bpm'])
+    if not math.isfinite(ready_beats) or not .35 <= ready_beats <= 4:
+        raise ValueError('source-clock preparation lead must be .35..4 beats')
+    ready = target - ready_beats * 60 / float(grid['grid_bpm'])
     start = mixxx.get(group, 'playposition') * duration
     if not math.isfinite(start) or not 0 <= start < target:
         raise CueVerificationError('source-clock fade anchor already missed; no rewind attempted')
@@ -1614,6 +1616,9 @@ def perform_opener_effect(mixxx: MixxxControl, event: dict, *, port: int) -> Non
 
 def perform_transition(mixxx: MixxxControl, event: dict, *, port: int) -> None:
     """Execute one beat-anchored transition with continuous instrument curves."""
+    if "fx_combo" in event:
+        from hands.fx_handoff import perform as perform_fx_handoff
+        return perform_fx_handoff(mixxx, event, port)
     from_deck = int(event["from_deck"])
     to_deck = int(event["to_deck"])
     beats = int(event.get("transition_beats", 16))
@@ -2072,6 +2077,32 @@ def start_at_transition(events: list[dict], number: int) -> list[dict]:
     return resumed
 
 
+def stop_failed_run(mixxx: MixxxControl) -> None:
+    """Best-effort legacy failure stop on an independent, unsubscribed stream."""
+    from hands.fx_handoff import cleanup_control
+    errors = []
+    try:
+        with cleanup_control(mixxx) as cleanup:
+            for deck in (1, 2):
+                try:
+                    cleanup.set(deck_group(deck), "play", 0)
+                except Exception as error:
+                    errors.append(str(error))
+            try:
+                stopped = all(cleanup.get(deck_group(d), "play") == 0 for d in (1, 2))
+            except Exception as error:
+                errors.append(str(error))
+                stopped = False
+            if stopped:
+                neutralize_deck_effects(cleanup, (1, 2))
+            else:
+                errors.append("deck stops unverified")
+    except Exception as error:
+        errors.append(str(error))
+    if errors:
+        print("WARNING: failed-run cleanup incomplete; stop decks manually: " + "; ".join(errors), flush=True)
+
+
 def run_plan(
     plan: dict, *, port: int, dry_run: bool, max_events: int | None, record: bool = False,
     source_map: dict | None = None, start_at: int | None = None,
@@ -2089,6 +2120,10 @@ def run_plan(
         raise ValueError('--source-map requires an explicit source performance plan')
     from hands.source_cutoffs import prepare_plan
 
+    from hands.callout_overlay import validate_plan as validate_callout_plan
+    validate_callout_plan(plan)
+    from hands.fx_handoff import validate_events as validate_fx_handoffs
+    validate_fx_handoffs(plan.get("events", []))
     plan = prepare_plan(plan, dry_run=dry_run)
     events = plan["events"]
     check_gentle_blends(events)
@@ -2123,15 +2158,10 @@ def run_plan(
             we_started_recording = start_recording(mixxx)
         try:
             _run_events(mixxx, events, expected_bpms, port=port)
-        except CueVerificationError:
-            # A strict load failure must not strand the outgoing deck live
-            # without a runner. Legacy cue behavior is untouched by default.
-            for deck in (1, 2):
-                try:
-                    mixxx.set(deck_group(deck), "play", 0)
-                except Exception:
-                    pass
-            neutralize_deck_effects(mixxx, (1, 2))
+        except Exception:
+            # Any failed live event (including a callout) must not strand an
+            # outgoing deck live without its runner. Legacy successful paths stay unchanged.
+            stop_failed_run(mixxx)
             raise
         except KeyboardInterrupt:
             # Ctrl-C only kills this script -- Mixxx itself is a separate
@@ -2139,22 +2169,24 @@ def run_plan(
             # told to stop. Stop both explicitly instead of leaving music
             # running with nothing driving it.
             print("\n\nstopped by user -- stopping both decks")
-            for deck in (1, 2):
-                try:
-                    mixxx.set(deck_group(deck), "play", 0)
-                except Exception:
-                    pass
-            # A blend stopped midway can leave a filter closed or an EQ band
-            # killed; the next run (or a human) would inherit it (2026-10-02:
-            # deck 1 stuck at super1 0.13 made a later run sound muffled).
-            neutralize_deck_effects(mixxx, (1, 2))
+            stop_failed_run(mixxx)
         finally:
             if we_started_recording:
                 print("\nstopping recording…")
-                stop_recording(mixxx)
+                from hands.fx_handoff import cleanup_control
+                with cleanup_control(mixxx) as cleanup:
+                    stop_recording(cleanup)
 
 
 def _run_events(mixxx: MixxxControl, events: list[dict], expected_bpms: dict, *, port: int) -> None:
+    from hands.callout_overlay import validate_plan as validate_callout_plan
+    validate_callout_plan({"events": events})
+    from hands.fx_handoff import session_for_events
+    with session_for_events(mixxx, events, port):
+        _run_events_impl(mixxx, events, expected_bpms, port=port)
+
+
+def _run_events_impl(mixxx: MixxxControl, events: list[dict], expected_bpms: dict, *, port: int) -> None:
     pending_preload: dict | None = None
     for i, event in enumerate(events, 1):
         op = event["op"]
@@ -2197,7 +2229,13 @@ def _run_events(mixxx: MixxxControl, events: list[dict], expected_bpms: dict, *,
             ))
         elif op == "play_body":
             if event.get('source_clock_anchor'):
-                wait_for_source_anchor(mixxx, event)
+                upcoming = next((e for e in events[i:] if e.get('op') == 'transition'), {})
+                if 'fx_combo' in upcoming and upcoming.get('from_deck') == event.get('deck'):
+                    # Preparation is not the fade: give SQL/hash/native guards a
+                    # full two beats, then the handoff waits on the SAME anchor.
+                    wait_for_source_anchor(mixxx, event, ready_beats=2.)
+                else:
+                    wait_for_source_anchor(mixxx, event)
                 continue
             beats = event.get("beats")
             seconds = float(event.get("seconds", 30))
@@ -2364,6 +2402,9 @@ def _run_events(mixxx: MixxxControl, events: list[dict], expected_bpms: dict, *,
                     )
             else:
                 time.sleep(seconds)
+        elif op == "callout_overlay":
+            from hands.callout_overlay import perform as perform_callout_overlay
+            perform_callout_overlay(mixxx, event)
         elif op == "preload_after_transition":
             pending_preload = event
         elif op == "transition":

@@ -1,0 +1,7 @@
+Maintain the synchronous clawdj loopback client in core-rust/clawdj/src/control_api.rs. Keep JSON-lines framing, TCP_NODELAY, finite read timeout, server error propagation, existing control and BeatWaiter API, dedicated-worker timing guard, and separate beat subscription connection.
+<contract_rules>
+R1 (MUST): Expose groups and keys for registered controls. A discovery result is not a promise of writability.
+R2 (MUST): ensure_decks supports 2..=4, never shrinks and verifies count. Before any deck-count write (including its legacy alias), refuse servers without the owner_thread_deck_count capability.
+R3 (MUST): List built-in manifest IDs and select an effect by id plus one-based unit/slot, never guess a visible index. Load per-deck fixture paths, send numeric set/get operations and ignore interleaved change events when awaiting replies.
+R4 (MUST NOT): Automatically connect to a performance session, alter existing performance plans or start playback on discovery. Python parity is not required.
+</contract_rules>

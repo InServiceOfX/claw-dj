@@ -47,6 +47,9 @@ litellm_cache.sqlite/
 
 # PDD generated scratch — regenerable from prompts/ + architecture.json
 examples/
+!core-rust/clawdj/examples/
+core-rust/clawdj/examples/*
+!core-rust/clawdj/examples/mixxx_decks.rs
 architecture.json.bak
 
 # per-plan working data (mix plans live under brain/data/, already ignored)

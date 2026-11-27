@@ -1,5 +1,25 @@
 # Lessons from hand-building a live mix
 
+## Rejected Say I overlap — 2026-11-17
+
+- One successful30second control run is NOT a ready full-mix handoff. Ernest
+  subsequently heard off-count/vocal-clashing music and repeated109.9/148.4ms
+  ACK aborts. Record the rejection above the earlier success, not another pass.
+- Check original energy BEFORE choosing exits. The Game instrumental's old
+  ~226s anchor was already deep in its natural fade (~-21dB at221s versus
+  -8..-9dB body). Available file duration is not useful outro headroom.
+- “Effect prepared” meant dry/unrouted: user heard none because old first
+  abort preceded the FX window, and --start-at3 played a different seam first.
+  Say which exact seam uses FX; emit actual acknowledged FX-active markers.
+- Do not force a crowded overlap or infer a half-beat jump from “off count”.
+  Separate gentle outgoing/incoming beds when the overlap is rejected; earlier
+  measured phrase candidates and native source epochs still need human ears.
+- Stage native preflight BEFORE the phrase gate. Starting a new epoch after
+  post-gate subprocess/readbacks silently shifts the handoff. Calibrate clocks,
+  include dispatch age in50ms, and refuse lateness; do not widen tolerances or
+  call TCP_NODELAY/reduced traffic a proven fix for GUI/API stalls.
+
+
 From the Mo Money segment, built live with Ernest over 2026-10-01..04: Diana
 Ross *I'm Coming Out* -> *Mo Money Mo Problems* -> Ariana Grande *Break Your
 Heart Right Back* -> back to Ross. Script:

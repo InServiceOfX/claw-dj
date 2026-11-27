@@ -41,6 +41,39 @@ class MixxxControlPortTest(unittest.TestCase):
         self.assertEqual(event["key"], "beat_active")
         self.assertEqual(event["value"], 1.0)
 
+    def test_interrupted_get_poisoned_socket_is_never_reused_for_cleanup(self):
+        class Sock:
+            def __init__(self, interrupt=False):
+                self.interrupt=interrupt;self.sent=[];self.closed=False
+            def sendall(self,payload):self.sent.append(payload)
+            def recv(self,n):
+                if self.interrupt:raise KeyboardInterrupt()
+                return b'{"ok":true,"value":1}\n'
+            def close(self):self.closed=True
+        old, fresh = Sock(True), Sock()
+        with patch("hands.mixxx_control.socket.create_connection", side_effect=[old,fresh]):
+            api=MixxxControl(port=12001)
+            with self.assertRaises(KeyboardInterrupt):api.get("[Channel1]","play")
+            self.assertTrue(old.closed)
+            from hands.mixxx_control import MixxxControlError
+            with self.assertRaisesRegex(MixxxControlError,"unusable"):
+                api.set("[EffectRack1_EffectUnit2]","mix",0)
+            self.assertEqual(len(old.sent),1)
+            with api.fresh() as independent:
+                self.assertEqual(independent.port,12001)
+                self.assertEqual(independent.get("[Channel1]","play"),1.)
+
+    def test_get_ack_without_value_is_protocol_error_not_keyerror(self):
+        from hands.mixxx_control import MixxxControlError
+        from unittest.mock import Mock
+        sock=Mock()
+        sock.recv.return_value=b'{"ok":true}\n'
+        with patch("hands.mixxx_control.socket.create_connection",return_value=sock):
+            api=MixxxControl()
+            with self.assertRaisesRegex(MixxxControlError,"GET reply missing value"):
+                api.get("[Channel1]","play")
+            sock.close.assert_called_once()
+
     def test_process_and_owned_listener_candidates(self) -> None:
         ps = "  12 /Applications/Mixxx.app/Contents/MacOS/Mixxx /Applications/Mixxx.app/Contents/MacOS/Mixxx\n  99 python python worker.py\n"
         self.assertEqual(mixxx_process_ids(ps_output=ps), [12])

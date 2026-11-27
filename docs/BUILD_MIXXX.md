@@ -8,6 +8,37 @@ Mixxx does NOT have this — you must build this fork, not `brew install
 mixxx` / `apt install mixxx`. No CMake flag gates it; it's compiled in
 whenever the binary exists, off unless you pass `--control-api-port`.
 
+## 2026-11-18 control timing build
+
+The current handoff requires ping `timing_thread:"dedicated"`, not merely an
+open port. Fork's network/control thread owns sockets/proxies and gain/clock
+operations; FX setters retain GUI ownership via high-priority events and reply
+only after the owner-thread handler, not before application. Track loads are
+asynchronous GUI operations. Native50ms and cue30ms remain strict.
+
+This machine's cached build is `build-arm64-make`; dependencies already present.
+CMake executable is currently absent, so the repair used offline cached
+moc/compiler/archive/link recipes (helper `/tmp/clawdj-build-control-worker.py`,
+log `/tmp/clawdj-mixxx-worker-build.txt`). No clean configure/download, no
+replacement of `/Applications/Mixxx.app`. 27 Qt control/server tests passed.
+
+Signed self-contained runtime: `repos/mixxxes/mixxx/build-arm64-make/stage/Mixxx.app`.
+When no other Mixxx is running, open from workspace:
+
+```bash
+open -a "$PWD/repos/mixxxes/mixxx/build-arm64-make/stage/Mixxx.app" \
+  --args --control-api-port 9995
+```
+
+Don't run a second instance or force-quit playing decks. Opening the old
+`/Applications` app later will be refused by combo1 preflight. Current restart
+is waiting at no-output startup dialog: saved AirPlay no longer in macOS device
+inventory. Ask the operator which output to use; do not choose speakers/HDMI,
+continue without outputs, or overwrite soundconfig silently. No music played.
+
+Full details/evidence: [timing repair request](requirements/requests/2026-11-18-combo1-control-worker-timing.md).
+Idle latency and synthetic tests are not active-playback/audible FX validation.
+
 ## macOS (arm64) — verified 2026-07-13 on this machine
 
 ```bash

@@ -24,6 +24,23 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
+    /// INTERNAL prepared two-source combo1 handoff; Python owns source/FX checks.
+    FxHandoff {
+        #[arg(long, default_value_t = clawdj::control_api::DEFAULT_PORT)]
+        port: u16,
+        #[arg(long)]
+        live: bool,
+        /// INTERNAL newline score -> READY -> clock calibration -> epoch barrier.
+        #[arg(long, requires = "live")]
+        arm: bool,
+    },
+    /// INTERNAL prepared-deck combo; use python -m hands.fx_combos for source checks/setup.
+    FxCombo {
+        #[arg(long, default_value_t = clawdj::control_api::DEFAULT_PORT)]
+        port: u16,
+        #[arg(long)]
+        live: bool,
+    },
     /// Internal prepared-deck cue instrument; use python -m hands.pitch_play for source validation/setup.
     PitchPlay {
         #[arg(long, default_value_t = clawdj::control_api::DEFAULT_PORT)]
@@ -138,6 +155,31 @@ enum VerseCommands {
 
 #[derive(Debug, Subcommand)]
 enum CtlCommands {
+    /// Discover groups, or keys in one exact group. Prints a JSON array.
+    List {
+        group: Option<String>,
+    },
+    /// Activate at least this many decks without a layout change.
+    EnsureDecks {
+        #[arg(value_parser = clap::value_parser!(u8).range(2..=4))]
+        count: u8,
+    },
+    /// List stable built-in effect IDs (JSON array).
+    Effects,
+    /// Select a built-in effect by ID in a one-based unit and slot.
+    SelectEffect {
+        unit: u8,
+        slot: u8,
+        id: String,
+    },
+    /// Load an audio file into an active deck, paused unless --play is passed.
+    Load {
+        #[arg(value_parser = clap::value_parser!(u8).range(1..=4))]
+        deck: u8,
+        path: PathBuf,
+        #[arg(long)]
+        play: bool,
+    },
     Get {
         group: String,
         key: String,
@@ -145,6 +187,7 @@ enum CtlCommands {
     Set {
         group: String,
         key: String,
+        #[arg(allow_negative_numbers = true)]
         value: f64,
     },
 }
@@ -218,6 +261,73 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
+        Commands::FxHandoff { port, live, arm } => {
+            if arm {
+                use clawdj::pitch_play::Clock;
+                use std::io::{BufRead, Write};
+                let mut input = std::io::stdin().lock();
+                let mut line = String::new();
+                input.read_line(&mut line)?;
+                let score: clawdj::fx_handoff::Score = serde_json::from_str(&line)?;
+                score.compile()?;
+                let mut api = clawdj::control_api::ControlApi::connect(port)?;
+                api.require_timing_worker()?;
+                let mut clock = clawdj::pitch_play::MonotonicClock::default();
+                clawdj::fx_handoff::prepare(&mut api, &score)?;
+                println!("{}", serde_json::json!({"ready":true}));
+                std::io::stdout().flush()?;
+                line.clear();
+                input.read_line(&mut line)?;
+                let request: serde_json::Value = serde_json::from_str(&line)?;
+                anyhow::ensure!(
+                    request == serde_json::json!({"op":"clock"}),
+                    "expected clock calibration"
+                );
+                println!("{}", serde_json::json!({"clock_seconds":clock.now()}));
+                std::io::stdout().flush()?;
+                line.clear();
+                input.read_line(&mut line)?;
+                let command: serde_json::Value = serde_json::from_str(&line)?;
+                let epoch = command
+                    .get("epoch")
+                    .and_then(|v| v.as_f64())
+                    .context("missing armed epoch")?;
+                anyhow::ensure!(
+                    epoch.is_finite() && epoch <= clock.now() + 0.01,
+                    "invalid/future armed epoch"
+                );
+                return clawdj::fx_handoff::execute_at(&mut api, &mut clock, &score, epoch);
+            }
+            let score: clawdj::fx_handoff::Score = serde_json::from_reader(std::io::stdin())
+                .context("fx-handoff expects Python-authorized prepared handoff JSON")?;
+            let events = score.compile()?;
+            if !live {
+                println!("{}", serde_json::to_string_pretty(&events)?);
+                return Ok(());
+            }
+            let mut api = clawdj::control_api::ControlApi::connect(port)?;
+            api.require_timing_worker()?;
+            clawdj::fx_handoff::execute(
+                &mut api,
+                &mut clawdj::pitch_play::MonotonicClock::default(),
+                &score,
+            )
+        }
+        Commands::FxCombo { port, live } => {
+            let score: clawdj::fx_combos::Score = serde_json::from_reader(std::io::stdin())
+                .context("fx-combo expects score JSON; use the Python source-validation wrapper")?;
+            let events = score.compile()?;
+            if !live {
+                println!("{}", serde_json::to_string_pretty(&events)?);
+                return Ok(());
+            }
+            let mut api = clawdj::control_api::ControlApi::connect(port)?;
+            clawdj::fx_combos::execute(
+                &mut api,
+                &mut clawdj::pitch_play::MonotonicClock::default(),
+                &score,
+            )
+        }
         Commands::PitchPlay { port, live } => {
             let score: clawdj::pitch_play::Score = serde_json::from_reader(std::io::stdin())
                 .context("pitch-play expects validated score JSON on stdin")?;
@@ -603,6 +713,27 @@ fn init_tracing() {
 fn run_ctl(command: CtlCommands, port: u16) -> Result<()> {
     let mut api = clawdj::control_api::ControlApi::connect(port)?;
     match command {
+        CtlCommands::List { group } => {
+            let names = match group {
+                Some(g) => api.keys(&g)?,
+                None => api.groups()?,
+            };
+            println!("{}", serde_json::to_string(&names)?);
+        }
+        CtlCommands::EnsureDecks { count } => api.ensure_decks(count)?,
+        CtlCommands::Effects => println!("{}", serde_json::to_string(&api.builtin_effects()?)?),
+        CtlCommands::SelectEffect { unit, slot, id } => {
+            api.select_builtin_effect(unit, slot, &id)?
+        }
+        CtlCommands::Load { deck, path, play } => {
+            let path = path.canonicalize()?;
+            api.load(
+                deck,
+                path.to_str()
+                    .ok_or_else(|| anyhow::anyhow!("expected UTF-8 track path"))?,
+                play,
+            )?;
+        }
         CtlCommands::Get { group, key } => {
             println!("{}", api.get(&group, &key)?);
         }

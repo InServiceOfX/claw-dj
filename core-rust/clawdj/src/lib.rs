@@ -1,6 +1,8 @@
 pub mod chroma;
 pub mod command;
 pub mod control_api;
+pub mod fx_combos;
+pub mod fx_handoff;
 pub mod gesture;
 pub mod live;
 pub mod midi;

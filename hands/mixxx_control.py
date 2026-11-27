@@ -42,6 +42,8 @@ class MixxxControlUnavailable(MixxxControlError):
 
 class MixxxControl:
     def __init__(self, host: str = "127.0.0.1", port: int = DEFAULT_PORT, timeout_s: float = 5.0):
+        self.host, self.port = host, port
+        self._broken = False
         self._sock = socket.create_connection((host, port), timeout=timeout_s)
         self._recv_buffer = b""
         self._pending_events: deque[dict] = deque()
@@ -55,6 +57,10 @@ class MixxxControl:
     def close(self) -> None:
         self._sock.close()
 
+    def fresh(self, *, timeout_s: float = 3.0) -> MixxxControl:
+        """Independent unsubscribed connection, notably for interruption cleanup."""
+        return MixxxControl(host=self.host, port=self.port, timeout_s=timeout_s)
+
     def _read_line(self) -> dict:
         while b"\n" not in self._recv_buffer:
             chunk = self._sock.recv(65536)
@@ -65,18 +71,31 @@ class MixxxControl:
         return json.loads(line)
 
     def _request(self, payload: dict) -> dict:
-        self._sock.sendall(json.dumps(payload).encode() + b"\n")
-        reply = self._read_line()
-        # Pushed subscription events can interleave with replies. Preserve
-        # them for events() instead of dropping them: losing a beat_active
-        # edge during the subscribe acknowledgement makes a long ride finish
-        # exactly one count late.
-        while "event" in reply:
-            self._pending_events.append(reply)
+        if self._broken:
+            raise MixxxControlError("control connection unusable after interrupted/failed request; use a fresh connection")
+        try:
+            self._sock.sendall(json.dumps(payload).encode() + b"\n")
             reply = self._read_line()
-        if not reply.get("ok"):
-            raise MixxxControlError(reply.get("error", "unknown control API error"))
-        return reply
+            # Preserve pushed edges interleaved before the request ACK.
+            while isinstance(reply, dict) and "event" in reply:
+                self._pending_events.append(reply)
+                reply = self._read_line()
+            if not isinstance(reply, dict) or not reply.get("ok"):
+                raise MixxxControlError(reply.get("error", "unknown control API error") if isinstance(reply, dict) else "invalid control reply")
+            if payload.get("op") == "get" and "value" not in reply:
+                raise MixxxControlError("GET reply missing value; control stream may be desynchronized")
+            return reply
+        except BaseException:
+            # No request IDs: once an exchange is interrupted we cannot safely
+            # associate its pending reply with a subsequent SET/GET. Never retry
+            # the mutation or reuse this stream, including during Ctrl-C cleanup.
+            self._broken = True
+            self.close()
+            raise
+
+    def capabilities(self) -> dict:
+        """Runtime server identity/capabilities, not a guessed installed version."""
+        return self._request({"op": "ping"})
 
     def ping(self) -> bool:
         return bool(self._request({"op": "ping"}).get("pong"))

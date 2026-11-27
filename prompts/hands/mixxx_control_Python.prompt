@@ -30,6 +30,7 @@ Maintain the stdlib-only Mixxx control client and safely discover the actual loc
 8. Discovery must not launch Mixxx, open a browser, initialize a desktop bridge, or start playback.
 9. `plan_control_port` reads `runtime.mixxx_control_port` defensively and returns `None` for absent or invalid metadata.
 10. Keep injectable process output, listener lookup, and probe seams so the safety behavior is deterministic and testable without live Mixxx.
+11. Server supports optional correlation IDs, but this synchronous client does not send/use them. Preserve pushed subscription events interleaved before request ACK. On any interrupted/failed request exchange (including KeyboardInterrupt/SystemExit/timeouts/invalid replies), poison and close that socket, propagate the exception; refuse ALL subsequent requests on it with explicit MixxxControlError, never blindly consume a pending ACK or retry a mutation. A GET ACK lacking value is an explicit protocol error, not KeyError('value'). Retain host/port and expose MixxxControl.fresh(*,timeout_s=3.0)->MixxxControl as an independent unsubscribed context-managed connection to same endpoint, notably for cleanup. New connections do not prove cleanup success: callers still verify target values. Expose capabilities()->dict via ping, preserving timing_thread and control_api_version so handoff can require actual running dedicated worker rather than infer one from binary filename. No actual live playback or implicit reconnect/retry loop.
 
 % Output
 
@@ -39,5 +40,5 @@ Maintain the stdlib-only Mixxx control client and safely discover the actual loc
 % Verification
 
 - Run `UV_CACHE_DIR=/private/tmp/claw-dj-uv-cache uv run python -m unittest tests/test_mixxx_control_port.py`.
-- Cover preferred success, validated non-default listener, unrelated service rejection, explicit override precedence, no-process, and running-without-API cases.
+- Cover preferred success, validated non-default listener, unrelated service rejection, explicit override precedence, no-process, and running-without-API cases; interleaved events; interrupted GET closes/poisons old socket so cleanup SET cannot consume pending reply; fresh same-endpoint client gets valid numeric readback; missing GET value is protocol error, not KeyError.
 - Live verification may call `python -m hands.mixxx_control discover --preferred 9995`; it must not start playback.

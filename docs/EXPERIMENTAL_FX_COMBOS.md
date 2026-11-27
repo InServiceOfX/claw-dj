@@ -1,0 +1,229 @@
+# Experimental Phil Harris combos — audition guide
+
+## 2026-11-18 — Rebuilt Mixxx worker required; resolve output first
+
+Handoff now refuses old GUI-thread API before writes. Rebuilt stage app is at
+`repos/mixxxes/mixxx/build-arm64-make/stage/Mixxx.app` (original installed app
+still old). Dedicated control worker + prioritized GUI-owned FX writes with ACK
+after application;50ms unchanged. Idle max GET5.087ms / same-value SET1.110ms,
+not an active-playback/FX-audibility pass. Startup currently blocked: saved
+AirPlay unavailable, human must choose output (Mac mini Speakers or U27P4K/HDMI,
+or reconnect AirPlay). Do not silently reconfigure, retry music, or run full set.
+263 Python/27 Qt tests + Rust workspace passed; no playback/plan/default edits.
+See [timing repair and evidence](requirements/requests/2026-11-18-combo1-control-worker-timing.md).
+
+## Latest — audible combo1 liked; bounded preview knobs
+Human says combo1 sounds good after current seam3/beat-ready-entry previews. Preview-only CLI --fx-wet .55; --incoming-lead-beats4 starts B one bar before outgoing gain0; --incoming-fade-beats24 slows B rise (always16+). Positive lead intentionally overlaps source beds via both temporary CENTER orientations; no sync/seek/key or old continuous CF recipe. Default full JSON stays wet.50/lead0/16+16. Fresh cleanup connections cover interrupted no-ID protocol streams and full-run Ctrl-C; synthetic tests only, not proof of original cleanup cause or real latency cure. Active-playback122.7/118.8/85.9ms RTT and sourcegate errors remain blockers; no50ms widening or retry-until-pass. New knobs unplayed by assistant; authoring guide/request2026-11-17-combo1-preview-controls.md has exact command.
+
+
+## Latest: old overlapping handoffs rejected, repair awaiting ears
+Current named plan seams3/4 now use earlier source candidates and separated16beat outgoing exit THEN16beat clean original-intro entry, A-only Echo/HPF wet.50 in last8exitbeats, only2beat filtered tail overlapping. No foreground beds/key bridge/sync; callout/unrelated seams preserved. Native is ARMED before source gate with calibrated epoch,50ms not relaxed; actual FX ACTIVE logs differ from preparation. Sporadic GUI/API stalls NOT proven fixed, no new live audition in repair pass. See named plan authoring/README.md and docs/requirements/requests/2026-11-17-rejected-say-i-handoffs.md; older “transport passed” overlap sections below are historical, not approval.
+
+
+## Current named-plan integration (2026-11-17)
+The Say I full-plan transition4 now dispatches a dedicated TWO-SOURCE echo_high_pass handoff at wet.50, not the standalone accent below. A-only FX, clean B,32beat transfer+2beat tail, original cue/source anchors; call-out earlier preserved. Short preview uses `.venv/bin/python -m hands.audition_transition --plan experiment-christina-milian-cool-dre-say-i-etc --transition 4 --lead-bars 2 --tail-bars 2` (`--dry-run` disconnects). One corrected-preparation live preview completed; human musical approval and full end-to-end run pending. .50 preferred/.55 optional/.60 too much on standalone excerpt. Known ACK latency unresolved,50ms retained. See plan authoring/README.md and scoped 2026-11-17-combo1-full-plan-handoff request; older integration prohibitions below are historical, combos2/3 still off.
+
+
+**Status: implemented / unheard. Not approved mix recipes.**
+
+The user explicitly wants empirical hip-hop/R&B iteration. Tutorial confidence,
+genre comments, stored grids and software tests are not listening approval.
+
+References:
+- [Three-combo source, transcript and screenshot clusters](research/PHIL_HARRIS_THREE_COMBOS.md)
+- [New EQ-blending reference — parsed only](research/PHIL_HARRIS_EQ_BLENDING.md)
+- [Independent acceptance story](../user_stories/story__try_three_dj_combos_empirically_on_hiphop_and_rnb.md)
+
+## What is implemented
+
+- `core-rust/clawdj/src/fx_combos.rs`: pure validated event compiler, injectable
+  monotonic-clock/control executor, absolute deadlines, preflight and stop path.
+- `hands/fx_combos.py`: original-source notes/hash checks, empty-deck reservation,
+  operator effect confirmations, decoder setup, Rust child lifecycle, native
+  source guards, verified eject/restoration and reconnect cleanup.
+- `clawdj fx-combo`: internal prepared-deck JSON protocol. Default compiles only;
+  **never bypass the Python wrapper for live original music**.
+- `docs/live_experiments/phil_harris_combos.py`: portable library lookups for two
+  candidate recordings, with native stored BPM and explicit effect phase offset.
+- PDD sources: `prompts/core/fx_combos_Rust.prompt` and
+  `prompts/hands/fx_combos_Python.prompt`, mapped in `.pddrc`/`architecture.json`.
+- Shared audition process guard recognizes these experiments and pitch-play so
+  transition auditions do not silently take their decks.
+
+Modes:
+
+| Mode | Behavior |
+|---|---|
+| `baseline` | Same duration, 16-beat linear entry/exit, no effects |
+| `echo_high_pass` | Echo default 0.75 **beats**, triangular HPF excursion returning to neutral |
+| `slip_filter` | Explicit experimental slip-loop-roll adaptation with filter, 1-beat held/1-beat released pattern; roll size adjustable |
+| `echo_fader` | Echo default 0.25 **beats** plus rhythmic channel-volume gates; requires `--deliberate-cuts` |
+
+Every mode fades in over 16 beats, runs an 8-beat effect/control window, then
+fades out over 16 beats. The grid phase offset delays the effect window and
+final fade only; it never shifts an iconic source 0:00 intro. Normal faders
+remain gentle. Only mode3's local effect window uses deliberately fast gates.
+The pattern is a testable adaptation, not a reconstruction of every hand motion
+in the TikTok. No automatic two-song transitions, sync, harmonic matching,
+phrase inference or mix-plan integration is implied.
+
+## Build and inspect without playback
+
+From repository root:
+
+```bash
+(cd core-rust && cargo build --release -p clawdj-cli --offline)
+.venv/bin/python -m hands.fx_combos --help
+
+.venv/bin/python docs/live_experiments/phil_harris_combos.py \
+  --song hiphop --combo baseline --dry-run
+.venv/bin/python docs/live_experiments/phil_harris_combos.py \
+  --song hiphop --combo echo_high_pass --dry-run
+.venv/bin/python docs/live_experiments/phil_harris_combos.py \
+  --song rnb --combo slip_filter --dry-run
+.venv/bin/python docs/live_experiments/phil_harris_combos.py \
+  --song rnb --combo echo_fader --deliberate-cuts --dry-run
+```
+
+The example resolves exact available originals (refuses duplicate ambiguity):
+- `hiphop`: **50 Cent — In Da Club**, studio-album copy of *Get Rich or Die Tryin'*,
+  stored native grid ~90.016813 BPM, first tick 0.260862s.
+- `rnb`: **Joe — All That I Am**, 1997 album copy, stored grid ~84.362614 BPM,
+  first tick 0.347143s.
+
+Both start at original source0:00 by default. This is a short illustrative
+excerpt, not a production verse-ending exit. Stored first ticks do not prove
+snare identity or count1. Adjust `--cue-seconds` and `--phase-offset-seconds`
+after hearing it, without moving an existing approved mix cue. The source-end
+flag defaults to60s; the entire audition plus a two-beat safety margin must fit
+strictly inside it. Authoritative decoder BPM must match the requested BPM
+within0.1; no hidden tempo change.
+
+Eight real-source dry runs (baseline +3 modes ×2 songs) succeeded, saved outside
+Git in workspace
+`Data/Public/Videos/TikTok/djphilharris_7697287199431216406_analysis/auditions/`.
+Each includes exact source hash, score and event schedule. These contain local
+source paths and should stay local. The software does not save a verdict.
+
+For another exact indexed recording use `python -m hands.fx_combos --source ...
+--cue-seconds ... --source-end-seconds ... --bpm ... --combo ...`. No music paths
+are hardcoded in shared code.
+
+## Live setup: do not skip
+
+1. Stop all decks; disable AutoDJ; stop other mix/audition processes. Deck3 must
+   be **empty**, not merely paused. No takeover. This is a standalone experiment,
+   not a mid-set command. Ctrl-C/SIGTERM joins/stops the child and attempts cleanup.
+2. Keep a safe monitoring/master level. The audition's channel peak defaults to
+   .3; that is not loudness normalization or a hearing-safety guarantee.
+3. For echo modes reserve an effect unit/slot (configurable `--unit`/`--slot`,
+   defaults2/3). Load **Echo manually**. Enable the unit and disable other slots
+   in that unit. Its mix_mode must be0 (Dry/Wet); that control does NOT choose
+   pre/post-fader insertion. Remove other deck/sampler/microphone/aux/master/
+   headphone routes from the unit. The tool refuses shared/unknown routes; it
+   does not silently reconfigure them. The selected deck's route is saved/set/
+   restored. No magic numeric effect-list index is used.
+4. Visually verify the actual effect is Echo and confirm its post-fader tail
+   behavior for this setup. `loaded=1` proves only that some effect is loaded.
+   Supply `--confirm echo --confirm post_fader` only after that inspection.
+5. For filter modes verify the selected deck's QuickEffect chain is a high/low
+   pass filter with neutral .5 and HPF to the right. Then `--confirm filter`.
+   A customized QuickEffect chain cannot be inferred from `super1` alone.
+6. Live `slip_filter` additionally requires that the **whole recording** is
+   allowed by current hard DJ notes. Rolling temporarily substitutes/disables
+   native guard loops; a roll release restores points but not loop enable in
+   this Mixxx source. The scheduler re-enables the guard after releases and
+   mutes/stops before abort release. If the whole original is not allowed,
+   live slip is refused even when the selected excerpt itself is allowed.
+   This is a deliberate safety limitation, not a reason to weaken source rules.
+
+Read-only check on 2026-11-17 found four stopped decks, AutoDJ off, deck3 empty,
+and **EffectUnit2/Effect3 empty**. No effects were loaded/reconfigured and no
+song played. Set up Echo first; do not add confirmation flags to bypass that.
+Filter-chain identity and audible post-fader behavior also remain unverified.
+
+## Listening update — stronger wet and unresolved timing (2026-11-17)
+
+On the named Say I instrumental excerpt, Ernest dislikes wet.20 and prefers
+.35/.40. Explicit wet range is now0..0.70, default remains.20; next trial.50,
+then.60 if useful. Feedback.35/filterpeak.65/volume.3/source rules unchanged.
+Larger wet is a Dry/Wet proportion, not more feedback or a longer echo.
+Rust and plan-local wrapper enforce the expanded bound. Main mix unchanged.
+User logs show BOTH successful runs and sporadic58.7–109.5ms deadline failures;
+restart did not establish a fix. Keep50ms threshold, treat aborted runs as
+incomplete, and do not promote into a two-track transition until reliable.
+Native cleanup reported all decks stopped/selected deck ejected/FX restored.
+
+The tutorial demonstrates a phrase-end FX treatment, not an explicit two-song
+handoff recipe. Current single-track runner reverses the filter and disables
+Echo before its later final fade. A two-track application needs separate authoring:
+A-only effects, backbeat/phrase-matched B entry,16+beat gentle handoff, intentional
+A tail clearance and no unnecessary filter/FX on B. No call-out-as-song change.
+
+## First controlled audition
+
+Start with the baseline; this one needs no effect confirmations:
+
+```bash
+.venv/bin/python docs/live_experiments/phil_harris_combos.py \
+  --song hiphop --combo baseline --live
+```
+
+Then, **after the setup above**, run the same excerpt:
+
+```bash
+.venv/bin/python docs/live_experiments/phil_harris_combos.py \
+  --song hiphop --combo echo_high_pass --live \
+  --confirm echo --confirm filter --confirm post_fader
+```
+
+Repeat on `--song rnb` only after judging the first trial. Mode2:
+`--combo slip_filter --confirm filter --live`. Mode3:
+`--combo echo_fader --deliberate-cuts --confirm echo --confirm post_fader --live`.
+
+Adjust one variable: `--wet`, `--feedback`, `--echo-beats`, `--filter-peak`,
+`--roll-size`, `--gate-beats`, `--effect-beats`, `--phase-offset-seconds`, or the
+chosen source excerpt. `--fade-beats` never below16. A lateness failure is a
+refusal, not permission to raise timing tolerance until bad timing passes.
+
+Listen for lyric intelligibility, lost bass/body, hat/snare clarity, echo-tail
+clutter, click-free gating, slip return and phrase fit. With slower R&B, try
+less wet/filter depth and fewer repetitions first; these are hypotheses, not
+approved defaults. A successful house trial does not prove R&B fit, nor does
+one failed R&B excerpt disprove the entire genre.
+
+Record the exact source/hash, native-vs-half-time BPM convention, cue, phase,
+score, baseline, single changed parameter, measured issues and Ernest's verdict:
+**unheard / revise / reject / keep-for-this-excerpt**. No verdict has yet been
+recorded. Only integrate after explicit listening approval and a separate
+request to change the full mix.
+
+## Containment and limitations
+
+Original source only; no rendering, recording, library-note edits, saved cues,
+master controls or existing plans are changed. A bounded native source loop
+contains ordinary playback during a stalled/disconnected scheduler; it can
+repeat indefinitely rather than become silent. Roll guard behavior is weaker
+and therefore limited to unrestricted recordings. A persistent control outage
+can defeat mute/stop/eject: the tool reports cleanup errors and cannot promise
+silence. Stop Mixxx manually if that occurs. SIGKILL/power loss cannot run Python
+cleanup. Control acknowledgments are not sample-accurate audible synchronization
+or proof of faithful Pioneer effect topology.
+
+## Evidence and PDD status
+
+See tests/test_fx_combos.py, core-rust/clawdj/tests/fx_combos.rs and the shared
+synthetic score fixture. Tests cover source restrictions, matched baseline,
+finite validation, gentle fades, explicit gates, pulse pairing, prepared-state
+refusal, absolute deadlines, late ACK/stall abort and cleanup/failure recovery.
+Three prompts pass strict deterministic contract lint. No live/listening result
+or semantic generation certificate is claimed.
+
+The approved PDD intent apply preserved the original request/Product Intent but
+timed out after45s before generation completed (local-only boundary). Scoped
+new prompts/mappings and agent-authored code/tests were then materialized and
+reviewed explicitly. Scoped sync dry-run reported **zero discovered units**,
+not success. Baseline attempts failed because base/head lack
+`.pdd/repository-id`. Do not claim full PDD synchronization/certification or
+silently initialize/migrate repository identity to hide this unrelated tooling
+blocker. No commit/push occurred. Original logs remain in the local archive.

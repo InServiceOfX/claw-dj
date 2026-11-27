@@ -1,5 +1,14 @@
 [
   {
+    "reason": "Hands-free Rust mixer operation across two to four decks.",
+    "description": "Local control transport, discovery, capability-gated deck setup and built-in effect selection.",
+    "dependencies": [],
+    "priority": 1,
+    "filename": "core/control_api_Rust.prompt",
+    "filepath": "core-rust/clawdj/src/control_api.rs",
+    "tags": ["core", "mixer", "automation"]
+  },
+  {
     "reason": "Every other module in the feature exchanges plan identity, revision tokens, bunch records, transition overrides and provenance; without one shared vocabulary each would re-spell them and drift.",
     "description": "Pure stdlib shared types, no I/O and no imports outside the standard library. Frozen dataclasses PlanMeta, PlanPaths, Rev, Bunch, OrderConstraints, TransitionOverride, EffectiveNote. PlanStatus is a StrEnum of exactly wip|ready|archived ('wip' is PRD-sourced from 'work in progress'; 'ready' and 'archived' are design-sourced and must not be back-attributed to the PRD). Author is a StrEnum of human|agent|llm ('llm' is PRD-sourced from 'work with an LLM'). Actor is a StrEnum of gui|cli|agent and is a DISTINCT type from Author that must never be merged despite both containing 'agent': actor is which surface issued the write, author is who composed the content, so an LLM driving the CLI is actor=cli, author=llm and collapsing them makes that case unrepresentable. TransitionOverride fields: from_track_id, to_track_id, technique?, beats?, showcase_move?, effects?, note?, author?, state (active|orphaned); author is optional so records written before the field existed round-trip as None rather than raising. PlanPaths has exactly 10 members: root, plan_json, selection, exclusions, playlist, mix_plan, notes, bunches, transitions, journal. slugify() NFKD-normalizes then reduces to a lowercase kebab slug; validate_slug() raises on anything else; header_safe() strips CR/LF because http.server's send_header does not validate them and display_name is free-form user text. RESERVED_SLUGS = {'active','trash'} plus a leading-dot rule: slugify('Active') must NOT return 'active' but route through the same -2/-3 collision path as a duplicate name, because a slug of 'active' collides with both the /api/plans/active route and plan_paths.resolve()'s active.json read.",
     "dependencies": [],
@@ -3201,7 +3210,7 @@
   },
   {
     "reason": "Ernest wants to audit a built mix transition by transition live in Mixxx, stepping forward and back, instead of sitting through a multi-hour mix or trusting an ffmpeg render that does not reproduce the live runner's starting point.",
-    "description": "Live audition of one built transition: lead-in placed from the ride's phase_anchor on the outgoing grid (previous fade, skips and backbeat nudges included), incoming cued from the plan's own load/preload event, outgoing tempo/pitch as the runner would hold them, then the full runner's _run_events for start, play_body, the plan's transition event, a short tail and stop_all. CLI with dry run and listing; refuses a running mix or playing decks; a child-process session for the playlist editor's Arrange Previous / Next / Replay / Stop. Replaces the deprecated brain/preview_transitions.py render. Live only; no rendered audio, no plan writes.",
+    "description": "Live audition of one built transition: lead-in placed from the ride's phase_anchor on the outgoing grid (previous fade, skips and backbeat nudges included), incoming cued from the plan's own load/preload event, outgoing tempo/pitch as the runner would hold them, then the full runner's _run_events for start, play_body, the plan's transition event, a short tail and stop_all. CLI with dry run and listing; refuses a running mix or playing decks; a child-process session for the playlist editor's Arrange Previous / Next / Replay / Stop. Replaces the deprecated brain/preview_transitions.py render. Live only; no rendered audio, no plan writes. Optional preview-only combo1 wet0..0.70, incoming lead0..8 and incoming fade16..64; positive lead explicitly permits foreground overlap, otherwise preserve separated default. Reject negative preview bars and unsupported knobs before discovery.",
     "dependencies": ["hands/mixxx_control_Python.prompt"],
     "priority": 53,
     "filename": "hands/audition_transition_Python.prompt",
@@ -3218,6 +3227,51 @@
     ], "classes": [
       {"name": "AuditionSession", "signature": "(*, popen=subprocess.Popen, python: str | None = None, cwd: Path = REPO_ROOT, silence=silence_decks, log_lines: int = 40)", "methods": ["start(*, plan_path, number, port, lead_bars=8, tail_bars=16, take_over=False, info=None) -> dict", "stop(timeout_s=8.0) -> dict", "status() -> dict", "is_playing() -> bool"]}
     ]}}
+  },
+  {
+    "reason": "Try combo1 as a real two-source handoff in the existing full mix, not merely standalone metadata.",
+    "description": "Explicit transition.fx_combo with full-original authorization, verified reserved effect setup, joined Rust handoff, source epoch and50ms ceiling. Channel-fader exit separates beds by default; explicit bounded incoming lead/fade controls allow intentional preview overlap using temporary CENTER orientations restored on incoming crossfader side. Fresh independent deck/FX cleanup connections avoid interrupted-stream ACK confusion. Preserve other seams and callout overlay.",
+    "dependencies": ["core/fx_handoff_Rust.prompt", "hands/fx_combos_Python.prompt"],
+    "priority": 54,
+    "filename": "hands/fx_handoff_Python.prompt",
+    "filepath": "hands/fx_handoff.py",
+    "tags": ["hands", "transition", "combo1", "experimental"]
+  },
+  {
+    "reason": "One native timeline must coordinate the gentle A/B handoff with outgoing-only Echo and HPF.",
+    "description": "Prepared two-deck fx-handoff compiler/executor, bounded source guards and50ms ACK deadlines. Default separated channel fades; explicit0..8beat incoming lead/16..64beat rise with verified CENTER orientations, no sync/seek or continuous crossfader. Total horizon includes longest ramp/tail. Incoming continues on success, both stop on error, no fallback.",
+    "dependencies": ["core/fx_combos_Rust.prompt"],
+    "priority": 54,
+    "filename": "core/fx_handoff_Rust.prompt",
+    "filepath": "core-rust/clawdj/src/fx_handoff.rs",
+    "tags": ["core", "transition", "combo1", "experimental"]
+  },
+  {
+    "reason": "A human-declared short call-out must play once over its instrumental, never as an isolated foreground song.",
+    "description": "Explicit legacy-live callout_overlay event: validates traced source roles, complete original source and bed reserve, launches on source clock, waits for natural EOF, restores only overlay settings and refuses resurrection. Ordinary plans unchanged.",
+    "dependencies": ["hands/pitch_play_Python.prompt"],
+    "priority": 53,
+    "filename": "hands/callout_overlay_Python.prompt",
+    "filepath": "hands/callout_overlay.py",
+    "tags": ["hands", "callout", "overlay", "experiment"]
+  },
+  {
+    "reason": "Three Phil Harris combos are opt-in empirical hip-hop/R&B auditions, never automatically approved recipes.",
+    "description": "Source-validated standalone combo experiment wrapper with connection-free dry runs, explicit effect identity confirmations, empty-deck reservation, native guards and complete cleanup. Uses Rust compiler as schedule authority.",
+    "dependencies": ["core/fx_combos_Rust.prompt", "hands/pitch_play_Python.prompt"],
+    "priority": 52,
+    "filename": "hands/fx_combos_Python.prompt",
+    "filepath": "hands/fx_combos.py",
+    "tags": ["hands", "experimental", "fx-combos"]
+  },
+  {
+    "reason": "Deterministic experimental control scheduling reuses existing Mixxx DSP and TCP transport.",
+    "description": "Pure three-combo/baseline compiler and injected-clock/control executor. Absolute deadlines, source guards, zero-write preflight, mute/stop cleanup. Internal CLI is not original-source authorization.",
+    "dependencies": ["core/pitch_play_Rust.prompt"],
+    "priority": 51,
+    "filename": "core/fx_combos_Rust.prompt",
+    "filepath": "core-rust/clawdj/src/fx_combos.rs",
+    "tags": ["hands", "rust", "experimental", "fx-combos"]
   },
   {
     "reason": "Approved first pitch-play scope needs original-source restriction checks, explicit live authorization and complete deck lifecycle outside the timing loop.",

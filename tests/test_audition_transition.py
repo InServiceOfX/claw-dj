@@ -131,6 +131,56 @@ def identity_prepare(plan, **kwargs):
 
 
 class PlanAuditionTests(TestCase):
+    def test_reject_negative_lead_and_tail_instead_of_silent_clamp(self):
+        for kw in [dict(lead_bars=-1), dict(lead_bars=0), dict(tail_bars=-1), dict(lead_bars=True)]:
+            with self.assertRaises(AuditionError):
+                plan_audition(make_plan(), 1, **kw)
+
+    def test_fx_preview_controls_copy_selected_event_only_and_preserve_cue(self):
+        from hands.audition_transition import preview_fx_overrides, describe
+        import copy
+        plan = make_plan()
+        event = plan["events"][9]
+        event.update(technique="echo_filter_exit", transition_beats=16, moves=["eq_restore"],
+                     from_track_id="/synthetic/A.wav", to_track_id="/synthetic/B.wav",
+                     incoming_cue_seconds=19.445578, outgoing_anchor_seconds=182.567476,
+                     outgoing_phase_anchor=dict(grid_bpm=100,first_beat_seconds=.167476,planned_anchor_beat_index=304),
+                     fx_combo=dict(name="echo_high_pass",entry_after_fade=True,effects_xml="/synthetic/effects.xml",effect_start_beat=8,filter_rise_beats=4))
+        before = copy.deepcopy(plan)
+        new = preview_fx_overrides(plan,2,wet=.75,incoming_lead_beats=4,incoming_fade_beats=24,crossfade_start_beats=4,crossfade_beats=24)
+        self.assertEqual(plan,before)
+        self.assertEqual(new["events"][:9],plan["events"][:9])
+        self.assertEqual(new["events"][10:],plan["events"][10:])
+        self.assertEqual(new["events"][9]["incoming_cue_seconds"],19.445578)
+        self.assertEqual(new["events"][9]["outgoing_anchor_seconds"],182.567476)
+        self.assertEqual(new["events"][9]["fx_combo"]["wet"],.75)
+        self.assertEqual(new["events"][9]["fx_combo"]["crossfade_beats"],24)
+        for lead in (10, 12, 16):
+            earlier = preview_fx_overrides(plan,2,wet=.75,incoming_lead_beats=lead,incoming_fade_beats=32)
+            self.assertEqual(earlier["events"][9]["fx_combo"]["incoming_lead_beats"],lead)
+            self.assertEqual(earlier["events"][9]["incoming_cue_seconds"],19.445578)
+            self.assertEqual(plan,before)
+        spec = plan_audition(new,2)
+        self.assertEqual(spec["events"][2],new["events"][9])
+        self.assertIn("INTENTIONAL foreground overlap"," ".join(describe(spec)))
+        for kw in [dict(wet=.750001),dict(wet=.8),dict(wet=float("nan")),dict(crossfade_beats=8),dict(crossfade_start_beats=4),dict(crossfade_beats=24,crossfade_start_beats=17),dict(incoming_lead_beats=-1),
+                   dict(incoming_lead_beats=16.00001),dict(incoming_fade_beats=8),
+                   dict(incoming_fade_beats=True),dict(incoming_fade_beats=float("inf"))]:
+            with self.assertRaises(AuditionError):
+                preview_fx_overrides(plan,2,**kw)
+        with self.assertRaises(AuditionError):
+            preview_fx_overrides(plan,1,wet=.55)
+
+    def test_bad_cli_preview_parameters_fail_before_discovery(self):
+        from hands.audition_transition import main
+        with patch("hands.mixxx_control.discover_mixxx_control_port") as discover:
+            for flags in [["--lead-bars","-1"],["--incoming-lead-beats","4"],
+                          ["--transition","2","--incoming-lead-beats","17"]]:
+                with patch("hands.audition_transition.resolve_plan_argument",return_value=Path("/synthetic/mix_plan.json")), patch("hands.audition_transition.load_executable_plan",return_value=make_plan()), redirect_stdout(io.StringIO()), patch("sys.stderr",new_callable=io.StringIO):
+                    with self.assertRaises(SystemExit) as error:main(flags)
+                    self.assertEqual(error.exception.code,2)
+            discover.assert_not_called()
+
     def test_lead_in_seek_comes_from_the_phase_anchor_grid(self) -> None:
         spec = plan_audition(make_plan(), 1, lead_bars=8, tail_bars=16)
         out = spec["outgoing"]
@@ -152,6 +202,21 @@ class PlanAuditionTests(TestCase):
         self.assertEqual(second["setup"][2]["deck"], 1)
         self.assertEqual(second["setup"][2]["cue_seconds"], 5.0)
         self.assertEqual(second["incoming"]["cue_beat_index"], 8)
+
+    def test_beat_ready_entry_uses_same_exact_strict_cue_as_full_event(self) -> None:
+        plan = make_plan()
+        cue = 19.445578
+        plan["events"][5].update(cue_seconds=cue, cue_beat_index=32, cue_tolerance_ms=30)
+        transition = plan["events"][9]
+        transition.update(technique="echo_filter_exit", transition_beats=16,
+                          moves=["eq_restore"], incoming_cue_seconds=cue,
+                          fx_combo={"name": "echo_high_pass", "entry_after_fade": True, "wet": .5})
+        spec = plan_audition(plan, 2, lead_bars=2, tail_bars=2)
+        self.assertEqual(spec["setup"][2]["cue_seconds"], cue)
+        self.assertEqual(spec["setup"][2]["cue_tolerance_ms"], 30)
+        self.assertEqual(spec["incoming"]["cue_beat_index"], 32)
+        self.assertEqual(spec["transition"]["incoming_cue_seconds"], cue)
+        self.assertEqual(spec["events"][2], transition)
 
     def test_snare_align_and_phase_anchor_pass_through_unchanged(self) -> None:
         plan = make_plan()
@@ -325,6 +390,18 @@ class RunAuditionTests(TestCase):
             self.assertEqual(transitions[1]["incoming_nudge_ms"], -120.0)
             self.assertEqual(path.read_text(), before)
             self.assertIn("nudge for this run: -120 ms", output.getvalue())
+
+    def test_cli_reports_scheduler_failure_without_traceback_or_done(self, _prepare):
+        with TemporaryDirectory() as directory:
+            path=Path(directory)/"mix_plan.json"
+            path.write_text(json.dumps(make_plan()))
+            output=io.StringIO()
+            with redirect_stdout(output),patch.object(audition,"run_audition",side_effect=RuntimeError("Combo1 source-anchored scheduler exited 1; no legacy fallback")):
+                code=audition.main(["--plan",str(path),"--transition","1","--dry-run"])
+        self.assertEqual(code,1)
+        self.assertIn("[audition] error: Combo1",output.getvalue())
+        self.assertNotIn("[audition] done",output.getvalue())
+        self.assertIn("verify decks stopped",output.getvalue())
 
     def test_cli_reports_phase_failure_without_a_traceback(self, _prepare) -> None:
         with TemporaryDirectory() as directory:

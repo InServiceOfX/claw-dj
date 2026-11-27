@@ -1,0 +1,294 @@
+"""Synthetic sources and fake controls only; no personal DB, UI or playback."""
+import copy
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from unittest.mock import Mock,patch
+from hands import fx_handoff as handoff
+from hands import run_mix_plan as runner
+
+
+class Fake:
+    def __init__(self):
+        self.values={('[AutoDJ]','enabled'):0,('[Master]','num_decks'):4}
+        self.writes=[]
+        for d,duration,cue in [(2,213.44,190.2),(1,211.36,19.5884)]:
+            g=f'[Channel{d}]'
+            for k,v in [('play',0),('duration',duration),('track_samplerate',44100),('playposition',cue/duration),('loop_enabled',0),('loop_start_position',-1),('loop_end_position',-1),('volume',1),('mute',0),('quantize',1),('bpm',100)]:self.values[g,k]=v
+            self.values[f'[QuickEffectRack1_[Channel{d}]_Effect1]','loaded_effect']=1
+            self.values[f'[QuickEffectRack1_[Channel{d}]]','super1']=.5
+        self.values['[EffectRack1_EffectUnit2]','mix']=1
+        self.values['[EffectRack1_EffectUnit2]','enabled']=1
+        self.values['[EffectRack1_EffectUnit2]','group_[Channel2]_enable']=1
+    def capabilities(self):return dict(ok=True,pong=True,timing_thread='dedicated')
+    def get(self,g,k):return self.values.get((g,k),0)
+    def set(self,g,k,v):
+        self.writes.append((g,k,v))
+        if k=='loaded_effect':
+            if v==0:return # real Mixxx: zero selector is NOT unload
+            self.values[g,'loaded']=1
+            for p in ['parameter1','parameter2','parameter3','parameter4','button_parameter1','button_parameter2']:self.values[g,p+'_loaded']=1
+        if k=='clear' and v==1:
+            self.values[g,'loaded']=0;self.values[g,'loaded_effect']=0;self.values[g,'enabled']=0
+        self.values[g,k]=v
+
+
+class HandoffTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        root=Path(self.temp.name);chain=root/'effects/chains/Filter.xml';chain.parent.mkdir(parents=True)
+        chain.write_text('<EffectChain><SuperParameterValue>0.5</SuperParameterValue><Effects><Effect><Id>org.mixxx.effects.filter</Id><Parameters><Parameter><Id>hpf</Id><LinkType>LINKED_RIGHT</LinkType></Parameter></Parameters></Effect></Effects></EffectChain>')
+        manifest=root/'effects.xml'
+        manifest.write_text('<MixxxEffects><VisibleEffects><Effect><Id>org.mixxx.effects.filter</Id><BackendType>Built-In</BackendType></Effect><Effect><Id>org.mixxx.effects.echo</Id><BackendType>Built-In</BackendType></Effect></VisibleEffects><QuickEffectChains><ChainPresetName group="[Channel1]">Filter</ChainPresetName><ChainPresetName group="[Channel2]">Filter</ChainPresetName></QuickEffectChains></MixxxEffects>')
+        self.event=dict(op='transition',technique='smooth_blend',from_deck=2,to_deck=1,transition_beats=32,
+            moves=['sync','crossfade','eq_restore'],from_track_id='/synthetic/A.wav',to_track_id='/synthetic/B.wav',
+            incoming_cue_seconds=19.5884,outgoing_anchor_seconds=190.445578,outgoing_bpm=100,
+            outgoing_phase_anchor=dict(grid_bpm=100,first_beat_seconds=.245578,planned_anchor_beat_index=317),
+            fx_combo=dict(name='echo_high_pass',effects_xml=str(manifest),wet=.5))
+        self.real_child_execute=handoff.child_execute
+        self.real_sources=handoff.sources
+        self.originals=[(Path('/synthetic/A.wav'),213.44,44100,'hash'),(Path('/synthetic/B.wav'),211.36,44100,'hash')]
+        self.api=Fake()
+        for p in [patch.object(handoff,'sources',return_value=self.originals),patch.object(handoff,'ui_labels',return_value=['Echo']),patch.object(handoff.pp,'source_notes',return_value=''),patch.object(handoff.pp,'digest',return_value='hash'),patch.object(runner,'wait_for_source_anchor'),patch.object(runner,'wait_for_next_beat'),patch.object(runner,'read_source_clock',side_effect=[(190.3,.6),(190.45,.6)]),patch.object(handoff.subprocess,'run',return_value=Mock(returncode=0)),patch.object(handoff,'child_execute',side_effect=self.native_success)]:
+            p.start();self.addCleanup(p.stop)
+    def native_success(self,score,port,gate=None):
+        if gate:gate()
+        self.api.set('[Channel2]','play',0);self.api.set('[Channel1]','play',1)
+        self.api.set('[Channel2]','volume',0);self.api.set('[EffectRack1_EffectUnit2]','mix',0)
+        self.api.set('[Master]','crossfader',-1 if score['to_deck']==1 else 1)
+    def test_real_dispatch_and_session_success_leaves_incoming_live(self):
+        before={k:v for k,v in self.api.values.items() if k[0].startswith('[EffectRack')}
+        with redirect_stdout(io.StringIO()),patch.object(handoff,'child_execute',side_effect=self.native_success) as native:
+            with handoff.session_for_events(self.api,[self.event],9995):
+                self.api.values['[Channel2]','play']=1
+                runner.perform_transition(self.api,self.event,port=9995)
+                self.assertEqual(self.api.get('[Channel1]','play'),1)
+                self.assertEqual(self.api.get('[Channel2]','play'),0)
+                self.assertEqual(self.api.get('[Channel1]','loop_enabled'),0)
+                self.assertEqual(native.call_args.args[0]['wet'],.5)
+                self.assertEqual(native.call_args.args[0]['in_cue'],19.5884)
+        self.assertIn(('[EffectRack1_EffectUnit2_Effect3]','clear',1),self.api.writes)
+        self.assertEqual(self.api.get('[EffectRack1_EffectUnit2_Effect3]','loaded'),0)
+        for key,v in before.items():self.assertEqual(self.api.get(*key),v)
+    def test_child_error_stops_both_no_legacy_fallback_and_restores_unit(self):
+        with redirect_stdout(io.StringIO()),patch.object(handoff,'child_execute',side_effect=RuntimeError('late ACK')):
+            with self.assertRaisesRegex(RuntimeError,'late ACK'):
+                with handoff.session_for_events(self.api,[self.event],9995):
+                    self.api.values['[Channel2]','play']=1
+                    runner.perform_transition(self.api,self.event,port=9995)
+        for d in (1,2):self.assertEqual(self.api.get(f'[Channel{d}]','play'),0)
+        self.assertEqual(self.api.get('[EffectRack1_EffectUnit2_Effect3]','loaded'),0)
+    def test_keyboard_interrupt_cleanup(self):
+        with redirect_stdout(io.StringIO()),patch.object(handoff,'child_execute',side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                with handoff.session_for_events(self.api,[self.event],9995):
+                    self.api.values['[Channel2]','play']=1
+                    handoff.perform(self.api,self.event,9995)
+        self.assertEqual(self.api.get('[Channel2]','play'),0)
+        self.assertEqual(self.api.get('[Channel1]','play'),0)
+    def test_explicit_early_entry_centers_and_restores_both_orientations(self):
+        e=copy.deepcopy(self.event)
+        e.update(technique='echo_filter_exit',transition_beats=16,moves=['eq_restore'])
+        e['fx_combo'].update(entry_after_fade=True,effect_start_beat=8,filter_rise_beats=4,
+                             incoming_lead_beats=4,incoming_fade_beats=24,wet=.55)
+        self.api.values['[Channel1]','orientation']=0
+        self.api.values['[Channel2]','orientation']=2
+        def native(score,port,gate):
+            self.assertEqual(self.api.get('[Channel1]','orientation'),1)
+            self.assertEqual(self.api.get('[Channel2]','orientation'),1)
+            self.assertEqual(score['incoming_lead_beats'],4)
+            self.assertEqual(score['incoming_fade_beats'],24)
+            self.native_success(score,port,gate)
+        with patch.object(handoff,'child_execute',side_effect=native),redirect_stdout(io.StringIO()):
+            with handoff.session_for_events(self.api,[e],9995):
+                self.api.values['[Channel2]','play']=1
+                handoff.perform(self.api,e,9995)
+        self.assertEqual(self.api.get('[Channel1]','orientation'),0)
+        self.assertEqual(self.api.get('[Channel2]','orientation'),2)
+
+    def test_automatic_crossfade_routes_left_right_and_restores_center(self):
+        e=copy.deepcopy(self.event)
+        e.update(technique='echo_filter_exit',transition_beats=16,moves=['eq_restore'])
+        e['fx_combo'].update(entry_after_fade=True,effect_start_beat=8,filter_rise_beats=4,
+                             incoming_lead_beats=4,crossfade_start_beats=4,crossfade_beats=24)
+        self.api.values['[Channel1]','orientation']=1
+        self.api.values['[Channel2]','orientation']=1
+        self.api.values['[Master]','crossfader']=1
+        def native(score,port,gate):
+            self.assertEqual(self.api.get('[Channel1]','orientation'),0)
+            self.assertEqual(self.api.get('[Channel2]','orientation'),2)
+            self.assertEqual(score['crossfade_start_beats'],4)
+            self.assertEqual(score['crossfade_beats'],24)
+            self.native_success(score,port,gate)
+        with patch.object(handoff,'child_execute',side_effect=native),redirect_stdout(io.StringIO()):
+            with handoff.session_for_events(self.api,[e],9995):
+                self.api.values['[Channel2]','play']=1
+                handoff.perform(self.api,e,9995)
+        self.assertEqual(self.api.get('[Channel1]','orientation'),1)
+        self.assertEqual(self.api.get('[Channel2]','orientation'),1)
+
+    def test_early_entry_refuses_custom_crossfader_assignment_before_deck_writes(self):
+        e=copy.deepcopy(self.event)
+        e.update(technique='echo_filter_exit',transition_beats=16,moves=['eq_restore'])
+        e['fx_combo'].update(entry_after_fade=True,effect_start_beat=8,filter_rise_beats=4,incoming_lead_beats=4)
+        self.api.values['[Channel1]','orientation']=2
+        with redirect_stdout(io.StringIO()):
+            with handoff.session_for_events(self.api,[e],9995):
+                self.api.values['[Channel2]','play']=1
+                n=len(self.api.writes)
+                with self.assertRaisesRegex(ValueError,'orientation'):
+                    handoff.perform(self.api,e,9995)
+                self.assertEqual(len(self.api.writes),n)
+
+    def test_interrupted_stream_uses_fresh_deck_and_fx_cleanup_connections(self):
+        from contextlib import contextmanager
+        fresh=Fake()
+        fresh.values=self.api.values
+        fresh.writes=self.api.writes
+        connections=[]
+        @contextmanager
+        def connection(**kw):
+            connections.append(kw)
+            yield fresh
+        self.api.fresh=connection
+        def interrupted(*args):
+            self.api.get=Mock(side_effect=RuntimeError('poisoned original'))
+            self.api.set=Mock(side_effect=RuntimeError('poisoned original'))
+            raise KeyboardInterrupt()
+        with redirect_stdout(io.StringIO()),patch.object(handoff,'child_execute',side_effect=interrupted):
+            with self.assertRaises(KeyboardInterrupt):
+                with handoff.session_for_events(self.api,[self.event],9995):
+                    self.api.values['[Channel2]','play']=1
+                    handoff.perform(self.api,self.event,9995)
+        self.assertEqual(len(connections),2)
+        self.assertEqual(fresh.get('[Channel1]','play'),0)
+        self.assertEqual(fresh.get('[Channel2]','play'),0)
+        self.assertEqual(fresh.get('[EffectRack1_EffectUnit2]','mix'),1)
+        self.assertEqual(fresh.get('[EffectRack1_EffectUnit2]','group_[Channel2]_enable'),1)
+        self.api.get.assert_not_called()
+        self.api.set.assert_not_called()
+
+    def test_full_runner_ctrl_c_cleanup_uses_fresh_connection(self):
+        from contextlib import nullcontext
+        fresh=Fake()
+        fresh.values['[Channel1]','play']=1
+        fresh.values['[Channel2]','play']=1
+        self.api.fresh=lambda **kw:nullcontext(fresh)
+        with redirect_stdout(io.StringIO()),patch('hands.source_cutoffs.prepare_plan',side_effect=lambda p,**kw:p),patch.object(runner,'MixxxControl',return_value=nullcontext(self.api)),patch.object(runner,'_run_events',side_effect=KeyboardInterrupt):
+            runner.run_plan(dict(events=[],tracks=[]),port=9995,dry_run=False,max_events=None)
+        self.assertEqual(fresh.get('[Channel1]','play'),0)
+        self.assertEqual(fresh.get('[Channel2]','play'),0)
+        self.assertFalse(self.api.writes)
+
+    def test_old_gui_thread_api_is_refused_before_any_writes(self):
+        self.api.capabilities=lambda:dict(ok=True,pong=True)
+        with self.assertRaisesRegex(ValueError,'dedicated control worker'),handoff.session_for_events(self.api,[self.event],9995):pass
+        self.assertEqual(self.api.writes,[])
+
+    def test_busy_or_occupied_preflight_has_no_writes(self):
+        for group,key in [('[Channel1]','play'),('[EffectRack1_EffectUnit2_Effect1]','loaded')]:
+            self.api=Fake();self.api.values[group,key]=1
+            with self.assertRaises(ValueError),handoff.session_for_events(self.api,[self.event],9995):pass
+            self.assertEqual(self.api.writes,[])
+    def test_ui_identity_failure_restores_after_setup(self):
+        with patch.object(handoff,'ui_labels',return_value=['Not Echo']),redirect_stdout(io.StringIO()):
+            with self.assertRaises(ValueError),handoff.session_for_events(self.api,[self.event],9995):pass
+        self.assertEqual(self.api.get('[EffectRack1_EffectUnit2_Effect3]','loaded'),0)
+    def test_native_clear_failure_is_reported_and_other_restorations_attempted(self):
+        with redirect_stdout(io.StringIO()):
+            session=handoff.Session(self.api,self.event,9995);session.enter()
+            original=self.api.set
+            def failed(g,k,v):
+                if k=='clear':raise RuntimeError('clear failed')
+                return original(g,k,v)
+            self.api.set=failed
+            with self.assertRaisesRegex(RuntimeError,'cleanup'):session.close()
+        self.assertEqual(self.api.get('[EffectRack1_EffectUnit2]','group_[Channel2]_enable'),1)
+    def test_config_and_source_failures_precede_mutation(self):
+        for change in [dict(from_deck=1),dict(moves=['sync','filter_sweep_out']),dict(incoming_nudge_ms=30),dict(outgoing_anchor_seconds=210),dict(incoming_cue_seconds=205)]:
+            e={**self.event,**change}
+            with self.assertRaises(ValueError):handoff.validate_events([e])
+        for key,value in [('wet',.750001),('wet',.8),('wet',float('nan')),('echo_beats',True),('max_late_seconds',.1),('slot',True),('unknown',1)]:
+            e=copy.deepcopy(self.event);e['fx_combo'][key]=value
+            with self.assertRaises(ValueError):handoff.validate_events([e])
+        with self.assertRaises(ValueError):handoff.validate_events([self.event,dict(op='transition',moves=['echo_out_exit'])])
+        with patch.object(handoff.pp,'probe_source',return_value=(213.44,44100)),patch.object(handoff.pp,'source_notes',return_value='mandatory_end_seconds=200'):
+            # Exercise the actual source validator, not the session's source stub.
+            with self.assertRaises(ValueError):self.real_sources(self.event)
+        self.assertEqual(self.api.writes,[])
+    def test_missed_anchor_stops_both_instead_of_using_next_bar(self):
+        with patch.object(runner,'read_source_clock',return_value=(190.6,.6)),redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(RuntimeError,'Missed prepared'):
+                with handoff.session_for_events(self.api,[self.event],9995):
+                    self.api.values['[Channel2]','play']=1
+                    handoff.perform(self.api,self.event,9995)
+        self.assertEqual(self.api.get('[Channel1]','play'),0)
+        self.assertEqual(self.api.get('[Channel2]','play'),0)
+    def test_manifest_signature_ignores_runtime_rack_save_not_identity(self):
+        path=Path(self.event['fx_combo']['effects_xml'])
+        signature=handoff.manifest_signature(path)
+        path.write_text(path.read_text().replace('</MixxxEffects>','<EffectRacks><Temporary>Echo</Temporary></EffectRacks></MixxxEffects>'))
+        self.assertEqual(handoff.manifest_signature(path),signature)
+        path.write_text(path.read_text().replace('org.mixxx.effects.echo','org.mixxx.effects.reverb'))
+        self.assertNotEqual(handoff.manifest_signature(path),signature)
+    def test_armed_child_calibrates_source_epoch_and_joins(self):
+        class Pipe:
+            def __init__(self,lines=()):self.lines=iter(lines);self.written=[];self.closed=False
+            def write(self,s):self.written.append(s)
+            def flush(self):pass
+            def readline(self):return next(self.lines,'')
+            def close(self):self.closed=True
+        child=Mock(stdin=Pipe(),stdout=Pipe(['{"ready":true}\n','{"clock_seconds":1.0}\n']),returncode=0)
+        child.poll.return_value=0
+        with patch.object(handoff.subprocess,'Popen',return_value=child),patch.object(handoff.select,'select',return_value=([1],[],[])),patch.object(handoff.time,'monotonic',side_effect=[10.,10.004]),redirect_stdout(io.StringIO()):
+            self.real_child_execute({},9995,lambda:12.)
+        command=json.loads(child.stdin.written[-1])
+        self.assertAlmostEqual(command['epoch'],2.998)
+        child.wait.assert_called_once();child.terminate.assert_not_called()
+        self.assertTrue(child.stdin.closed and child.stdout.closed)
+    def test_slow_clock_calibration_cancels_before_source_gate(self):
+        child=Mock(returncode=None)
+        child.stdout.readline.side_effect=['{"ready":true}\n','{"clock_seconds":1.0}\n']
+        child.poll.return_value=None;child.stdin.closed=False;child.stdout.closed=False
+        gate=Mock()
+        with patch.object(handoff.subprocess,'Popen',return_value=child),patch.object(handoff.select,'select',return_value=([1],[],[])),patch.object(handoff.time,'monotonic',side_effect=[10.,10.02]):
+            with self.assertRaisesRegex(RuntimeError,'calibration RTT'):
+                self.real_child_execute({},9995,gate)
+        gate.assert_not_called();child.terminate.assert_called_once();child.wait.assert_called_once()
+    def test_separated_recipe_rejects_sync_and_allows_two_shared_exits(self):
+        e=copy.deepcopy(self.event);e['technique']='echo_filter_exit';e['moves']=['eq_restore']
+        e['fx_combo'].update(entry_after_fade=True,effect_start_beat=8,filter_rise_beats=4)
+        e['transition_beats']=16
+        handoff.validate_events([e,copy.deepcopy(e)])
+        e['moves']=['sync']
+        with self.assertRaises(ValueError):handoff.validate_events([e])
+    def test_two_sequential_exits_cache_their_own_original_pairs(self):
+        second=copy.deepcopy(self.event)
+        second.update(from_deck=1,to_deck=2,from_track_id=self.event['to_track_id'],to_track_id=self.event['from_track_id'],outgoing_anchor_seconds=180.245578)
+        second['outgoing_phase_anchor']['planned_anchor_beat_index']=300
+        def originals(event):
+            return self.originals if event['from_deck']==2 else list(reversed(self.originals))
+        with patch.object(handoff,'sources',side_effect=originals),redirect_stdout(io.StringIO()):
+            with handoff.session_for_events(self.api,[self.event,second],9995):
+                session=self.api._combo1_handoff
+                self.assertEqual(session.prepared_sources[0][0][0],Path('/synthetic/A.wav'))
+                self.assertEqual(session.prepared_sources[1][0][0],Path('/synthetic/B.wav'))
+    def test_full_plan_dry_run_has_no_control_connection(self):
+        plan=dict(events=[self.event],tracks=[])
+        with patch('hands.source_cutoffs.prepare_plan',side_effect=lambda p,**kw:p),patch.object(runner,'MixxxControl') as control,redirect_stdout(io.StringIO()):
+            runner.run_plan(plan,port=1,dry_run=True,max_events=None)
+        control.assert_not_called()
+    def test_no_fx_events_have_zero_new_requirements(self):
+        api=Mock()
+        with handoff.session_for_events(api,[dict(op='start',deck=1)],9995):pass
+        api.get.assert_not_called();api.set.assert_not_called()
+    def test_unknown_combo_does_not_fall_through_to_old_transition(self):
+        e=copy.deepcopy(self.event);e['fx_combo']['name']='unsupported'
+        with self.assertRaises(ValueError),handoff.session_for_events(self.api,[e],9995):pass
+        self.assertEqual(self.api.writes,[])
+
+
+if __name__=='__main__':unittest.main()

@@ -1,0 +1,7 @@
+# Say I WIP: human-declared overlay and one combo at a time
+
+Source: Ernest's current request, paraphrased. Work directly in `brain/data/plans/experiment-christina-milian-cool-dre-say-i-etc/mix_plan.json`; no saved versions until requested. Try the three already discussed Phil Harris techniques individually. The short Say I (Call Out) is meant to play on top of another track, never standalone.
+
+Acceptance: retain all seven original selections and current hard notes; explicit human callout role; full short clip once over continuously playing Say I instrumental; never a foreground transition/body/resurrected ended clip. Preserve the instrumental's original exit anchor and unrelated handoffs. Start with combo1 only (echo+HPF), matched original-source audition and human verdict before any full-plan promotion. No combo2/3 activation, recording, source changes, global note edits or commits/pushes.
+
+Implementation/actual evidence and current command: plan `authoring/README.md`. Explicit overlay runtime/prompt and fake-only tests; two serde_json numerical regression tests. Dry-run and software tests passed. Live baseline attempts failed closed (first exact-float parser mismatch fixed, second late ACK unresolved); no successful baseline or FX verdict. Echo/filter/tail identity still needs operator setup. Existing PDD repository-identity baseline blocker remains; no semantic sync certification claimed or identity migration performed.

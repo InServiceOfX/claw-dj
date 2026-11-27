@@ -1,5 +1,194 @@
 # PROGRESS — current state & next steps (for any agent harness)
 
+## Latest — incoming lead 10/12 allowed; severe FX stall remains
+
+Ernest requested lead10/12, native and Python preview now permit 0..16 beats;
+lead16 starts at outgoing fade start, no negative-time action or cue change.
+Completed .75/lead8/fade32 log pasted twice is one apparent attempt, plus
+.75/lead8/fade28 completed. A separate .70/lead8/fade36 failed at FX activation:
+QuickFilter ACK 890.2ms (RTT882.7ms), so active-playback timing remains
+unreliable despite dedicated worker, 50ms unchanged. No listening acceptance
+inferred. Saved JSON unchanged, no auto playback. Details
+`docs/requirements/requests/2026-11-18-incoming-lead-12.md`.
+
+## 2026-11-18 — Automatic crossfader preview
+
+Ernest wants AI-operated Mixxx, not manual crossfader use. Optional
+`--crossfade-start-beats` (relative to outgoing fade, 0..16 here) and
+`--crossfade-beats` (full travel 16..64) schedule source-epoch Rust movement.
+Python temporarily routes deck1 LEFT/deck2 RIGHT after checking outgoing side,
+verifies incoming side before restoring saved orientations. Channel gains still
+apply and can combine with the crossfader curve; this is not old forced sync.
+No options preserves prior behavior/plan. Strict50ms/cleanup unchanged, extra
+writes may still fail under active playback. 55 Python tests, Rust workspace,
+clippy/release and offline dry-run passed, no audio played. See
+`docs/requirements/requests/2026-11-18-automated-crossfader.md`.
+
+## 2026-11-18 — Timing backend repaired; audio-output/startup still blocked
+
+Mixxx TCP/control work moved off GUI to a dedicated worker; FX writes retain
+GUI-owned engine-pipe access via high-priority events and ACK AFTER application
+(no early ACK). Loads stay asynchronous on GUI, shutdown joins before managers
+are destroyed, same-socket response order retained. Python/native handoff refuse
+old runtime API before writes; expected scheduler errors now concise, not false
+success. Idle240 GETs improved max73.805ms/median5.016ms ->5.087ms/.335ms;
+240 same-value SETs max1.110ms, zero>50ms. This is NOT active-playback proof;
+a long GUI FX handler can still exceed the unchanged50ms and must abort.
+
+263 Python tests, Rust workspace/fmt/clippy/release,27 Qt control/server tests
+(4 new),4 strict prompt lints and reproduction/full-plan --port1 dry-runs passed.
+No assistant playback, source/notes/grid/plan changes, versions/commits/pushes.
+Full JSON hash still c277a249dae8fa0e8bc03cfc87df6877f7966cc036b7cf86fc18d8b3f2b295b1.
+Built/signed stage/Mixxx.app running; /Applications app untouched/OLD. Startup
+shows no outputs: saved AirPlay absent; current devices Mac mini Speakers and
+U27P4K/HDMI. ASKED HUMAN which output; don't silently choose or save empty audio
+config. Need completed startup, actual Echo identity and deliberate short-run
+validation before readiness claim. No long mix or retry-until-pass.
+Details: docs/requirements/requests/2026-11-18-combo1-control-worker-timing.md.
+PDD repository-id baseline blocker unchanged.
+
+## 2026-11-17 — Combo1 liked; preview-only strength/entry/rise controls
+Human likes combo1 after several seam3 auditions including19.445578 entry, but supplies122.7/118.8/85.9ms RTT failures, mixed33+27.1ms filter lag, one sourcegate miss and cleanup value/Unrestored cascade. Timing UNRESOLVED. New CLI --fx-wet .55, --incoming-lead-beats4, --incoming-fade-beats24 (all independent, preview-only; saved full JSON unchanged). Positive lead explicitly permits foreground overlap via both temporary CENTER orientations; default lead0 remains separated. Always16+beat fades and50ms ceiling. Fresh independent FX/deck/full-run stop cleanup avoids stale pre-interrupt ACK stream, with missing-value/poisoned-socket regressions. Negative lead-bars rejected, no -1 clamp. 261 focused Python tests, Rust workspace8handoff+armedCLI integration, fmt/clippy/release,4strictprompt lints,4preview variants/fullplan --port1 disconnected and release compile-only passed. Full JSON hash unchanged c277a249dae8fa0e8bc03cfc87df6877f7966cc036b7cf86fc18d8b3f2b295b1. No assistant playback. Request:2026-11-17-combo1-preview-controls.md; authoring README has command.
+
+
+## 2026-11-17 — Improved by ear; Say I beat-ready entry refinement
+Ernest says repaired transition3 “sounds better”, asks incoming Say I where beat is already playing. ONLY incoming instrumental cue changed0->19.445578s/grid32 in SAME track/preload/transition JSON, strict30ms retained. Game exit/Echo/fader shape/callout/transition4 and all other seams unchanged. Current source windows confirm stronger full-beat energy at19.45s. New cue not yet heard; same short --transition3 command. No playback/source/global-note changes/versions/commit/push. Request2026-11-17-say-i-beat-ready-entry.md.
+
+
+## 2026-11-17 — Human rejected the old seams; separated-exit repair
+The old overlapping “transport passed” recipe BELOW is now explicitly REJECTED by ear. Fixes live in same named JSON: earlier source exits on BOTH3/4,16beat gentle A exit then16beat clean original-intro B entry, only2beat filtered Echo tail overlaps; wet.50 in last8exitbeats. Game old226s was already in natural fade; new182.567s->192.166s. Say I new67.4456s->77.0456s after preserved callout. No key bridge/sync/guessed offset, other seams unchanged.
+Native arming/calibrated source epoch now includes dispatch delay in unchanged50ms; removed redundant crossfader sweep, added actual FX ACTIVE markers, TCP_NODELAY hygiene. Intermittent109.9/148.4ms API stalls remain unproven fixed. No new music playback; source analysis/dry-runs + fake/API-mock tests/release build only. Use SHORT transition3 preview then4, not long --start-at3, until heard. Details in request2026-11-17-rejected-say-i-handoffs.md and plan authoring/README.md.
+
+
+## 2026-11-17 — Combo1 applied to the full-plan Say I handoff
+- Real supported transition.fx_combo path + Rust fx-handoff; wet.50, outgoing-only Echo/HPF,32beat gentle A/B transfer +2beat tail, incoming remains live. Call-out/other transition recipes unchanged. Keep next vocal exit on original source anchor.
+- Shared full-run / exact-event short preview; one live preview completed after fixing preparation headroom (first attempt safely refused before B start). Both decks stopped/FX2 restored afterward. No full-run musical approval;50ms late-ACK issue unresolved. No recording/versions/commits/pushes.
+- Latest preferences: .50 best on standalone excerpt; .55 useful option; .60 too much; .35/.40 liked; .20 disfavored. See scoped request and plan-local authoring guide.
+
+
+## 2026-11-17 — Stronger combo1 wet allowed; intermittent timing NOT resolved
+
+User's listening verdict: wet.20 disliked/too subtle, wet.35 and.40 liked on THIS
+Say I instrumental excerpt. .45/.70 attempts previously failed the arbitrary.40
+software cap. Explicit wet bound now0..0.70 in Rust, prompt and local run_combo1
+wrapper; default.20 unchanged. Recommend .50 next then .60, ONE parameter change;
+feedback.35/filterpeak.65/volume.3/50ms deadline/source rules unchanged. No new live
+playback in this pass. Stronger settings .45/.50/.60/.70 disconnected dry-runs pass;
+>.70,40,nonfinite/negative fail before setup. Invalid wrapper input now argparse2,
+not a traceback. Rust regression proves only mix events change with stronger wet.
+
+Logs show intermittent109.5ms/filter9.950s,58.7ms/volume20.150s,85.1ms/volume20.000s
+late-ACK failures mixed with successes. Duplicate pasted logs not additional trials.
+Restart did NOT fix reliability. All reported cleanup stopped/ejected/restored;
+root cause unproven, no timing tolerance relaxed, no claim transport timing fixed.
+Keep separate from the musical preference; do not promote to full mix yet.
+
+Source rechecked: first video says use echo+HPF towards phrase end; it is an FX
+combo demonstration, NOT an explicit complete two-song transition lesson. Current
+single-track accent resets filter/Echo before its later fade, not an echo-tail
+handoff. Proposed two-track adaptation: A-only FX, phrase/backbeat-matched clean B,
+16+beat transfer, A held filtered while exiting, tail then reset. No autoapply.
+Full mix/callout plan unchanged, combos2/3 off, no recording/version/commit/push.
+122 focused Python tests,14FX Rust tests+workspace suite,clippy/fmt,2strictpromptlints
+pass; release rebuilt. Request2026-11-17-combo1-stronger-wet-and-transition-context.md.
+PDD read-only plan routed irrelevant lexical candidates; known repository-id baseline
+blocker remains, scoped manual prompt/code/test update, no semantic-sync claim.
+
+
+## 2026-11-17 — ACTUAL combo1 separate-runner audition completed; verdict pending
+
+Supersedes failed-only live status below. Ernest authorized the separate runner.
+Gracefully restarted idle/empty Mixxx with API9995; matched baseline and actual
+`echo_high_pass` both completed24s without timing errors, threshold unchanged50ms.
+Source THIS plan's Say I instrumental, cue20.045600907s/100BPM; effect at9.6..14.4s,
+volume.3/wet.2/feedback.35/echo.75beats/HPFpeak.65. Current manifest-derived Echo
+selector was verified against runtime UI Echo label; QuickFilter preset/identity
+and main-output post-fader source topology verified. Unit2 isolated for this run.
+No human audible-tail or musical verdict yet. NOT added to full plan; run_mix
+--start-at3 STILL has no combo1. User's callout/overlay run is separate evidence.
+
+Cleanup recovered after discovering loaded_effect0 does not unload: use native
+slot clear1/0. Verified slot2/3 empty/disabled, original unit2 mix/mode/routing,
+all4 decks stopped and deck3 ejected. No source/global-note/fullplan changes,
+recording/rendering/versions/commit/push. No combos2/3. Current local guide:
+plan authoring/README.md; temporary verified operator-session script
+`/tmp/clawdj_combo1_session.py` (clear cleanup corrected). Await Ernest feedback.
+
+
+## 2026-11-17 — Say I call-out repaired in place; live baseline still blocked
+
+User: try three combos one at a time on `experiment-christina-milian-cool-dre-say-i-etc`;
+call-out must overlay another track, never solo; direct plan edits/no saved versions.
+Plan now has6 foreground songs+one full11.76s callout over Say I instrumental,
+explicit `callout_overlay` event, no standalone callout body/transition. Bed continues
+at unchanged source exit190.445578s; vocal album loads on deck1 afterward, Jackie
+lands on deck2. Other handoffs preserved. New `hands/callout_overlay.py`, prompt,
+16 fake tests and dispatcher/preflight; runtime errors stop both legacy decks.
+Role is plan-local, global notes unchanged. Generic regeneration is NOT callout-aware:
+do not rebuild this hand-authored WIP. Current guide and round1 commands:
+`brain/data/plans/experiment-christina-milian-cool-dre-say-i-etc/authoring/README.md`.
+
+Round1 helper auditions only the plan's Say I instrumental: baseline / echo_high_pass,
+not call-out or full mix. Two disconnected dry-runs passed. TWO actual baseline
+attempts failed: first BEFORE Play, loop1768022vs1768024 from1-ULP serde_json drift
+(reproduced, fixed float_roundtrip, exact guard unchanged); retry late ACK, unresolved.
+Do not report successful playback or listening approval. Diagnostics now name key,
+scheduled time and lateness; no third live attempt. Default Echo2/3 still empty;
+manual Echo/filter/post-fader identity setup still required. All4 decks stopped,
+deck3 ejected after attempts. No rendering/recording, source/global notes edits,
+saved plan versions, commit or push. Combo1 not installed in full plan;2/3 untouched.
+
+Validation:121 focused Python tests; Rust workspace incl2 new numerical regression
+tests, clippy-Dwarnings/fmt,3 strict prompt lints,22event full-plan dry-run. PDD baseline
+still blocked by missing repository-id; no semantic sync claim/implicit migration.
+
+
+## 2026-11-17 — Three experimental combos implemented; second EQ reference parsed
+
+User follow-up authorized implementing the previous three combos for empirical
+hip-hop/R&B iteration. `hands/fx_combos.py` + Rust `fx_combos.rs`/`clawdj fx-combo`
+provide original-source standalone auditions, matched baseline, 16-beat entry/exit,
+parameterized echo/filter/roll/gating, explicit cut permission, prepared-deck
+checks and cleanup. Guide: `docs/EXPERIMENTAL_FX_COMBOS.md`. Portable example:
+`docs/live_experiments/phil_harris_combos.py --song hiphop|rnb --combo ...`.
+Eight real-source connection-free dry runs passed for 50 Cent In Da Club (studio
+album) and Joe All That I Am (1997 album). No live listening result: status
+**implemented/unheard**. Slip mode is an explicit loop-roll adaptation, live
+refused for any source with a hard restriction anywhere in the recording.
+
+New supplied TikTok7683561103367867670 renamed to
+`djphilharris_7683561103367867670_eq-blending_16-bar-bass-swap.mp4`. Transcript,
+word times,106 clustered stills/five sheets and viewer are in its sibling
+`_analysis/` outside Git. Research/transcript in
+`docs/research/PHIL_HARRIS_EQ_BLENDING.md`; no new EQ-policy implementation.
+User-supplied genre comment is a hypothesis, not verified evidence.
+
+Fresh checks:65 focused Python tests,13 new Rust tests + workspace tests,
+clippy `-D warnings`, fmt, three strict prompt lints and diff whitespace pass.
+Read-only Mixxx check: all4 decks stopped, AutoDJ off, deck3 empty, but reserved
+unit2/slot3 has no effect loaded. No live mutations, playback, recording, source
+or plan edits, commit/push. Echo/filter identity and audible tail/phase need
+operator calibration and human listening. PDD apply preserved intent then timed
+out; scoped sync discovered0 units; baseline blocked by missing base/head
+`.pdd/repository-id`. New specs/mappings/code/tests exist, no full PDD semantic
+sync/certificate claimed. Logs and exact dry-run scores are in local archives.
+
+### Earlier intake snapshot (superseded by implementation above)
+
+Renamed the supplied TikTok 7697287199431216406 outside Git; extracted local
+Whisper transcript/word timestamps and 37 full-resolution clustered stills with
+three labeled contact sheets. See `docs/research/PHIL_HARRIS_THREE_COMBOS.md` and
+`docs/requirements/requests/2026-11-17-phil-harris-three-combos.md`. Candidates:
+echo+HPF, slip/beat-pad+filter, echo+rhythmic channel-fader gates. User explicitly
+wants iterative hip-hop/R&B trials. Beat-jump vs slip-roll semantics, effect
+identity/control scaling and deliberate-cut scope need careful calibration.
+Read-only PDD intent plan complete; interpretation awaits meaning approval before
+runtime changes. Branch `feat/phil-harris-fx-combos`; no code implementation,
+software-test claim, live connection, playback, plan/library edit, commit or push.
+Media decoded cleanly; three contact sheets visually inspected. Local viewer:
+`Data/Public/Videos/TikTok/djphilharris_7697287199431216406_analysis/index.html`
+relative to the workspace root.
+
 ## 2026-11-06 — Phil Harris reference screenshots moved here
 
 The four public research stills now live in

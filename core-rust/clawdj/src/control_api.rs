@@ -32,6 +32,9 @@ impl ControlApi {
     pub fn connect(port: u16) -> Result<Self> {
         let stream = TcpStream::connect(("127.0.0.1", port))
             .with_context(|| format!("Mixxx control API not reachable on 127.0.0.1:{port}"))?;
+        // Interactive control frames must not wait for Nagle coalescing. This
+        // does not remove Mixxx event-loop stalls or relax musical deadlines.
+        stream.set_nodelay(true)?;
         stream.set_read_timeout(Some(Duration::from_secs(10)))?;
         let reader = BufReader::new(stream.try_clone()?);
         Ok(Self {
@@ -76,6 +79,64 @@ impl ControlApi {
         }
     }
 
+    /// Timed handoffs must refuse the known GUI-loop transport before writes.
+    pub fn require_timing_worker(&mut self) -> Result<()> {
+        let reply = self.request(json!({"op":"ping"}))?;
+        anyhow::ensure!(
+            reply["timing_thread"] == "dedicated",
+            "Combo1 requires rebuilt Mixxx with a dedicated control worker; GUI-thread API refused"
+        );
+        Ok(())
+    }
+
+    /// Discover live names, not a guarantee that every returned control is writable.
+    pub fn groups(&mut self) -> Result<Vec<String>> {
+        let reply = self.request(json!({"op": "list"}))?;
+        Ok(serde_json::from_value(reply["groups"].clone())?)
+    }
+
+    pub fn keys(&mut self, group: &str) -> Result<Vec<String>> {
+        let reply = self.request(json!({"op": "list", "group": group}))?;
+        Ok(serde_json::from_value(reply["keys"].clone())?)
+    }
+
+    fn require_deck_setup(&mut self) -> Result<()> {
+        let ping = self.request(json!({"op": "ping"}))?;
+        anyhow::ensure!(
+            ping["owner_thread_deck_count"] == true,
+            "Mixxx does not support owner-thread deck setup"
+        );
+        Ok(())
+    }
+
+    /// Grow the current session without shrinking a larger setup. Refuse an old
+    /// worker before issuing a write that would create players on the wrong thread.
+    pub fn ensure_decks(&mut self, count: u8) -> Result<()> {
+        anyhow::ensure!((2..=4).contains(&count), "expected 2, 3 or 4 decks");
+        self.require_deck_setup()?;
+        if self.get("[App]", "num_decks")? < f64::from(count) {
+            self.write_value("[App]", "num_decks", f64::from(count))?;
+        }
+        anyhow::ensure!(
+            self.get("[App]", "num_decks")? >= f64::from(count),
+            "requested decks unavailable"
+        );
+        Ok(())
+    }
+
+    /// Built-in effect manifest IDs, independent of localized names and list ordering.
+    pub fn builtin_effects(&mut self) -> Result<Vec<String>> {
+        let reply = self.request(json!({"op":"list_builtin_effects"}))?;
+        Ok(serde_json::from_value(reply["ids"].clone())?)
+    }
+
+    pub fn select_builtin_effect(&mut self, unit: u8, slot: u8, id: &str) -> Result<()> {
+        self.request(
+            json!({"op":"select_builtin_effect", "unit":unit, "slot":slot, "effect_id":id}),
+        )?;
+        Ok(())
+    }
+
     pub fn get(&mut self, group: &str, key: &str) -> Result<f64> {
         let reply = self.request(json!({"op": "get", "group": group, "key": key}))?;
         reply
@@ -85,6 +146,13 @@ impl ControlApi {
     }
 
     pub fn set(&mut self, group: &str, key: &str, value: f64) -> Result<()> {
+        if matches!(group, "[App]" | "[Master]") && key == "num_decks" {
+            self.require_deck_setup()?;
+        }
+        self.write_value(group, key, value)
+    }
+
+    fn write_value(&mut self, group: &str, key: &str, value: f64) -> Result<()> {
         self.request(json!({"op": "set", "group": group, "key": key, "value": value}))?;
         Ok(())
     }
@@ -146,5 +214,50 @@ impl BeatWaiter {
             self.wait_next_beat()?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod transport_tests {
+    use super::*;
+    #[test]
+    fn old_server_is_refused_before_any_deck_write() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let peer = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            assert_eq!(serde_json::from_str::<Value>(&line).unwrap()["op"], "ping");
+            stream
+                .write_all(b"{\"ok\":true,\"timing_thread\":\"dedicated\"}\n")
+                .unwrap();
+            assert_eq!(reader.read_line(&mut line).unwrap(), 0);
+        });
+        let mut client = ControlApi::connect(port).unwrap();
+        assert!(
+            client
+                .ensure_decks(4)
+                .unwrap_err()
+                .to_string()
+                .contains("owner-thread")
+        );
+        drop(client);
+        peer.join().unwrap();
+    }
+
+    #[test]
+    fn interactive_socket_disables_nagle_without_changing_timeout() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let client = ControlApi::connect(listener.local_addr().unwrap().port()).unwrap();
+        assert!(client.writer.nodelay().unwrap());
+        assert_eq!(
+            client.writer.read_timeout().unwrap(),
+            Some(Duration::from_secs(10))
+        );
     }
 }
