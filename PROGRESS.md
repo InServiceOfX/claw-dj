@@ -1,5 +1,15 @@
 # PROGRESS — current state & next steps (for any agent harness)
 
+## 2026-11-28 — BPM ramp and scratch-out TikTok research
+
+The [transition research index](docs/research/tiktok-dj-transitions/README.md) adds Lilian Bilotta's measured
+136 → 165 BPM loop ramp and Deejay Pryme's eight-bar intro rewind and
+scratch-out. Each ingest includes source hashes, frame evidence, audio and
+on-screen timelines, and a hip-hop/R&B audition workflow. Prefer Pryme's
+four-bar blend plus four-bar scratch window as the first comparison.
+Originals and local ASR are in `Data/Public/tiktoks/`. Research only.
+Mixxx and the mix planner have no runtime changes from this batch.
+
 ## Latest — incoming lead 10/12 allowed; severe FX stall remains
 
 Ernest requested lead10/12, native and Python preview now permit 0..16 beats;

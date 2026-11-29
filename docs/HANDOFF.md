@@ -1,5 +1,15 @@
 # Handoff / continuation notes
 
+## 2026-11-28 — BPM ramp and scratch-out TikTok research
+
+The [transition research index](research/tiktok-dj-transitions/README.md) adds Lilian Bilotta's measured
+136 → 165 BPM loop ramp and Deejay Pryme's eight-bar intro rewind and
+scratch-out. Each ingest includes source hashes, frame evidence, audio and
+on-screen timelines, and a hip-hop/R&B audition workflow. Prefer Pryme's
+four-bar blend plus four-bar scratch window as the first comparison.
+Originals and local ASR are in `Data/Public/tiktoks/`. Research only.
+Mixxx and the mix planner have no runtime changes from this batch.
+
 ## Fork mixer automation pilot (2026-11-23)
 
 `clawdj ctl` now supports `list [GROUP]`, `ensure-decks 2|3|4`, `load`, `effects` and `select-effect UNIT SLOT ID` against the matching Mixxx review branch. The `clawdj` Rust library implements the same operations. These are primitives, not automatic changes to an existing mix plan. `clawdj/examples/mixxx_decks.rs` (under `core-rust`) is the driver for Mixxx's isolated `DeckCounts/RustMixerTest` acceptance suite. See the fork's `docs/control-api-mixer.md` for commands and verification limits. No real-session or listening approval is implied.
