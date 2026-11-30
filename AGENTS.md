@@ -224,6 +224,13 @@ A task is complete only when:
 
 ## Live source performances
 
+**Demo rule (Ernest, 2026-11-29).** Give Ernest JSON plans that Mixxx
+performs live from the original tracks. A demo must never start Mixxx
+recording, capture audio or video, or deliver a rendered MP3, WAV or MP4.
+When a technique needs a dedicated audition runner, keep the musical choices
+in JSON and use the runner to execute the live controls. Other recording
+or publication work requires its own explicit request.
+
 Ernest explicitly rejects replacing a DJ plan with finished-master playback or
 requiring prepared audio copies for live effects. Authored `performance` plans
 load original recordings and use Rust-timed native Mixxx rate/EQ/loops/faders.
@@ -300,8 +307,8 @@ lengthen the move instead.
 For a new or uncertain idea (a transition, a loop or re-entry, a 2/3+ deck
 layer), offer a short live experiment before editing the full plan: a script
 in `brain/data/plans/<slug>/authoring/` that drives Mixxx through
-`hands.run_mix_plan` helpers, with `--dry-run` and a flag for every musical
-guess (entry/handoff beat, blend beats, per-deck beat shift, mode). Ernest
+`hands.run_mix_plan` helpers, with `--dry-run` and musical choices in the JSON
+plan (entry/handoff beat, blend beats, per-deck beat shift, mode). Ernest
 runs it in his own terminal and iterates. Live only, never a rendered file.
 Restore every Mixxx control it touched. When he likes a result, record it in
 DJ notes with the exact flags. Method, checklist and worked examples:

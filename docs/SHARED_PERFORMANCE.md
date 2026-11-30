@@ -4,7 +4,8 @@
 identities, allowed source spans, measured rate, eight-beat/backbeat anchors,
 clip placement, fades, instrumental support and source exclusions. Compiled
 `events` are a reviewable schedule derived from it. No rendered file is needed
-for live playback, and an export never replaces these events.
+for live playback, and an export never replaces these events. Demo
+auditions use JSON with original-source playback and recording off.
 
 ```sh
 # Once per setup, or after changing Rust:
@@ -17,7 +18,7 @@ uv run python -m brain.performance_cli --plan path/to/mix_plan.json
 ./scripts/run_mix.sh --plan path/to/mix_plan.json --dry-run
 ./scripts/run_mix.sh --plan path/to/mix_plan.json
 
-# Optional listening export, outside the repository:
+# For a separately requested listening export, outside the repository:
 uv run python -m hands.offline_mix --plan path/to/mix_plan.json --out /external/current
 ```
 
@@ -69,8 +70,8 @@ ReplayGain and competing effect routing, centers deck crossfader assignment,
 uses conservative master gain, and restores controls after stopping every owned
 deck. Ctrl-C terminates and joins the Rust child before final mixer cleanup.
 `--max-events` is intentionally rejected for simultaneous timelines; use an
-explicit short test performance. Mixxx recording remains available with
-`--record` and an existing recording is never stopped by this runner.
+explicit short test performance. Mixxx recording is available for separately requested capture via
+`--record`. An existing recording is never stopped by this runner.
 
 ## EQ controls
 
