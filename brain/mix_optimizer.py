@@ -55,19 +55,25 @@ class MixGraph:
         chroma: dict[tuple[str, str], float] | None = None,
         snare_confidence: dict[str, float] | None = None,
         gate: float = 0.15,
+        exits: dict[str, Track] | None = None,
     ) -> None:
         self.tracks = sorted(tracks, key=lambda t: t.track_id)
         self.index = {t.track_id: i for i, t in enumerate(self.tracks)}
         self.lineage = lineage or set()
         self.chroma = chroma or {}
         conf = snare_confidence or {}
+        self._conf, self._gate = conf, gate
         self.weak = [float(conf.get(t.track_id) or 0.0) < gate for t in self.tracks]
+        # A node that stands for an ordered bunch is entered on its first song and
+        # left on its last: `exits` maps the node's id to the record it leaves on.
+        self.leaving = [(exits or {}).get(t.track_id, t) for t in self.tracks]
+        weak_leaving = [float(conf.get(t.track_id) or 0.0) < gate for t in self.leaving]
         n = len(self.tracks)
         self.edges = [[None] * n for _ in range(n)]
         self.weight = [[0.0] * n for _ in range(n)]
         self.slow = [[False] * n for _ in range(n)]
         self.jump = [[False] * n for _ in range(n)]
-        for i, a in enumerate(self.tracks):
+        for i, a in enumerate(self.leaving):
             for j, b in enumerate(self.tracks):
                 if i == j:
                     continue
@@ -81,9 +87,9 @@ class MixGraph:
                     elif step < 0.98:
                         w -= SLOWDOWN_PENALTY
                         self.slow[i][j] = True
-                if self.weak[i] and self.weak[j]:
+                if weak_leaving[i] and self.weak[j]:
                     w -= BLIND_EDGE_PENALTY
-                elif self.weak[i] or self.weak[j]:
+                elif weak_leaving[i] or self.weak[j]:
                     w -= UNVERIFIED_EDGE_PENALTY
                 self.weight[i][j] = w
                 self.jump[i][j] = self._unbacked_jump(a, b)
@@ -137,9 +143,9 @@ class MixGraph:
         for a_id, b_id in zip(order_ids, order_ids[1:]):
             i, j = self.index[a_id], self.index[b_id]
             edge = self.edges[i][j]
-            weak = (self.weak[i], self.weak[j])
+            a, b = self.leaving[i], self.tracks[j]
+            weak = (float(self._conf.get(a.track_id) or 0.0) < self._gate, self.weak[j])
             backbeat = "blind" if all(weak) else ("one_side_unverified" if any(weak) else "verifiable")
-            a, b = self.tracks[i], self.tracks[j]
             step = tempo_step(a.bpm, b.bpm)
             tempo_gap = step is None or not (0.92 <= step <= 1.08)
             out.append(EdgeReport(a_id, b_id, round(edge.score, 3), backbeat, tempo_gap, edge.reasons))

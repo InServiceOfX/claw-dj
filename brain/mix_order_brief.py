@@ -368,12 +368,16 @@ def build_graph(rows: list[dict], snare_confidence: dict[str, float] | None = No
     from brain.onset_analysis import SNARE_CONFIDENCE_GATE
 
     tracks = [row_to_track(row) for row in rows]
+    # A row standing for an ordered bunch (brain.build_mix_plan) carries the song the
+    # bunch leaves on, so the blend out of the bunch is scored from that song.
+    exits = {row["track_id"]: row_to_track(row["_bunch_exit"]) for row in rows if row.get("_bunch_exit")}
     return MixGraph(
         tracks,
-        lineage=lineage_pairs(tracks, load_lineage()),
+        lineage=lineage_pairs([*tracks, *exits.values()], load_lineage()),
         chroma=load_chroma_pairs(),
         snare_confidence=_snare_confidence() if snare_confidence is None else snare_confidence,
         gate=SNARE_CONFIDENCE_GATE,
+        exits=exits,
     )
 
 
@@ -498,6 +502,8 @@ def apply_constraints(
 
 
 RETIRED_ENGINES = {"nemoclaw", "h-agent"}
+MIX_OPENER = re.compile(r"\bmix_opener\b", re.IGNORECASE)
+MIX_CLOSER = re.compile(r"\bmix_closer\b", re.IGNORECASE)
 
 
 def apply_note_endpoints(rows: list[dict], constraints: dict) -> list[str]:
@@ -511,18 +517,27 @@ def apply_note_endpoints(rows: list[dict], constraints: dict) -> list[str]:
 
     ids = short_ids(rows)
     out: list[str] = []
-    openers = [sid for sid, row in ids.items() if track_directives(row)["opener_style"]]
+    # `mix_opener` (bare flag) says only "this song opens the mix"; it asks for no
+    # opening trick, unlike opener_style. It wins over an opener_style note.
+    pinned = [sid for sid, row in ids.items() if MIX_OPENER.search(row.get("dj_notes") or "")]
+    openers = pinned + [sid for sid, row in ids.items()
+                        if sid not in pinned and track_directives(row)["opener_style"]]
+    # `mix_closer` likewise says only "the mix ends here" (on this song, or on the
+    # ordered bunch it leads), without full_track's "play it whole".
     closers = [sid for sid, row in ids.items() if track_directives(row)["full_track"]]
+    closers += [sid for sid, row in ids.items() if sid not in closers and MIX_CLOSER.search(row.get("dj_notes") or "")]
     if openers and not constraints.get("opener_id"):
         constraints["opener_id"] = openers[0]
-        out.append("DJ note opener_style: pinned as opener")
+        out.append("DJ note mix_opener: pinned as opener" if pinned else "DJ note opener_style: pinned as opener")
         if len(openers) > 1:
-            out.append(f"{len(openers) - 1} other opener_style note(s) cannot also open; first by order kept")
+            out.append(f"{len(openers) - 1} other opener note(s) cannot also open; first by order kept")
     if closers:
         closer = next((c for c in reversed(closers) if c != constraints.get("opener_id")), None)
         if closer:
             constraints["closer_id"] = closer
-            out.append("DJ note full_track: pinned as the closing song")
+            flagged = MIX_CLOSER.search(ids[closer].get("dj_notes") or "")
+            out.append("DJ note mix_closer: pinned to close the mix" if flagged
+                       else "DJ note full_track: pinned as the closing song")
     return out
 
 

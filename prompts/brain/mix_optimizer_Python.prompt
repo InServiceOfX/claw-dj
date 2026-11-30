@@ -42,3 +42,7 @@ R4 (MUST NOT): require a model, network, or audio decode.
 % Verification
 
 `tests/test_mix_optimizer.py`: shuffled and reversed inputs give the same order; exact-once; not worse than the greedy tour on the objective; opener respected; three weak reads among eight equal songs yield zero blind blends; report labels backbeat status.
+
+% Bunches as one unit (2026-11-29)
+
+- OPT-BUNCH-1. `MixGraph(..., exits: dict[str, Track] | None = None)`: a node that stands for an ordered bunch is entered on its own track and left on `exits[track_id]`. Every out-edge of that node (pair score, tempo step, slowdown flag, genre jump, backbeat-verifiability penalty, and the edge report) is computed from the exit track; in-edges and everything about other nodes are unchanged. With no `exits` the graph is exactly as before.

@@ -3084,6 +3084,42 @@ def compose_mix_plan(
     order_constraints: dict | None = None
     from brain.mix_order_brief import order_from_brief
 
+    # An ordered bunch is one unit to the order optimizer: entered on its first
+    # song, left on its last. Its other members are kept out of the pool and put
+    # back in their place below. Ordered member by member, they were scattered by
+    # the optimizer and then gathered again, which left the joins on either side
+    # of the bunch (and wherever each member had been) unplanned. An acapella is
+    # never the song a bunch is entered or left on: it is a layer over its
+    # neighbour, and a drumless file's BPM and key say nothing about a blend.
+    bunch_members: list[dict] = []
+    if fixed_groups:
+        from brain.stems import classify_stem
+
+        by_track = {row["track_id"]: row for row in pool}
+        claimed: set[str] = set()
+        heads: dict[str, dict] = {}
+        for group in fixed_groups:
+            present = [track_id for track_id in group if track_id in by_track and track_id not in claimed]
+            songs = [
+                track_id for track_id in present
+                if classify_stem(by_track[track_id].get("title") or "", track_id,
+                                 by_track[track_id].get("dj_notes") or "",
+                                 by_track[track_id].get("album") or "") != "vocals_only"
+            ]
+            if len(present) < 2 or not songs:
+                continue
+            claimed.update(present)
+            head = dict(by_track[songs[0]])
+            if songs[-1] != songs[0]:
+                head["_bunch_exit"] = by_track[songs[-1]]
+            heads[songs[0]] = head
+            bunch_members.extend(by_track[track_id] for track_id in present if track_id != songs[0])
+        held = {row["track_id"] for row in bunch_members}
+        if len(pool) - len(held) >= 2:
+            pool = [heads.get(row["track_id"], row) for row in pool if row["track_id"] not in held]
+        else:
+            bunch_members = []
+
     try:
         pool, order_notes, order_constraints = order_from_brief(
             pool, mix_brief, engine=order_engine, ask=ask,
@@ -3105,18 +3141,35 @@ def compose_mix_plan(
             f"{order_engine} constraint interpretation failed; used local ordering: {error}"
         )
 
+    for row in pool:
+        row.pop("_bunch_exit", None)
+    pool = [*pool, *bunch_members]     # back in; each joins its bunch just below
     if fixed_groups:
         # Bunch activation is a hard structural constraint, independent of
         # whether an LLM interpreted the optional natural-language brief.
         from brain.order_constraints import assert_intact
 
+        from brain.stems import classify_stem
+
         ordered_ids = [row["track_id"] for row in pool]
         by_id = {row["track_id"]: row for row in pool}
+
+        def is_layer_vocal(track_id: str) -> bool:
+            row = by_id[track_id]
+            return classify_stem(row.get("title") or "", track_id, row.get("dj_notes") or "",
+                                 row.get("album") or "") == "vocals_only"
+
         for group in fixed_groups:
             present = [track_id for track_id in group if track_id in by_id]
             if len(present) < 2:
                 continue
-            first = min(ordered_ids.index(track_id) for track_id in present)
+            # An acapella is a layer over its neighbour, not a slot of its own: where
+            # the optimizer happened to put it (by a BPM and key read off a drumless
+            # file) must not decide where the bunch sits. The bunch goes where its
+            # first song or instrumental fell.
+            anchors = [track_id for track_id in present if not is_layer_vocal(track_id)] or present
+            first = min(ordered_ids.index(track_id) for track_id in anchors)
+            first -= sum(1 for track_id in present if ordered_ids.index(track_id) < first)
             ordered_ids = [track_id for track_id in ordered_ids if track_id not in set(present)]
             ordered_ids[first:first] = present
         assert_intact(ordered_ids, fixed_groups)
