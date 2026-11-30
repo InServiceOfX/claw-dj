@@ -39,6 +39,11 @@ def carry_library_skips(global_note: str, plan_note: str) -> str:
     ends = re.findall(r"\bmandatory_end_seconds\s*=\s*\d+(?:\.\d+)?", global_note, re.I)
     if ends:
         extras.append(ends[-1])
+    # An ending skit to leave before is a fact about the recording too. It travels
+    # unless the plan states its own (a mix may choose to get out even earlier).
+    exits = re.findall(r"\bexit_before_seconds\s*=\s*\d+(?:\.\d+)?", global_note, re.I)
+    if exits and not re.search(r"\bexit_before_seconds\s*=", plan_note, re.I):
+        extras.append(exits[-1])
     # How a mandatory skip is performed (a same-song handoff) travels with it.
     if mandatory:
         if re.search(r"\bskip_handoff\b", global_note, re.I) and not re.search(r"\bskip_handoff\b", plan_note, re.I):

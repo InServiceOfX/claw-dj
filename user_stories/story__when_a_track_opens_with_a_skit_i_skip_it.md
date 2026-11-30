@@ -86,6 +86,12 @@ past the dialogue). Do not invent timestamps without synced lyrics.
     the fade at 3:30 with the scene still audible is insufficient. Reserve
     source-time headroom for loading, incoming overlap, body and outgoing
     fade; verify the deadline live without turning uncertainty into a cut.
+    The library note for this is `exit_before_seconds=<seconds>` (planning
+    only: the original file still plays; see
+    `docs/SOURCE_AUDIO_BOUNDARIES.md`). When the song's own music has already
+    stopped before the skit, an album segue that closes the deck in the gap
+    may take the song to its last word instead (Biggie "Warning" → Lil' Kim
+    "Drugs", heard and approved 2026-11-29).
 12. **Detect candidates; review uncertainty.** Use available audio and
     transcript/section evidence to suggest skits. Spoken delivery, sparse
     drums, unique lyrics or an automatic “verse” label are not sufficient

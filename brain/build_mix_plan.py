@@ -550,7 +550,31 @@ def track_directives(track: dict) -> dict:
         "skip_from_seconds": number("skip_from_seconds"),
         "skip_to_seconds": number("skip_to_seconds"),
         "mandatory_end_seconds": number("mandatory_end_seconds"),
+        # An ending skit (or anything else at the end the DJ never wants heard):
+        # the plan gets the song out before this source time. Planning only.
+        "exit_before_seconds": number("exit_before_seconds"),
     }
+
+
+def source_end_limit(directive: dict) -> tuple[float | None, str]:
+    """(seconds, directive name) for the source time a song must be out by.
+
+    Two notes can set it, and the earlier one applies:
+
+    - `mandatory_end_seconds` is the hard boundary for audio that must never be
+      loaded (a bad splice). The runner plays a trimmed copy of the file.
+    - `exit_before_seconds` is for an ending skit. The planner treats it exactly
+      like the hard boundary (the ride and the whole fade end before it), but
+      the original file is what plays: Ernest, 2026-11-29, "we should mix live
+      please ... softer end of the skit limit makes sense, we really should be
+      flexible".
+    """
+    found = [
+        (float(directive[name]), name)
+        for name in ("mandatory_end_seconds", "exit_before_seconds")
+        if directive.get(name) is not None
+    ]
+    return min(found) if found else (None, "")
 
 
 def pick_technique(
@@ -773,14 +797,14 @@ def build_plan(
         )
     selected = [dict(track) for track in tracks[:count]]
     for track in selected:
-        end = track_directives(track)["mandatory_end_seconds"]
+        end, end_name = source_end_limit(track_directives(track))
         if end is not None:
             if end <= 0:
-                raise ValueError("mandatory_end_seconds must be positive")
+                raise ValueError(f"{end_name} must be positive")
             track["duration_seconds"] = min(float(track.get("duration_seconds") or end), end)
             cue = track_directives(track)["cue_seconds"]
             if cue is not None and cue >= end:
-                raise ValueError(f"{track['track_id']}: cue reaches mandatory_end_seconds={end}")
+                raise ValueError(f"{track['track_id']}: cue reaches {end_name}={end:g}")
     if len(selected) < 2:
         raise SystemExit("need at least 2 tracks in the filtered playlist")
 
@@ -2651,7 +2675,7 @@ def build_plan(
 
         # A library source boundary outranks full_track/trusted ride counts.
         # Keep the planned backbeat/bar position by removing whole bars only.
-        end = directive["mandatory_end_seconds"]
+        end, end_name = source_end_limit(directive)
         if end is not None:
             cue = float(cue_fields(outgoing, 0.1, index).get("cue_seconds") or 0.0)
             skipped = max(0.0, float(directive["skip_to_seconds"] or 0) -
@@ -2660,11 +2684,11 @@ def build_plan(
             if skipped and native_bpm > 0:
                 skipped += (skip_handoff_beats(directive) or 0) * 60 / native_bpm
             if native_bpm <= 0:
-                raise ValueError("mandatory_end_seconds needs source BPM for transition planning")
+                raise ValueError(f"{end_name} needs source BPM for transition planning")
             budget = math.floor((end - cue - skipped) * native_bpm / 60) - int(previous_fade_beats) - int(tech["transition_beats"]) - 4
             bounded = ride_beats - max(0, math.ceil((ride_beats - budget) / 4)) * 4
             if bounded < 0 or (bounded != ride_beats and tech.get("format_compliance") == "expert_recipe"):
-                raise ValueError(f"{outgoing['track_id']}: transition conflicts with mandatory_end_seconds={end}")
+                raise ValueError(f"{outgoing['track_id']}: transition conflicts with {end_name}={end:g}")
             ride_beats = bounded
             play_s = ride_beats * 60 / native_bpm
 
@@ -2908,9 +2932,9 @@ def build_plan(
     for event in events:
         track = selected_by_id.get(event.get("track_id"))
         if track is not None:
-            end = track_directives(track)["mandatory_end_seconds"]
+            end, end_name = source_end_limit(track_directives(track))
             if end is not None and float(event.get("cue_seconds") or 0) >= end:
-                raise ValueError(f"{track['track_id']}: resolved cue reaches mandatory_end_seconds={end}")
+                raise ValueError(f"{track['track_id']}: resolved cue reaches {end_name}={end:g}")
 
     return {
         "version": 2,

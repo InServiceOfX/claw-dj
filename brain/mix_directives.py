@@ -67,6 +67,9 @@ keys must match exactly):
                              skip_after is live beats *after the incoming blend*
                              (play_body start), not from cue. 16-bar verses are
                              64 beats; a hook-talk + verse may be 80.
+  exit_before_seconds=<number>  an ending skit (or other tail the DJ never wants heard) starts here:
+                             the ride and the whole fade into the next song finish before it. The
+                             original file still plays. File time.
   skip_handoff               bare flag with skip_from/skip_to: perform the skip as a same-song handoff
                              (a second copy on the free deck takes over with a short blend that ends at
                              skip_from; the copy starts at skip_to) instead of an audible beat jump. Choose

@@ -130,6 +130,12 @@ The runner checks current global boundaries and uses bounded audio copies
 for direct source playback. Rendered masters require compliant source recipes
 and matching hashes. Details: `docs/SOURCE_AUDIO_BOUNDARIES.md`.
 
+**An ending skit is not a mandatory boundary.** For a skit at the end of a
+good song use `exit_before_seconds=N` in its library note: the planner gets
+the song out before N exactly as above, but the original file plays and no
+copy is cut (Ernest, 2026-11-29: "we should mix live please"). First use:
+Biggie "Warning", `exit_before_seconds=172.35`.
+
 ## Data and secrets
 
 - Keep generated audio/video, render intermediates, analysis exports, and

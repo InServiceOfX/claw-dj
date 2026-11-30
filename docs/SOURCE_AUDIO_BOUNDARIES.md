@@ -26,6 +26,37 @@ any noncompliant mix. Arbitrary external players and independent renderers
 do not run these checks; agents must carry the rule into their render source
 and verify the resulting artifact.
 
+## A softer limit for ending skits: `exit_before_seconds`
+
+`mandatory_end_seconds` is for audio that must never be loaded at all. It is
+the wrong tool for a skit at the end of a good song: it makes the runner play
+a trimmed copy, and Ernest wants the original file mixed live (2026-11-29,
+after seeing a trimmed `.wav` of Biggie's "Warning" load: "not needing to cut
+a separate .wav (we should mix live please)"; "softer end of the skit limit
+makes sense, we really should be flexible").
+
+`exit_before_seconds=N` in a track's DJ notes says the song must be out
+before source time N:
+
+- **Planning is identical to the hard boundary.** The planner caps the
+  song's usable length at N, ends the ride and the whole outgoing fade plus
+  four beats before it, removes whole bars to keep the count, and refuses a
+  cue at or after N. When both notes are present the earlier one applies.
+- **Nothing is cut.** The runner loads the original file. No copy is made.
+- **A library value travels into every plan** unless the plan states its own
+  `exit_before_seconds` (a mix may leave even earlier).
+- **An album segue is checked against it** at build: its
+  `outgoing_end_seconds` may not be later than N. The segue closes and stops
+  the outgoing deck there, which is what actually keeps the skit out.
+- **It is not a physical guarantee.** If the runner is killed while the song
+  rides, Mixxx plays on into the skit. Use `mandatory_end_seconds` when that
+  must be impossible.
+
+First use: The Notorious B.I.G. "Warning" (Ready To Die, The Remaster, track
+05), `exit_before_seconds=172.35`. Measured from the file: the beat stops at
+2:50.6, "hold on, I hear somebody coming" ends at 2:52.2, the skit starts at
+about 2:52.4.
+
 ## Human recording knowledge, 2026-09-20
 
 - Recording: **50 Cent — WHO SHOT YA**, **24 Shots** (2003), track **06**.

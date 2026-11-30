@@ -68,6 +68,17 @@ Careless Whisper with the UGK vocal and the slow run moved to the 76–80 BPM
 pocket after "Can I Live". Supa Star (Instrumental), which he "really
 like[s]", is its own song between "22 Two's" and "Streets Is Watching".
 
+**Later the same night.** Ernest heard two of these and approved them:
+Warning → Drugs ("this is fire, great job!!!") and Supa Star (Instrumental) →
+Streets Is Watching with the one-beat jump ("good job here because Streets is
+Watching is very syncopated actually"). Both are recorded in the plan as
+heard. He asked for a third "it was written" cue on the opening (set;
+unheard). He does not want a trimmed `.wav` of Warning ("we should mix live
+please"), so ending skits now use **`exit_before_seconds`**: the planner
+bounds the song exactly as `mandatory_end_seconds` does, but the original
+file plays and nothing is cut. See `docs/SOURCE_AUDIO_BOUNDARIES.md`.
+Warning's library note is `exit_before_seconds=172.35`.
+
 **Tests.** `tests.test_album_segue` 9, `tests.test_alignment_safety` (the
 `snares` field). Full suite 971 run, the same 3 failures as master here.
 

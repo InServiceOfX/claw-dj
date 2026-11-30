@@ -23,6 +23,26 @@ def _validate_vocals_only_playback(plan: dict, notes: dict[str, str]) -> None:
     assert_vocals_layered(plan, notes)
 
 
+def check_segue_end(event: dict, outgoing_note: str, outgoing_label: str = "") -> None:
+    """Refuse an album segue that would run the outgoing song past its end limit.
+
+    The segue is what closes the outgoing deck, so its `outgoing_end_seconds`
+    is where an ending skit is actually kept out of the mix.
+    """
+    from brain.build_mix_plan import source_end_limit, track_directives
+
+    segue = (event.get("effects") or {}).get("album_segue") if isinstance(event.get("effects"), dict) else None
+    if not isinstance(segue, dict):
+        return
+    limit, name = source_end_limit(track_directives({"dj_notes": outgoing_note or ""}))
+    end = segue.get("outgoing_end_seconds")
+    if limit is not None and isinstance(end, (int, float)) and float(end) > limit:
+        raise ValueError(
+            f"{outgoing_label or event.get('from_track') or 'the outgoing song'}: the album segue ends at "
+            f"{float(end):g}s, after its {name}={limit:g}; end the segue before that"
+        )
+
+
 def playlist_path(slug: str):
     return plan_paths.resolve(slug).playlist
 
@@ -111,6 +131,7 @@ def build(slug: str, *, profile=None, dj_format=None, seconds_per_track=None, ba
                 # event field aligned and refuse silent drift.
                 event["transition_beats"] = override.beats
             event["author"] = override.author.value if override.author else None
+            check_segue_end(event, notes.get(built_ids[index], ""))
             if isinstance(event.get("effects"), dict) and "album_segue" in event["effects"]:
                 # hands.run_mix_plan performs an album segue by itself: the outgoing
                 # record plays to its chosen end and the next starts from its cue.
