@@ -36,6 +36,9 @@ HOP = 110                      # about 10 ms per envelope frame at 11025 Hz
 VOICE_BAND_HZ = (300.0, 3400.0)
 MIN_ALIGN_CONFIDENCE = 1.6     # peak over the best rival peak (>0.5 s away)
 MAX_HALF_DISAGREEMENT_S = 0.02 # first and second halves must give one offset
+SPEED_SEARCH = 0.015           # an acapella cut from another pressing can run this far off its full mix's speed
+SPEED_STEP = 0.00025
+MIN_SPEED_GAIN = 1.5           # the match at the found speed must be this much stronger than at equal speed
 TOLERANCE_MS = 30.0            # same start guard as the measured backbeat path
 DEFAULT_LEAD_BARS = 8          # instrumental alone before the vocal comes in
 PREROLL_BEATS = 4              # vocal deck starts one bar early, in its silence
@@ -162,23 +165,79 @@ def align_offset(vocal_env: np.ndarray, full_env: np.ndarray, *, frame_seconds: 
     return {"offset_seconds": float((lags[best] + shift) * frame_seconds), "confidence": float(confidence)}
 
 
-def align_to_sibling(vocal_y: np.ndarray, full_y: np.ndarray, *, sr: int = ANALYSIS_SR) -> dict[str, Any]:
-    """Whole-file offset plus a check that both halves agree (same tempo, no edit)."""
-    frame = HOP / sr
-    v_env, f_env = voice_onset_envelope(vocal_y, sr=sr), voice_onset_envelope(full_y, sr=sr)
+def _stretched(envelope: np.ndarray, ratio: float) -> np.ndarray:
+    """The envelope re-timed so that its time t sits at t * ratio."""
+    count = max(2, int(len(envelope) * ratio))
+    return np.interp(np.arange(count) / ratio, np.arange(len(envelope)), envelope)
+
+
+def _check_alignment(v_env: np.ndarray, f_env: np.ndarray, frame: float) -> dict[str, Any]:
+    """Whole-file offset, and how far the two halves disagree (signed, second minus first)."""
     whole = align_offset(v_env, f_env, frame_seconds=frame)
     half = len(v_env) // 2
     first = align_offset(v_env[:half], f_env, frame_seconds=frame)
     second = align_offset(v_env[half:], f_env, frame_seconds=frame)
-    second_offset = second["offset_seconds"] - half * frame
-    disagreement = abs(first["offset_seconds"] - second_offset)
-    usable = whole["confidence"] >= MIN_ALIGN_CONFIDENCE and disagreement <= MAX_HALF_DISAGREEMENT_S
-    return {
-        "offset_seconds": round(whole["offset_seconds"], 4),
-        "confidence": round(whole["confidence"], 3),
-        "half_disagreement_ms": round(disagreement * 1000, 1),
-        "usable": bool(usable),
-    }
+    return {**whole, "half_shift": second["offset_seconds"] - half * frame - first["offset_seconds"],
+            "half_seconds": half * frame}
+
+
+def find_speed_ratio(v_env: np.ndarray, f_env: np.ndarray) -> tuple[float, float]:
+    """(ratio, gain): the speed at which the vocal's envelope matches the full mix's best.
+
+    full_time = vocal_time * ratio + offset. The same take pressed or ripped at
+    another speed smears a whole-file match (0.4% over four minutes is a second),
+    so the height of the correlation peak is compared across a small range of
+    speeds. `gain` is the best peak over the peak at equal speed.
+    """
+    ratios = np.arange(1.0 - SPEED_SEARCH, 1.0 + SPEED_SEARCH + SPEED_STEP / 2, SPEED_STEP)
+    peaks = np.array([float(np.max(_xcorr(f_env, _stretched(v_env, float(r))))) for r in ratios])
+    best = int(np.argmax(peaks))
+    ratio = float(ratios[best])
+    if 0 < best < len(ratios) - 1:
+        left, mid, right = peaks[best - 1], peaks[best], peaks[best + 1]
+        denom = left - 2 * mid + right
+        if denom < 0:
+            ratio += float(0.5 * (left - right) / denom) * SPEED_STEP
+    level = float(np.max(_xcorr(f_env, v_env)))
+    return ratio, float(peaks[best] / max(level, 1e-9))
+
+
+def align_to_sibling(vocal_y: np.ndarray, full_y: np.ndarray, *, sr: int = ANALYSIS_SR) -> dict[str, Any]:
+    """Whole-file offset plus a check that both halves agree (same tempo, no edit).
+
+    When the two do not line up at equal speed, the vocal is tried at a slightly
+    different speed (`speed_ratio`: full_time = vocal_time * speed_ratio + offset).
+    It is used only if that match is clearly stronger and both halves then agree.
+    """
+    frame = HOP / sr
+    v_env, f_env = voice_onset_envelope(vocal_y, sr=sr), voice_onset_envelope(full_y, sr=sr)
+
+    def result(check: dict, ratio: float) -> dict[str, Any]:
+        disagreement = abs(check["half_shift"])
+        usable = check["confidence"] >= MIN_ALIGN_CONFIDENCE and disagreement <= MAX_HALF_DISAGREEMENT_S
+        return {"offset_seconds": round(check["offset_seconds"], 4), "confidence": round(check["confidence"], 3),
+                "half_disagreement_ms": round(disagreement * 1000, 1), "usable": bool(usable),
+                "speed_ratio": round(ratio, 6)}
+
+    plain = result(_check_alignment(v_env, f_env, frame), 1.0)
+    if plain["usable"]:
+        return plain
+    ratio, gain = find_speed_ratio(v_env, f_env)
+    if gain < MIN_SPEED_GAIN or abs(ratio - 1.0) < SPEED_STEP:
+        return plain
+    best = None
+    for _ in range(4):       # the halves' leftover disagreement is the remaining speed error
+        check = _check_alignment(_stretched(v_env, ratio), f_env, frame)
+        candidate = result(check, ratio)
+        if best is None or candidate["half_disagreement_ms"] < best["half_disagreement_ms"]:
+            best = candidate
+        if abs(check["half_shift"]) > 1.0:        # a half matched somewhere else entirely
+            break
+        step = check["half_shift"] / max(check["half_seconds"], 1e-9)
+        if abs(step) < 2e-5:
+            break
+        ratio *= 1.0 + step
+    return best if best and best["usable"] else plain
 
 
 def rms_db_frames(y: np.ndarray, *, sr: int = ANALYSIS_SR, frame_seconds: float = 0.05) -> list[float]:
@@ -319,9 +378,9 @@ class BeatMap:
     def from_dict(cls, data: dict) -> "BeatMap":
         return cls(data["beats"], data.get("snare_parity"))
 
-    def shifted(self, offset_seconds: float, duration: float) -> "BeatMap":
-        """The same beats in another file's time (t - offset), inside [0, duration]."""
-        times = self.beats - offset_seconds
+    def shifted(self, offset_seconds: float, duration: float, speed_ratio: float = 1.0) -> "BeatMap":
+        """The same beats in another file's time ((t - offset) / speed_ratio), inside [0, duration]."""
+        times = (self.beats - offset_seconds) / speed_ratio
         keep = np.flatnonzero((times >= 0) & (times <= duration))
         if len(keep) < 8:
             raise LayerPlanError("the full mix and the vocal share too few beats")
@@ -525,7 +584,7 @@ def measure_bed(path: str, *, bpm: float | None = None, cue_seconds: float = 0.0
 
 def measure_vocal(path: str, *, sibling: dict | None, sibling_bpm: float | None) -> dict[str, Any]:
     """Vocal span and loudness; beat map and snare through its full mix."""
-    key = f"vocal|v5|{_fingerprint(path)}|{(sibling or {}).get('track_id', '')}|{sibling_bpm or 0:.3f}"
+    key = f"vocal|v6|{_fingerprint(path)}|{(sibling or {}).get('track_id', '')}|{sibling_bpm or 0:.3f}"
     cached = _cache_get(key)
     if cached:
         return cached
@@ -541,8 +600,9 @@ def measure_vocal(path: str, *, sibling: dict | None, sibling_bpm: float | None)
         result["sibling"] = {"track_id": sibling["track_id"], "title": sibling["title"], **aligned}
         if aligned["usable"]:
             drums = measure_drums(sibling["track_id"], prior_bpm=sibling_bpm)
-            mapped = BeatMap.from_dict(drums).shifted(aligned["offset_seconds"], duration)
-            result.update(mapped.to_dict(), real_bpm=drums["bpm"], drift_ms=drums["drift_ms"],
+            ratio = float(aligned.get("speed_ratio") or 1.0)
+            mapped = BeatMap.from_dict(drums).shifted(aligned["offset_seconds"], duration, ratio)
+            result.update(mapped.to_dict(), real_bpm=round(drums["bpm"] * ratio, 4), drift_ms=drums["drift_ms"],
                           snare_confidence=drums["snare_confidence"],
                           backbeat="measured_via_full_mix" if mapped.snare_parity is not None else "unverified")
     _cache_put(key, result)
@@ -972,8 +1032,10 @@ def describe(plan: dict) -> list[str]:
     ]
     if v.get("sibling"):
         s = v["sibling"]
+        speed = float(s.get("speed_ratio") or 1.0)
+        at = "" if abs(speed - 1.0) < 1e-6 else f", the vocal's file runs {(speed - 1) * 100:+.2f}% against it"
         lines.append(f"timing source: {s['title']} (offset {s['offset_seconds']:+.3f}s, confidence {s['confidence']}, "
-                     f"halves agree within {s['half_disagreement_ms']} ms, {'used' if s['usable'] else 'NOT used'})")
+                     f"halves agree within {s['half_disagreement_ms']} ms{at}, {'used' if s['usable'] else 'NOT used'})")
     lines += [f"warning: {w}" for w in plan["warnings"]]
     return lines
 
