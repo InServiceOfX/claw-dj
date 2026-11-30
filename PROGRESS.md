@@ -79,6 +79,20 @@ bounds the song exactly as `mandatory_end_seconds` does, but the original
 file plays and nothing is cut. See `docs/SOURCE_AUDIO_BOUNDARIES.md`.
 Warning's library note is `exit_before_seconds=172.35`.
 
+**2026-11-30, live in the full mix.** Two more `one_beat_apart` seams heard
+off by one (The Message → Dead Presidents II, Dead Presidents II → Get Lifted
+(Erick Sermon's Remix); he likes both pairings, recorded on the pairs). That
+made eight of eight, two of them with a 0.29 read, so the confidence cut-off
+predicted nothing and Ernest chose **"Fix all 26"**. 25 got the jump from
+measurement (each note says so); transition 135 (Get 'Em Daddy → Careless
+Whisper) did not: both grids there are double-time, so one grid beat is half
+a real beat. All 45 blended `one_beat_apart` seams now jump, no other seam
+does, and the set of songs with a `snare_align` note equals the set of seams
+that jump. Pitfall hit on the way: two tracks share the display name "Group
+Home — Supa Star", so a lookup by label put one note on the wrong record
+(caught by the check, never played). **Take track ids from
+`segments[n].to_track_id`, not from `to_track` labels.**
+
 **Tests.** `tests.test_album_segue` 9, `tests.test_alignment_safety` (the
 `snares` field). Full suite 971 run, the same 3 failures as master here.
 
