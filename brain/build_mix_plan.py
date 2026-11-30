@@ -2580,6 +2580,16 @@ def build_plan(
                     "reason": reason,
                     "confidence": [round(out_conf, 3), round(in_conf, 3)],
                 }
+                if status == "bar_guessed":
+                    # Say which kind of unresolved count this is. "one_beat_apart": the
+                    # snares measure one beat apart and the correction is withheld, so
+                    # the blend plays kick on snare unless a snare_align note asks for
+                    # the jump (Ernest heard six of six of these off by one, 2026-11-29).
+                    # "together": the snares already coincide and only the count is
+                    # unknown; a jump there would break a blend that matches.
+                    backbeat["snares"] = (
+                        "one_beat_apart" if phase_shift_beats(**phase_args) else "together"
+                    )
             else:
                 shift = 0
                 reason = (
@@ -2632,6 +2642,8 @@ def build_plan(
             if "snare_align" not in moves and "sync" in moves:
                 moves.insert(moves.index("sync") + 1, "snare_align")
                 tech["moves"] = moves
+                if backbeat is not None:
+                    backbeat["one_beat_jump"] = True      # the plan jumps the incoming deck a beat
                 print(
                     f"  [beat-phase] {outgoing['artist']} — {outgoing['title']} -> "
                     f"{incoming['artist']} — {incoming['title']}: snare-align after sync"

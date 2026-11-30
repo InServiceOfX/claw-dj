@@ -31,6 +31,9 @@ class AlignmentSafetyTests(unittest.TestCase):
         self.assertFalse(body['backbeat']['count1_verified'])
         self.assertNotIn('nudged_beats', body['backbeat'])
         self.assertNotIn('snare_align', transition['moves'])
+        # here the snares already coincide; only the count is unknown
+        self.assertEqual(body['backbeat']['snares'], 'together')
+        self.assertNotIn('one_beat_jump', body['backbeat'])
 
     def test_default_plus_one_guess_is_withheld(self):
         p = self.plan(ride=11)
@@ -38,6 +41,14 @@ class AlignmentSafetyTests(unittest.TestCase):
         self.assertEqual(body['beats'], 11)
         self.assertEqual(body['backbeat']['status'], 'bar_guessed')
         self.assertNotIn('snare_align', next(e for e in p['events'] if e['op'] == 'transition')['moves'])
+        # and here they measure one beat apart: the plan says so instead of only "guessed"
+        self.assertEqual(body['backbeat']['snares'], 'one_beat_apart')
+
+    def test_the_ear_override_is_recorded_as_a_one_beat_jump(self):
+        p = self.plan(notes='; snare_align', ride=11)
+        body = next(e for e in p['events'] if e['op'] == 'play_body')
+        self.assertEqual(body['backbeat']['snares'], 'one_beat_apart')
+        self.assertTrue(body['backbeat']['one_beat_jump'])
 
     def test_weak_read_does_not_move_ride(self):
         p = self.plan(in_parity=1, confidence=.04)

@@ -111,6 +111,13 @@ def build(slug: str, *, profile=None, dj_format=None, seconds_per_track=None, ba
                 # event field aligned and refuse silent drift.
                 event["transition_beats"] = override.beats
             event["author"] = override.author.value if override.author else None
+            if isinstance(event.get("effects"), dict) and "album_segue" in event["effects"]:
+                # hands.run_mix_plan performs an album segue by itself: the outgoing
+                # record plays to its chosen end and the next starts from its cue.
+                # No sync, key bridge or fader blend of the derived transition applies.
+                event["moves"] = ["album_segue"]
+                for key in ("pitch_adjust_semitones", "pitch_adjust_target", "pitch_adjust_compatibility"):
+                    event.pop(key, None)
         # Every acapella-over-instrumental pair gets the measured Stems-page layer
         # (snare timing from the vocal's full mix, a ridden tempo, a set level).
         from brain import mix_stem_layers

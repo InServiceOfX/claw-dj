@@ -1499,12 +1499,74 @@ def album_segue(event: dict) -> dict | None:
     return checked
 
 
+# Where Mixxx keeps its list of effects, newest layout first. Mixxx has no
+# load-by-name control: a slot's `loaded_effect` takes a 1-based position in
+# this list (docs/MIXXX_CONTROL_SURFACE.md), so the position is read from the
+# list on this machine every time, never hard-coded.
+MIXXX_EFFECTS_XML = (
+    "~/Library/Containers/org.mixxx.mixxx/Data/Library/Application Support/Mixxx/effects.xml",
+    "~/Library/Application Support/Mixxx/effects.xml",
+    "~/.mixxx/effects.xml",
+)
+ECHO_EFFECT = ("org.mixxx.effects.echo", "Built-In")
+
+
+def echo_list_position(paths=MIXXX_EFFECTS_XML) -> int | None:
+    """Echo's 1-based place in this machine's Mixxx effect list, or None if it cannot be read."""
+    import os
+    import xml.etree.ElementTree as ET
+
+    override = os.environ.get("CLAWDJ_MIXXX_EFFECTS_XML")
+    for candidate in ([override] if override else list(paths)):
+        path = Path(candidate).expanduser()
+        if not path.is_file():
+            continue
+        try:
+            visible = [(e.findtext("Id"), e.findtext("BackendType"))
+                       for e in ET.parse(path).getroot().findall("./VisibleEffects/Effect")]
+            return visible.index(ECHO_EFFECT) + 1
+        except (ET.ParseError, ValueError, OSError):
+            return None
+    return None
+
+
+def ensure_echo(mixxx: MixxxControl, *, sleep=time.sleep) -> tuple[bool, bool]:
+    """(ready, loaded_here): make sure the reserved slot holds Echo.
+
+    An empty slot gets Echo by its list position and is emptied again by the
+    caller afterwards. A slot that already holds Echo is used as it is. A slot
+    holding anything else is left alone and reported as not ready: another
+    effect is never replaced, and never mistaken for an echo.
+    """
+    position = echo_list_position()
+    try:
+        if mixxx.get(ECHO_SLOT, "loaded") > 0.5:
+            return (position is None or int(mixxx.get(ECHO_SLOT, "loaded_effect")) == position), False
+        if position is None:
+            return False, False
+        mixxx.set(ECHO_SLOT, "loaded_effect", position)
+        for _ in range(20):
+            if mixxx.get(ECHO_SLOT, "loaded") > 0.5 and int(mixxx.get(ECHO_SLOT, "loaded_effect")) == position:
+                return True, True
+            sleep(0.05)
+        return False, True
+    except Exception:
+        return False, False
+
+
 def _source_seconds(mixxx: MixxxControl, group: str, duration: float) -> float:
     return mixxx.get(group, "playposition") * duration
 
 
 def perform_album_segue(mixxx: MixxxControl, event: dict, *, clock=time.monotonic, sleep=time.sleep) -> None:
-    """Play the outgoing deck to the end of its music, echo its last words, start the next record."""
+    """Play the outgoing deck to its chosen end, echo or repeat its last words, start the next record.
+
+    The outgoing deck stays at full level until `outgoing_end_seconds`. There
+    its dry signal is closed over 40 ms and, unless its last words are being
+    cue-repeated, the deck is stopped, so nothing recorded after that point can
+    sound (a skit, a second song on the same file). An echo keeps ringing
+    after the close: Mixxx's effects sit after the channel fader.
+    """
     segue = album_segue(event)
     from_deck, to_deck = int(event["from_deck"]), int(event["to_deck"])
     out_g, in_g = deck_group(from_deck), deck_group(to_deck)
@@ -1526,11 +1588,29 @@ def perform_album_segue(mixxx: MixxxControl, event: dict, *, clock=time.monotoni
             sleep(0.01)
 
     echo = segue["echo"]
-    routed = False
+    repeat = segue["repeat"]
+    routes = [f"group_{deck_group(deck)}_enable" for deck in (1, 2, 3, 4)]
     route_key = f"group_{out_g}_enable"
-    if echo and not echo_ready(mixxx):
-        print(f"  (Echo not loaded into {ECHO_SLOT}: the album segue plays without its echo)")
-        echo = None
+    unit_before: dict[str, float] = {}
+    slot_enabled_before = 0.0
+    loaded_here = False
+    owned = False
+    if echo:
+        # Taken before anything is loaded: with the unit's wet level at zero and no deck
+        # routed, nothing can sound through it until the throw.
+        try:
+            unit_before = {key: mixxx.get(ECHO_UNIT, key) for key in ("mix", "mix_mode", "enabled", *routes)}
+            mixxx.set(ECHO_UNIT, "mix", 0.0)
+            for key in routes:
+                mixxx.set(ECHO_UNIT, key, 0)
+            owned = True
+            ready, loaded_here = ensure_echo(mixxx, sleep=sleep)
+            slot_enabled_before = mixxx.get(ECHO_SLOT, "enabled") if ready else 0.0
+        except Exception:
+            ready = False
+        if not ready:
+            print(f"  (no Echo could be put in {ECHO_SLOT}: the album segue plays without its echo)")
+            echo = None
     try:
         if echo:
             wait_until(echo["from_seconds"])
@@ -1541,27 +1621,30 @@ def perform_album_segue(mixxx: MixxxControl, event: dict, *, clock=time.monotoni
             mixxx.set(ECHO_SLOT, "button_parameter1", 1)
             mixxx.set(ECHO_SLOT, "button_parameter2", 0)
             mixxx.set(ECHO_SLOT, "enabled", 1)
+            mixxx.set(ECHO_UNIT, "mix_mode", 0)
+            mixxx.set(ECHO_UNIT, "enabled", 1)
             mixxx.set(ECHO_UNIT, route_key, 1)
             mixxx.set(ECHO_UNIT, "mix", echo["wet"])
-            routed = True
-            print(f"  echo on deck {from_deck} from {echo['from_seconds']:.2f}s")
+            print(f"  echo on deck {from_deck} from {echo['from_seconds']:.2f}s"
+                  + (" (Echo loaded for this move)" if loaded_here else ""))
             wait_until(echo["feed_until_seconds"])
             mixxx.set(ECHO_SLOT, "parameter4", 0.0)      # nothing more goes in; the repeats ring on
             print(f"  echo feed closed at {echo['feed_until_seconds']:.2f}s; repeats continue")
         wait_until(end)
-        # The outgoing record's music has ended: the next one starts from its cue, as on the
+        # The outgoing record has reached its end: the next one starts from its cue, as on the
         # album. The crossfader goes to centre first so the repeats are heard whatever the
         # effect routing, and only to the incoming side once they have died away.
         mixxx.set(in_g, "play", 1)
         mixxx.set("[Master]", "crossfader", 0.0)
+        for step in range(1, 5):                      # close the outgoing dry signal over 40 ms
+            mixxx.set(out_g, "volume", 1 - step / 4)
+            sleep(REPEAT_EDGE_S / 4)
         print(f"  album segue at {end:.2f}s -> deck {to_deck} from its cue")
-        repeat = segue["repeat"]
         if repeat:
             # A cue repeat of the last words: the outgoing deck jumps back to them and plays
             # them once more at each level, opening and closing over 40 ms, while the incoming
             # record carries on underneath.
             started = clock()
-            mixxx.set(out_g, "volume", 0.0)
             for index, gain in enumerate(repeat["gains"]):
                 sleep(max(0.0, started + index * repeat["every_seconds"] - clock()))
                 mixxx.set(out_g, "playposition", repeat["from_seconds"] / duration)
@@ -1576,6 +1659,7 @@ def perform_album_segue(mixxx: MixxxControl, event: dict, *, clock=time.monotoni
                 for step in range(1, 5):
                     mixxx.set(out_g, "volume", gain * (1 - step / 4))
                     sleep(REPEAT_EDGE_S / 4)
+        mixxx.set(out_g, "play", 0)                   # nothing after the chosen end can sound
         if echo:
             sleep(max(0.0, echo["tail_seconds"] - 1.5))
             steps = 30
@@ -1583,9 +1667,25 @@ def perform_album_segue(mixxx: MixxxControl, event: dict, *, clock=time.monotoni
                 mixxx.set(ECHO_UNIT, "mix", echo["wet"] * (1 - step / steps))
                 sleep(1.5 / steps)
     finally:
-        if routed:
-            mixxx.set(ECHO_UNIT, route_key, 0)
-            mixxx.set(ECHO_UNIT, "mix", 0.0)
+        if owned:
+            # The unit goes back exactly as it was found; an Echo loaded here is taken out again.
+            for group, key, value in [(ECHO_UNIT, "mix", 0.0), (ECHO_UNIT, route_key, 0),
+                                      (ECHO_SLOT, "enabled", slot_enabled_before)]:
+                try:
+                    mixxx.set(group, key, value)
+                except Exception:
+                    pass
+            if loaded_here:
+                for value in (1, 0):
+                    try:
+                        mixxx.set(ECHO_SLOT, "clear", value)
+                    except Exception:
+                        pass
+            for key, value in unit_before.items():
+                try:
+                    mixxx.set(ECHO_UNIT, key, value)
+                except Exception:
+                    pass
     mixxx.set("[Master]", "crossfader", crossfader_target(to_deck))
     mixxx.set(out_g, "play", 0)
     mixxx.set(out_g, "volume", 1.0)

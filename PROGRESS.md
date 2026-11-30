@@ -1,5 +1,80 @@
 # PROGRESS — current state & next steps (for any agent harness)
 
+## 2026-11-29/30 — Hip-Hop Sunday by ear: one-beat seams, album segue, Warning and Drugs
+
+Branch `feat/echo-last-words-segue` (on top of the merged stem-layer work).
+Ernest listened live and by audition; what he said is quoted.
+
+**Off-by-one seams: what they are.** A blend whose body says `bar_guessed`
+is one the planner left alone on purpose (since 2026-10-23) because count 1
+is unresolved. There are two kinds, and the plan now says which
+(`backbeat.snares`):
+
+- `one_beat_apart`: the snares measure one beat apart and the correction is
+  withheld, so the blend plays kick on snare. Ernest heard **six of six** of
+  these "off by 1 beat" (Legal Drug Money → Warning, Knowledge God → Who Shot
+  Ya, One More Chance → I Really Want To Show You, that → What You Want,
+  Warning → Drugs, Supa Star (Instrumental) → Streets Is Watching; snare reads
+  from 0.29 to 0.92). With an incoming `snare_align` note the first one he
+  re-heard was right: "transition backbeat matches great job".
+- `together`: the snares already coincide and only the count is unknown.
+  A jump there breaks a blend that matches.
+- The one blend he praised unprompted (What You Want → Lookin' At Me) was
+  `matched`.
+
+**My mistake, corrected.** I batch-added `snare_align` to 19 seams by
+comparing the two songs' raw snare parities. That is only the mismatch test
+when the anchor and the cue are both even; five of the 19 were `together`
+seams (the cue or anchor was odd) and the jump would have broken them. They
+were removed before anyone heard them. Use `backbeat.snares`, never the raw
+parities. `backbeat.one_beat_jump` is true when the plan jumps.
+
+**State of the plan.** 18 `one_beat_apart` seams carry the jump: his six by
+ear (the Warning → Drugs one is now a segue) and the ones where both reads
+the planner used are 0.5 or higher, his rule ("fix only the seams where both
+sides read 0.5 or higher, i rather be cautious"). 28 are left for his ear,
+8 more are double-time grids. The jump is an incoming-track note, so **it
+goes stale when the song before changes**: after any reorder, check each
+noted song still follows the same song.
+
+**Album segue** (`hands.run_mix_plan.perform_album_segue`, set per pair with
+`transition set --technique album_segue --effects '{"album_segue": {...}}'`):
+the outgoing record plays at full level to `outgoing_end_seconds`, its dry
+signal closes over 40 ms and the deck stops, and the next record starts from
+its cue. Optional `repeat` (a cue repeat of the last words, no effect
+needed) and `echo` (only a chosen window feeds Mixxx's Echo; the repeats
+ring on). The first echo was silent because **no Echo was loaded**: the FX
+combo code empties unit 2 after itself, and the old "loaded once by hand"
+convention no longer holds. The segue now loads Echo by its position in this
+machine's `effects.xml` (17 here; read every time, never hard-coded), uses it
+only if the slot is empty or already holds Echo, and puts the unit back as
+found. The older `echo_out_exit` move still skips silently without an Echo.
+
+- *Opening:* Nas "Album Intro" from 0:00, whole, into "The Message" from
+  0:00 at 2:22.4, with "it was written" (2:20.9–2:21.75, word times from a
+  local Whisper pass) cue-repeated twice. He asked for "a basic cue" after
+  the silent echo. Unheard in this form.
+- *Warning → Drugs:* "we want to hear Biggie's last verse and last word ...
+  echo out". Measured: Warning's beat stops at 2:50.6, "hold on, I hear
+  somebody coming" ends at 2:52.2, the skit starts about 2:52.4. Library note
+  now `mandatory_end_seconds=172.35` (it was 172, which clipped "coming").
+  Warning plays to 2:52.26, "coming" feeds the Echo, Drugs starts from 0:00.
+  Drugs's library note: bring it in from the very start (`cue_seconds=0`).
+  Unheard.
+
+**Other plan changes he asked for.** The running order is pinned by one
+ordered bunch of all 166 songs (he likes the order "for the most part").
+Careless Whisper with the UGK vocal and the slow run moved to the 76–80 BPM
+pocket after "Can I Live". Supa Star (Instrumental), which he "really
+like[s]", is its own song between "22 Two's" and "Streets Is Watching".
+
+**Tests.** `tests.test_album_segue` 9, `tests.test_alignment_safety` (the
+`snares` field). Full suite 971 run, the same 3 failures as master here.
+
+**Not done.** A pair-keyed home for the one-beat jump (so reorders cannot
+strand it). Nothing in the Mix page shows `snares` yet. The segue's timing
+reads the 15 Hz position, so its events can land up to about 70 ms late.
+
 ## 2026-11-29 (night) — Stems layers inside a mix plan; Hip-Hop Sunday vol. 1 pass
 
 Branch `feat/stem-layers-in-mix`, uncommitted. **Nothing here has been heard:
