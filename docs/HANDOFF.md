@@ -1,5 +1,108 @@
 # Handoff / continuation notes
 
+## 2026-11-29 (night) — Stems layers inside a mix plan; Hip-Hop Sunday vol. 1 pass
+
+Branch `feat/stem-layers-in-mix`, uncommitted. **Nothing here has been heard:
+Mixxx was not started.** Restart the editor (`./scripts/start.sh`) before
+pressing Build again: the running one still has the old code and would rebuild
+the plan without any of this. Request and decisions:
+[docs/intents/request__stem_layers_inside_a_mix_plan.md](intents/request__stem_layers_inside_a_mix_plan.md).
+No `pdd intent` run; the prompts carry dated decision sections.
+
+**What a mix plan can do now.** An acapella-over-instrumental pair in a built
+plan is played as the Stems page plays it, on the mix's own two decks:
+
+- *Build.* `brain.mix_stem_layers.attach` (called from `plan_mix_build.build`)
+  plans each `vocal_over_bed` pair with `plan_layer` and stores the layer on
+  the transition as `stem_layer`. The plan lists every pair under
+  `stem_layers`. A pair that cannot be measured keeps the old beatsync layer
+  and the list says why.
+- *Run.* `hands.stem_layer.run_layer_in_mix`, called from
+  `run_mix_plan.perform_transition`. The instrumental is already playing and
+  keeps playing; its tempo moves at most 1% a second, its gain and mids over
+  four seconds; the vocal waits for its bar and moves by whole bars if the mix
+  is late. Afterwards the instrumental returns to its own tempo and level and
+  the next blend runs as usual.
+- *Choices per pair,* in the acapella's DJ note: `layer_level_db`,
+  `layer_tempo` (`match_vocal` default, `match_instrumental`, `compromise`),
+  `layer_alone_bars` (8), `layer_count_shift` (2 or -2 to A/B count 1),
+  `layer_vocal_from`, `layer_vocal_to`.
+- *Choosing the pair.* Make an ordered bunch: instrumental, then acapella. An
+  ordered bunch is now one unit to the order optimizer (entered on its first
+  song, left on its last; `MixGraph(exits=...)`), and an acapella never seats
+  it. **Rebuilding an older plan with active bunches can give a different
+  order than its last build** (50 Cent tribute, heavy rotation, cooldown
+  vol. 2 and 3 have bunches; their built plans are untouched).
+- *Two new bare note flags:* `mix_opener` and `mix_closer` pin the ends of a
+  mix without `opener_style`'s trick or `full_track`'s "play it whole". The
+  closer is appended after ordering, so the blend into it is not optimized; a
+  bunch that should end the mix is usually better left unpinned.
+- *An acapella at another speed.* "Hey AZ (Acappella)" runs 0.42% slow against
+  the 12-inch's Dirty Version, so the planner could not time it and called
+  its backbeat unverified. `align_to_sibling` now finds such a speed
+  difference (within 1.5%) and uses it only when both halves then agree.
+  Vocal measurements re-run once (cache key `vocal|v6`).
+
+**`hiphop-sunday-vol-01` (166 songs, Mix to listen, optimizer only).** Rebuilt
+in place; the plan as Ernest built it is in
+`Data/claw-dj-backups/hiphop-sunday-vol-01-before-stem-layers-2026-11-29/`.
+
+- *The first build paired the acapellas wrongly:* Hey AZ over the 99 Problems
+  instrumental, Criminology over Supa Star's. Now, all measured layers:
+  - UGK/OutKast *Int'l Players Anthem* over *Careless Whisper*, opening the
+    mix: the vocal's tempo (77.8 BPM, instrumental +2.3%), vocal -4 dB (his
+    number), count 1 at the instrumental's 27.3 s.
+  - Raekwon *Criminology* over *99 Problems (Prodigy Remix)*: the
+    instrumental's tempo (100.6, vocal +2.0%), calculated level (+1.9 dB), as
+    he played and saved it.
+  - AZ *Hey AZ* over *Square Biz (Instrumental)*: 103.7 BPM, between the two
+    (vocal +10.6%, instrumental -8.7%). The records are 21% apart, so every
+    choice stretches something; this one is a guess. `layer_tempo=` in the
+    Hey AZ note changes it.
+- *West End Girls (Montreal Instrumental)* is a short sample: 32 counts in,
+  64 alone, 32 out, from the top (`ride_beats=64; trust_ride_beats`), between
+  the Hey AZ layer and the original *Square Biz*, which ends the mix.
+- *Order.* Three bunches: the opening run (Careless Whisper with the UGK
+  vocal, then *Get 'Em Daddy*, Nas *Album Intro*, *Wet Wipes*, *Canal Street*,
+  *What You Gonna Do?*, *Tribute*, *Legal Drug Money*, *Warning*, *Dead
+  Presidents II*, *Get Lifted (Erick Sermon's Remix)*: 70 rising to 87 BPM);
+  99 Problems with Criminology; Square Biz instrumental, Hey AZ, West End
+  Girls, Square Biz. The first build had a 15% tempo drop into *Get 'Em
+  Daddy* mid-set (score 0.42); the largest step between songs is now 7.8%,
+  plus 8.5% from Careless Whisper into *Get 'Em Daddy*. No tempo-gap blend
+  is left.
+- *Thirteen blends lengthened* with per-pair overrides
+  (`transitions.json`, each with its reason). Eleven leave a song whose Mixxx
+  grid is double-time (140 to 188 for a real 70 to 94 BPM): "32 beats" there
+  was 16 counts, about 10 seconds; they are 64 now (48 where the blend was
+  24). The blend out of Careless Whisper was 16 grid beats, 6 seconds; it is
+  40 (20 counts), which leaves about 7 seconds of the record. The blends out
+  of the other two instrumentals went from 20 to 32. **Gap: the builder
+  counts a blend on the outgoing grid and does not know a doubled grid halves
+  it.**
+- *Backbeat as built:* 80 matched, 69 with count 1 guessed, 12 unverified, 1
+  locked. Nothing was nudged or jumped by me.
+- *Left alone, worth a listen:* the same song twice in a row at 13/14 (*I
+  Shot Ya* remixes), 48/49 (*Supa Star* and its instrumental), 78/79
+  (*Loungin*), 112/113 (*Shook Ones* freestyle into Pt. II); the low-scoring
+  blends *Get 'Em Daddy* → *Album Intro* (key clash), *Hardcore* → *Another* →
+  *Mentirosa*, *Politics As Usual* → *Can I Live*.
+- *Checks.* `python -m hands.run_mix_plan --plan hiphop-sunday-vol-01 --dry-run`
+  passes (497 events). Running time is about 10 hours as built.
+
+**Tests.** `tests.test_mix_stem_layers` 21 (the layer on the simulated decks
+of `tests.test_stem_layer`, attachment, runner hook, speed alignment, bunch
+ordering); `tests.test_stem_layer` 67. Full suite 961 run; the 3 failures
+(`test_audition_starts_only_on_press_and_steps_by_number`,
+`test_cli_parser_exposes_every_required_command_family`,
+`test_editor_refresh_uses_active_paths_and_persists_selected_port`) fail the
+same way on master in this checkout.
+
+**Not done.** No live run, so the in-mix layer's timing against a real Mixxx
+is unproven (the fake decks have no 15 Hz position lag in the main tests).
+The single-transition audition of a layer seam goes through the same code
+but was not exercised. `core-rust`'s `stems pair` was not touched.
+
 ## 2026-11-29 — Live JSON auditions using the USB322FD originals
 
 Ernest requires demos as JSON for native Mixxx playback. Demo runners must
