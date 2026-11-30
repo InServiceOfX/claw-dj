@@ -16,6 +16,12 @@ media archive. The notes reference the
 | [lilianbilottaa-7712002557551398151](lilianbilottaa-7712002557551398151/README.md) | **BPM ramping**: speed a looped, rhythmically gated source from 136 to 165 BPM and bring in an instrumental cue | Bridge tempo, loops and `transformer_cut` | Test a smaller tempo ramp on a clean drum bed, then land at a stable BPM with a verified beat-1 cue and backbeat. |
 | [deejaypryme-7711411588380642573](deejaypryme-7711411588380642573/README.md) | **Scratch out of a mix**: preview the incoming intro for four bars, rewind and re-drop, then ride four bars and use the next four for outgoing scratches | Phrase alignment, spinback, and an optional echo-out | Audition a verified eight-bar intro, with a four-bar blend and a four-bar scratch window. Add the preview/reset in a separate pass. |
 
+## Related track selection research
+
+[Liora's three track-digging websites](itslioramusic-7707375157072973087/README.md)
+covers seed similarity, harmonic filters and discovery by vibe. The workflow
+uses those results to shortlist candidates for a specific transition slot.
+
 ## Complementary evidence
 
 The original three videos also have [caption-backed notes and media hashes](../tiktok/README.md) from `docs/tiktok-learning-intake`. Preserve both research passes; they are not six distinct sources. Each pass states its own transcription and visual-inspection limits. No implementation or human audition is implied by combining them.
