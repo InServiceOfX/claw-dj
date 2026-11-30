@@ -1,0 +1,7 @@
+<!-- pdd-story-prompts: prompts/brain/api/api_plan_transitions_Python.prompt, prompts/brain/transition_overrides_Python.prompt, prompts/brain/web/arrange_JavaScript.prompt, prompts/brain/web/transition_editor_JavaScript.prompt, prompts/brain/web/transitions_JavaScript.prompt -->
+<!-- pdd-story-dev-units: prompts/brain/api/api_plan_transitions_Python.prompt, prompts/brain/transition_overrides_Python.prompt, prompts/brain/web/arrange_JavaScript.prompt, prompts/brain/web/transition_editor_JavaScript.prompt, prompts/brain/web/transitions_JavaScript.prompt -->
+
+# User Story: Intent: Choose transitions by model or by hand, with a Transitions page
+
+## Story
+As a user, I can let the model choose transitions or select and edit them myself on a dedicated Transitions page, so that I can balance convenience with creative control.

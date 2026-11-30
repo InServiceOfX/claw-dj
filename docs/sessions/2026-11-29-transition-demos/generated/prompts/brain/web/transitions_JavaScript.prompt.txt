@@ -1,0 +1,63 @@
+<pdd-reason>The PRD explicitly requests a Transitions page that explains available techniques while supporting both model choice and manual selection; the existing transition editor only edits a transition already shown in Arrange.</pdd-reason>
+<pdd-interface>
+{
+  "type": "page",
+  "page": {
+    "route": "/#transitions",
+    "renderingModel": "client",
+    "params": [
+      {
+        "name": "plan",
+        "type": "string",
+        "description": "active plan slug"
+      }
+    ],
+    "dataSources": [
+      {
+        "kind": "api",
+        "source": "/api/plans/<slug>/arrange",
+        "method": "GET",
+        "description": "adjacent pairs, derived/model choices, overrides, authorship and safety metadata"
+      },
+      {
+        "kind": "api",
+        "source": "/api/plans/<slug>/transitions",
+        "method": "POST",
+        "description": "sparse manual transition override through the existing editor"
+      }
+    ]
+  }
+}
+</pdd-interface>
+<pdd-dependency>brain/web/plan_client_JavaScript.prompt</pdd-dependency>
+<pdd-dependency>brain/web/transition_editor_JavaScript.prompt</pdd-dependency>
+
+<include>prompts/brain/web/plan_client_JavaScript.prompt</include>
+<include>prompts/brain/web/transition_editor_JavaScript.prompt</include>
+
+% You are implementing `brain/web/transitions_JavaScript.prompt`.
+
+## Role
+
+Vanilla ES-module Transitions page registered in the playlist navigation. Presents the supported transition catalog with musical use, evidence requirements, gentle-fader rules, exemptions and abrupt-exit restrictions. It shows the active plan's adjacent pairs, displays the model-derived choice, and opens the existing transition editor for a sparse human override. It never starts playback; changes remain reviewable through Arrange Refresh.
+
+## Requirements
+
+- Register a visible Transitions page in the existing browser navigation.
+- Explain each supported transition technique, its intended musical use and any required measured evidence.
+- Show the model-selected or derived transition for each adjacent pair in the active plan.
+- Allow a human to open the existing sparse transition editor and choose an override by hand.
+- Clearly mark abrupt exits as unavailable unless the plan records Ernest's deliberate request and reason.
+- Keep Start mix separate and require Arrange Refresh to review resulting changes.
+- Load as an ES module from /web/transitions.js on desktop and mobile.
+
+## Interface Specification
+
+- type: `page`
+
+## Dependencies
+
+Import the public interfaces of each dependent module before implementing this one:
+
+- `brain/web/plan_client_JavaScript.prompt`
+- `brain/web/transition_editor_JavaScript.prompt`

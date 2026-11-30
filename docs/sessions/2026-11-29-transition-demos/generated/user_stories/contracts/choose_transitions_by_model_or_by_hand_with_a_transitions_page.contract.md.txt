@@ -1,0 +1,76 @@
+<!-- pdd-story-contract derived-from-story="../story__choose_transitions_by_model_or_by_hand_with_a_transitions_page.md" story-hash="b5099a174063c1fb" issue-ref="/Users/ernestyeung/.openclaw/workspace/repos/claw-dj/docs/intents/intent__choose-transitions-by-model-or-by-hand-with-a-tr-a5b9978e.md" -->
+
+# Contract: Intent: Choose transitions by model or by hand, with a Transitions page
+
+> Generated from the human-verified user story + issue. Do not hand-edit:
+> it is regenerated to align whenever the Story changes. Humans verify the
+> Story (`../story__choose_transitions_by_model_or_by_hand_with_a_transitions_page.md`), not this contract.
+
+## Covers
+- AC1: Users can choose a model-driven transition for each adjacent track pair when no manual choice is supplied.
+- AC2: Users can open a dedicated Transitions page that presents the available transition options.
+- AC3: Users can select and edit a transition for a specific source-track and destination-track pair.
+- AC4: Manual transition edits persist as sparse overrides and are reflected when transition data is reloaded.
+- R1: A transition override is identified by the `(from_track_id, to_track_id)` pair rather than by display position.
+- R2: The transition editor supports technique, beats, showcase move, effects, and note values.
+
+## Context
+A plan contains an ordered set of tracks whose adjacent pairs have transition data. A transition may originate from model selection and may be selectively overridden by the user. The GUI includes a dedicated Transitions page, and transition reads and writes use the plan's transition API and revision protections where applicable.
+
+## Acceptance Criteria
+1. Given a plan with adjacent tracks and no manual override for a pair, when transitions are generated or displayed using model choice, then the pair has a model-selected transition that the user can inspect.
+2. Given a user opens the dedicated Transitions page, when the page loads the plan, then it shows the plan's transitions and makes the available transition techniques or options discoverable.
+3. Given a displayed transition between two tracks, when the user opens its editor, then the user can select or edit its technique, beats, showcase move, effects, and note.
+4. Given the user saves an edited transition, when transition data is fetched again, then the edited values are returned for the same `(from_track_id, to_track_id)` pair without requiring unrelated transition fields to be overridden.
+5. Given model-selected transition data and a manual override for the same track pair, when the effective transition is displayed or consumed, then the manual fields take precedence while unspecified fields retain their model-selected values.
+
+## Oracle
+These details matter for pass/fail:
+- A dedicated Transitions page is reachable and exposes both model-selected transitions and manual editing.
+- Available transition choices are visible or otherwise discoverable from the Transitions page.
+- Transition identity remains tied to `from_track_id` and `to_track_id`, so reordering or display-position changes do not silently retarget an override.
+- Saving an edit produces a persistent sparse patch for the selected pair and returns the effective edited transition on a later read.
+- The editable transition data includes technique, beats, showcase move, effects, and note.
+- Manual values override corresponding model-selected values, while fields absent from the manual patch continue to use the underlying transition data.
+- Failed or conflicting writes are surfaced rather than reported as successful while discarding the edit.
+
+## Non-Oracle
+These details should not matter:
+- Exact page layout, colors, typography, icons, wording, or control types.
+- The particular model, provider, prompt wording, or internal model-selection algorithm.
+- Internal module boundaries, class names, storage helper names, or HTTP routing implementation.
+- Whether transition options are presented as cards, a table, a menu, inline help, or another accessible interaction.
+- The ordering of editor fields or the exact serialization formatting of persisted JSON.
+- Model-selected provenance labels beyond what is needed to distinguish model choice from a manual override.
+
+## Negative Cases
+- The GUI offers only model-selected transitions and provides no way to choose or edit one manually.
+- Manual transition selection exists only on another page and there is no dedicated Transitions page.
+- The Transitions page lists transitions but does not expose the available techniques or options.
+- Editing one track pair changes a different pair because overrides are keyed by list index or display position.
+- Saving one field replaces or clears unspecified model-selected fields instead of applying a sparse override.
+- A later model refresh silently overwrites effective manual fields for the same track pair.
+- The editor appears to save successfully but the edit is absent after transition data is reloaded.
+
+## Non-Goals
+- This story does not define the model's transition-ranking algorithm or require a specific model provider.
+- This story does not cover plan creation, track ordering, bunch management, collection scanning, stems, or live transition playback.
+- This story does not prescribe the visual design or exact explanatory wording of the Transitions page.
+- This story does not require manual edits to replace the complete generated transition record.
+
+## Candidate Prompts
+- `prompts/brain/transition_overrides_Python.prompt` — Defines pair-keyed sparse manual overrides layered over generated transitions. (primary)
+- `prompts/brain/web/transitions_JavaScript.prompt` — Implements the dedicated page for viewing transition options and choosing model or manual control. (primary)
+- `prompts/brain/web/transition_editor_JavaScript.prompt` — Provides hand-editing of the transition fields shared with model-selected data. (primary)
+- `prompts/brain/web/arrange_JavaScript.prompt` — Displays transitions between ordered tracks and can link a selected pair to its editor. (primary)
+- `prompts/brain/api/api_plan_transitions_Python.prompt` — Supplies the read/write API needed to inspect and persist plan transition edits. (primary)
+- `prompts/brain/showcase_moves_Python.prompt` — Shares model-selected transition techniques and showcase-move behavior with the transition controls. (related)
+- `prompts/brain/plan_types_Python.prompt` — Defines the shared transition override and provenance vocabulary exchanged by the API and GUI. (related)
+- `prompts/brain/web/plan_client_JavaScript.prompt` — Handles revision-aware browser writes so transition edits are not silently lost on conflicts. (possible)
+- `prompts/brain/mix_safety_Python.prompt` — Constrains model-selected and manually selected transition techniques where safety rules apply. (possible)
+
+## Notes
+- The issue specifically describes overrides as sparse patches keyed by `(from_track_id, to_track_id)`.
+- The issue identifies `technique`, `beats`, `showcase_move`, `effects`, and `note` as editable transition details; metadata such as `author` and `base_rev` may support persistence but is not itself a user-facing editing requirement.
+- Tests should use at least two adjacent track pairs so they can detect accidental index-based targeting or edits leaking from one pair to another.
+- Model choice may be deterministic in tests through a stub or fixture; no specific external model call is required as the oracle.

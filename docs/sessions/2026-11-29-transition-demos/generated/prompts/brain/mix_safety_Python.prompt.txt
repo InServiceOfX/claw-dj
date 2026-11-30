@@ -1,0 +1,65 @@
+<pdd-reason>Gentle-fader limits and the prohibition on autonomous abrupt exits must be enforced consistently across generated plans, advanced techniques, model-selected moves, hand-written live tools, and pre-playback validation.</pdd-reason>
+<pdd-interface>
+{
+  "type": "module",
+  "module": {
+    "functions": [
+      {
+        "name": "validate_plan",
+        "signature": "validate_plan(plan: dict) -> list[dict]",
+        "returns": "structured violations naming transition indexes and track pairs"
+      },
+      {
+        "name": "require_safe_plan",
+        "signature": "require_safe_plan(plan: dict) -> None",
+        "errors": [
+          "MixSafetyError"
+        ],
+        "sideEffects": "none"
+      },
+      {
+        "name": "validate_fader_move",
+        "signature": "validate_fader_move(*, start: float, end: float, counts: float, exemption: dict | None = None) -> None",
+        "errors": [
+          "MixSafetyError"
+        ],
+        "sideEffects": "none"
+      },
+      {
+        "name": "is_abrupt_exit",
+        "signature": "is_abrupt_exit(transition: dict) -> bool"
+      },
+      {
+        "name": "abrupt_exit_authorized",
+        "signature": "abrupt_exit_authorized(transition: dict) -> bool",
+        "returns": "true only for a recorded deliberate Ernest request with a non-empty reason"
+      }
+    ]
+  }
+}
+</pdd-interface>
+
+% You are implementing `brain/mix_safety_Python.prompt`.
+
+## Role
+
+Shared, side-effect-free performance safety policy. Validates that different-song blends use steady fader ramps of at least 16 counts and never exceed full travel per 16 counts. Allows short same-song identical-material handoffs and explicitly marked beat-juggling moves. Rejects echo-out, hard/on-beat cut, half-time-or-cut, brake, spinback and filter-drop exits unless the plan records Ernest's deliberate request and reason. An unsafe transition is never repaired by inventing an abrupt exit; callers retain the ordinary plan, reorder/re-pair, or refuse before playback with named transition errors.
+
+## Requirements
+
+- Reject every unexempted different-song channel-fader or crossfader ramp shorter than 16 counts.
+- Reject fader movement faster than full travel per 16 counts before any control write or playback starts.
+- Permit short blends only for explicitly marked beat juggling or same-song handoffs of identical material.
+- Reject echo-out, hard/on-beat cut, half-time-or-cut, brake, spinback and filter-drop exits unless the plan records Ernest's deliberate request and reason.
+- Return structured violations naming every offending transition rather than failing on only the first one.
+- Keep validation pure so builders can retain an ordinary plan and live callers can refuse before playback.
+
+## Interface Specification
+
+- type: `module`
+- Functions:
+  - `validate_planvalidate_plan(plan: dict) -> list[dict]` -> `structured violations naming transition indexes and track pairs`
+  - `require_safe_planrequire_safe_plan(plan: dict) -> None`
+  - `validate_fader_movevalidate_fader_move(*, start: float, end: float, counts: float, exemption: dict | None = None) -> None`
+  - `is_abrupt_exitis_abrupt_exit(transition: dict) -> bool`
+  - `abrupt_exit_authorizedabrupt_exit_authorized(transition: dict) -> bool` -> `true only for a recorded deliberate Ernest request with a non-empty reason`

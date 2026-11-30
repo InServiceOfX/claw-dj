@@ -1,0 +1,64 @@
+<pdd-reason>Finding count 1, live local tempo, and corresponding bars from harmony is a new reusable analysis responsibility not owned by the existing onset/backbeat or stem-layer modules.</pdd-reason>
+<pdd-interface>
+{
+  "type": "module",
+  "module": {
+    "functions": [
+      {
+        "name": "measure_harmonic_grid",
+        "signature": "measure_harmonic_grid(track_id: str, *, index_path: Path | None = None, anchor_seconds: float | None = None) -> dict",
+        "returns": "count-1 positions, local-tempo sections, phrase period, confidence and anchor disagreement"
+      },
+      {
+        "name": "match_harmonic_bars",
+        "signature": "match_harmonic_bars(left_id: str, right_id: str, *, speed_ratios=None, index_path: Path | None = None) -> dict",
+        "returns": "matched bars, speed ratio, pitch offset, phase and confidence"
+      },
+      {
+        "name": "crosscheck_anchor",
+        "signature": "crosscheck_anchor(measurement: dict, anchor_seconds: float, *, tolerance_s: float = 0.05) -> dict",
+        "returns": "agreement result retaining both measured and human values"
+      },
+      {
+        "name": "remember_verified",
+        "signature": "remember_verified(left_id: str, right_id: str | None, evidence: dict, *, index_path: Path | None = None) -> dict",
+        "sideEffects": "merges verified count-1, matched-bar, live-tempo and pitch-offset evidence into affected tracks' global DJ notes"
+      }
+    ]
+  }
+}
+</pdd-interface>
+<pdd-dependency>brain/library_index_Python.prompt</pdd-dependency>
+
+<include>prompts/brain/library_index_Python.prompt</include>
+
+% You are implementing `brain/harmonic_alignment_Python.prompt`.
+
+## Role
+
+Analysis-only chroma measurement for syncopated or live-drummed records. Finds harmonic-loop restarts, local tempo and count-1 candidates within one song; cross-correlates beat-synchronous chroma across bounded speed ratios to identify shared sample/interpolation/remix/cover bars and pitch offsets; cross-checks a DJ-provided audible anchor without silently overriding disagreement. Verified evidence can be merged into both tracks' global DJ notes for reuse by any plan or agent. It decodes audio only for measurements and never renders or plays audio.
+
+## Requirements
+
+- Use chroma or equivalent harmonic features so drum onsets and a drifting constant grid are not treated as authoritative.
+- Measure harmonic-loop restarts, real local tempo and count-1 candidates for live-tempo material.
+- Cross-correlate beat-synchronous chroma over bounded speed ratios to locate corresponding bars and pitch offsets between related recordings.
+- Report disagreement with a human-named count-1 anchor and never silently replace the human value.
+- Require confidence and consistency evidence before marking measurements verified.
+- Persist verified evidence to both affected tracks' DJ notes while preserving unrelated note text.
+- Decode audio for numeric analysis only and never render or start playback.
+
+## Interface Specification
+
+- type: `module`
+- Functions:
+  - `measure_harmonic_gridmeasure_harmonic_grid(track_id: str, *, index_path: Path | None = None, anchor_seconds: float | None = None) -> dict` -> `count-1 positions, local-tempo sections, phrase period, confidence and anchor disagreement`
+  - `match_harmonic_barsmatch_harmonic_bars(left_id: str, right_id: str, *, speed_ratios=None, index_path: Path | None = None) -> dict` -> `matched bars, speed ratio, pitch offset, phase and confidence`
+  - `crosscheck_anchorcrosscheck_anchor(measurement: dict, anchor_seconds: float, *, tolerance_s: float = 0.05) -> dict` -> `agreement result retaining both measured and human values`
+  - `remember_verifiedremember_verified(left_id: str, right_id: str | None, evidence: dict, *, index_path: Path | None = None) -> dict`
+
+## Dependencies
+
+Import the public interfaces of each dependent module before implementing this one:
+
+- `brain/library_index_Python.prompt`

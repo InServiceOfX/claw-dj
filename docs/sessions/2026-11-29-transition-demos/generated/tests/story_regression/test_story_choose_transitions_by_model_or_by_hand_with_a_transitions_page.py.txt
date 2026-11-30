@@ -1,0 +1,65 @@
+"""Generated story-backed regression tests.
+
+This file is deterministic and safe to run without LLM/cloud credentials.
+"""
+from pathlib import Path
+
+import pytest
+
+PDD_STORY_ID = "choose_transitions_by_model_or_by_hand_with_a_transitions_page"
+PDD_STORY_HASH = "91494ad3af869e26"
+STORY_PATH = Path(__file__).resolve().parent / "../../user_stories/story__choose_transitions_by_model_or_by_hand_with_a_transitions_page.md"
+CONTRACT_PATH = Path(__file__).resolve().parent / "../../user_stories/contracts/choose_transitions_by_model_or_by_hand_with_a_transitions_page.contract.md"
+
+
+def _story_bundle() -> str:
+    story = STORY_PATH.read_text(encoding="utf-8")
+    if CONTRACT_PATH is not None and CONTRACT_PATH.exists():
+        return story + "\n\n" + CONTRACT_PATH.read_text(encoding="utf-8")
+    return story
+
+
+def _bundle_hash() -> str:
+    # Reuse the canonical primitive so the recorded PDD_STORY_HASH and
+    # the gate's freshness check can never drift (pdd#1889). A
+    # metadata-only prompt relink does not change this value.
+    from pdd.story_test_generation import story_bundle_hash
+
+    return story_bundle_hash(STORY_PATH)
+
+
+@pytest.mark.story(story_id=PDD_STORY_ID)
+def test_story_choose_transitions_by_model_or_by_hand_with_a_transitions_page_r1_r2_oracle_contract():
+    assert _bundle_hash() == PDD_STORY_HASH
+    expected = [
+    'These details matter for pass/fail:',
+    'A dedicated Transitions page is reachable and exposes both model-selected transitions and manual editing.',
+    'Available transition choices are visible or otherwise discoverable from the Transitions page.',
+    'Transition identity remains tied to `from_track_id` and `to_track_id`, so reordering or display-position changes do not silently retarget an override.',
+    'Saving an edit produces a persistent sparse patch for the selected pair and returns the effective edited transition on a later read.',
+    'The editable transition data includes technique, beats, showcase move, effects, and note.',
+    'Manual values override corresponding model-selected values, while fields absent from the manual patch continue to use the underlying transition data.',
+    'Failed or conflicting writes are surfaced rather than reported as successful while discarding the edit.'
+]
+    bundle = _story_bundle()
+    assert expected, "story has no Oracle or Acceptance Criteria clauses"
+    for clause in expected:
+        assert clause in bundle
+
+
+@pytest.mark.story(story_id=PDD_STORY_ID)
+def test_story_choose_transitions_by_model_or_by_hand_with_a_transitions_page_negative_cases():
+    assert _bundle_hash() == PDD_STORY_HASH
+    expected = [
+    'The GUI offers only model-selected transitions and provides no way to choose or edit one manually.',
+    'Manual transition selection exists only on another page and there is no dedicated Transitions page.',
+    'The Transitions page lists transitions but does not expose the available techniques or options.',
+    'Editing one track pair changes a different pair because overrides are keyed by list index or display position.',
+    'Saving one field replaces or clears unspecified model-selected fields instead of applying a sparse override.',
+    'A later model refresh silently overwrites effective manual fields for the same track pair.',
+    'The editor appears to save successfully but the edit is absent after transition data is reloaded.'
+]
+    bundle = _story_bundle()
+    for clause in expected:
+        assert clause in bundle
+

@@ -578,3 +578,27 @@ Usage: [OBS_AGENT_CONTROL.md](OBS_AGENT_CONTROL.md).
 >
 > or "combos"
 <!-- pdd-intent-entry:users-ernestyeung-openclaw-workspace-data-public-e6818f63:end -->
+
+<!-- pdd-intent-entry:choose-transitions-by-model-or-by-hand-with-a-tr-a5b9978e:start -->
+## Choose transitions by model or by hand, with a Transitions page
+
+- Intent event: [`docs/intents/intent__choose-transitions-by-model-or-by-hand-with-a-tr-a5b9978e.md`](intents/intent__choose-transitions-by-model-or-by-hand-with-a-tr-a5b9978e.md)
+- Change kind: `add`
+- Supersedes: none
+- Scope: `existing_pdd_change`
+- Technology: `not stated`
+
+> should we just rely on the LLM to choose which of these transitions to apply and also allow the user to specify them for the choice of type of transition? LEt's do both and for the latter, should we have in GUI have a page to remind the user of these "options" for transitions?
+<!-- pdd-intent-entry:choose-transitions-by-model-or-by-hand-with-a-tr-a5b9978e:end -->
+
+<!-- pdd-intent-entry:build-review-turns-request-is-settled-c3cd44cf:start -->
+## Build review turns request is settled
+
+- Intent event: [`docs/intents/intent__build-review-turns-request-is-settled-c3cd44cf.md`](intents/intent__build-review-turns-request-is-settled-c3cd44cf.md)
+- Change kind: `replace`
+- Supersedes: `can-you-make-it-so-the-button-build-mix-plans-al-5c9db8d4`
+- Scope: `existing_pdd_change`
+- Technology: `not stated`
+
+> The October request "Can you make it so the button Build mix plans allow for more turns?" is finished as far as I am concerned. "More turns" meant model turns in the Build review, and the one-answer review settled it. Nothing more is wanted there.
+<!-- pdd-intent-entry:build-review-turns-request-is-settled-c3cd44cf:end -->
