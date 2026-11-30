@@ -39,9 +39,10 @@ class FakeMixxx:
             (rmp.ECHO_SLOT, "loaded"): 1.0 if echo_loaded else 0.0,
         }
         self.writes: list[tuple[float, str, str, float]] = []
+        self.offset = 130.0              # source seconds at clock 0; a seek moves it
 
     def source(self) -> float:
-        return 130.0 + self.clock.now
+        return self.offset + self.clock.now
 
     def get(self, group, key):
         if (group, key) == ("[Channel1]", "playposition"):
@@ -51,6 +52,8 @@ class FakeMixxx:
         return self.values.get((group, key), 0.0)
 
     def set(self, group, key, value):
+        if (group, key) == ("[Channel1]", "playposition"):
+            self.offset = value * 145.47 - self.clock.now
         self.values[(group, key)] = value
         self.writes.append((self.source(), group, key, value))
 
@@ -92,7 +95,30 @@ class AlbumSegueTests(unittest.TestCase):
         self.assertNotIn((rmp.ECHO_UNIT, "group_[Channel1]_enable"), fake.values)
         self.assertEqual(fake.values[("[Channel2]", "play")], 1)
 
+    def test_a_cue_repeat_plays_the_last_words_again_quieter_over_the_next_record(self) -> None:
+        clock = Clock()
+        fake = FakeMixxx(clock, echo_loaded=False)
+        effects = {"album_segue": {"outgoing_end_seconds": 142.45, "repeat": {
+            "from_seconds": 140.9, "until_seconds": 141.75, "every_seconds": 1.5, "gains": [0.8, 0.55]}}}
+        self._run(fake, clock, _event(effects=effects))
+        seeks = [(t, v * 145.47) for t, g, k, v in fake.writes if (g, k) == ("[Channel1]", "playposition")]
+        self.assertEqual(len(seeks), 2)
+        self.assertTrue(all(abs(at - 140.9) < 0.01 for at, _ in seeks))
+        levels = [v for t, g, k, v in fake.writes if (g, k) == ("[Channel1]", "volume")]
+        self.assertEqual(max(levels[:6]), 0.8)
+        self.assertIn(0.55, levels)
+        self.assertEqual(levels[-1], 1.0)                      # put back for the next track on that deck
+        # each repeat closes over a few steps, never a single jump from full to silent
+        closing = [v for v in levels if 0.0 < v < 0.55]
+        self.assertGreaterEqual(len(closing), 4)
+        play = {(g, k, v): t for t, g, k, v in fake.writes}
+        self.assertAlmostEqual(play[("[Channel2]", "play", 1)], 142.45, delta=0.02)
+        self.assertEqual(fake.values[("[Channel1]", "play")], 0)
+
     def test_bad_values_refuse_the_plan_before_anything_plays(self) -> None:
+        with self.assertRaises(ValueError):          # repeats closer together than the words last
+            rmp.album_segue(_event(effects={"album_segue": {"outgoing_end_seconds": 142.45, "repeat": {
+                "from_seconds": 140.9, "until_seconds": 141.75, "every_seconds": 0.5, "gains": [0.8]}}}))
         bad = {"album_segue": {"outgoing_end_seconds": 142.45, "echo": {
             "from_seconds": 141.9, "feed_until_seconds": 141.8}}}
         with self.assertRaises(ValueError):

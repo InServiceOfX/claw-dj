@@ -1424,7 +1424,11 @@ SEGUE_LIMITS = {
     "send": (0.0, 1.0),
     "wet": (0.0, 0.7),
     "tail_seconds": (0.5, 12.0),
+    "until_seconds": (0.0, 3600.0),
+    "every_seconds": (0.2, 8.0),
+    "gain": (0.05, 1.0),
 }
+REPEAT_EDGE_S = 0.04      # each repeat opens and closes over 40 ms, so it never clicks
 
 
 def album_segue(event: dict) -> dict | None:
@@ -1471,6 +1475,25 @@ def album_segue(event: dict) -> dict | None:
         if not e["from_seconds"] < e["feed_until_seconds"] <= checked["outgoing_end_seconds"]:
             raise ValueError("album_segue echo must feed from before feed_until_seconds, which is at "
                              "or before the outgoing end")
+    repeat = segue.get("repeat")
+    checked["repeat"] = None
+    if repeat is not None:
+        if not isinstance(repeat, dict):
+            raise ValueError("album_segue repeat must be an object")
+        gains = repeat.get("gains")
+        if not isinstance(gains, list) or not 1 <= len(gains) <= 8:
+            raise ValueError("album_segue repeat gains must list 1 to 8 levels, one per repeat")
+        checked["repeat"] = {
+            "from_seconds": number(repeat, "from_seconds"),
+            "until_seconds": number(repeat, "until_seconds"),
+            "every_seconds": number(repeat, "every_seconds"),
+            "gains": [number({"gain": g}, "gain") for g in gains],
+        }
+        r = checked["repeat"]
+        if not r["from_seconds"] < r["until_seconds"] <= checked["outgoing_end_seconds"]:
+            raise ValueError("album_segue repeat must run from before until_seconds, at or before the outgoing end")
+        if r["every_seconds"] < r["until_seconds"] - r["from_seconds"]:
+            raise ValueError("album_segue repeat every_seconds must be at least the repeated words' length")
     if event.get("op") != "transition":
         raise ValueError("album_segue is only valid on a transition")
     return checked
@@ -1532,6 +1555,27 @@ def perform_album_segue(mixxx: MixxxControl, event: dict, *, clock=time.monotoni
         mixxx.set(in_g, "play", 1)
         mixxx.set("[Master]", "crossfader", 0.0)
         print(f"  album segue at {end:.2f}s -> deck {to_deck} from its cue")
+        repeat = segue["repeat"]
+        if repeat:
+            # A cue repeat of the last words: the outgoing deck jumps back to them and plays
+            # them once more at each level, opening and closing over 40 ms, while the incoming
+            # record carries on underneath.
+            started = clock()
+            mixxx.set(out_g, "volume", 0.0)
+            for index, gain in enumerate(repeat["gains"]):
+                sleep(max(0.0, started + index * repeat["every_seconds"] - clock()))
+                mixxx.set(out_g, "playposition", repeat["from_seconds"] / duration)
+                if mixxx.get(out_g, "play") < 0.5:
+                    mixxx.set(out_g, "play", 1)
+                mixxx.set(out_g, "volume", gain)
+                print(f"  cue repeat {index + 1}: {repeat['from_seconds']:.2f}-{repeat['until_seconds']:.2f}s at {gain:g}")
+                deadline = clock() + (repeat["until_seconds"] - repeat["from_seconds"]) + 2.0
+                while _source_seconds(mixxx, out_g, duration) < repeat["until_seconds"] - REPEAT_EDGE_S \
+                        and clock() < deadline:
+                    sleep(0.005)
+                for step in range(1, 5):
+                    mixxx.set(out_g, "volume", gain * (1 - step / 4))
+                    sleep(REPEAT_EDGE_S / 4)
         if echo:
             sleep(max(0.0, echo["tail_seconds"] - 1.5))
             steps = 30
