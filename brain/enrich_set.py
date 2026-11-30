@@ -378,6 +378,92 @@ def enrichment_status(playlist_path: Path = DEFAULT_PLAYLIST_JSON) -> dict:
     }
 
 
+def run_track_analysis(
+    tracks: list[dict],
+    *,
+    port: int = 9995,
+    lyric_ids: set[str] | None = None,
+    progress: Callable[[str], None] | None = None,
+) -> dict:
+    """Analyze tracks that are not the current set, such as a Stems pair.
+
+    The same steps as run_enrich (BPM and key on Mixxx's muted analysis deck,
+    then lyrics, chroma, phrases, beat timing and lyric timelines), written to
+    the library index only. Unlike run_enrich it never rewrites
+    phrase_analysis.json or chroma_similarity.json: those describe the current
+    set, and exporting two unrelated tracks over them would break the active
+    plan. `lyric_ids` limits the lyric steps (an instrumental has no lyrics);
+    None means every track. It never starts playback.
+    """
+    def note(msg: str) -> None:
+        print(msg)
+        if progress:
+            progress(msg)
+
+    ids = [t["track_id"] for t in tracks]
+    if not ids:
+        raise ValueError("no tracks to analyze")
+    wants_lyrics = lambda track: lyric_ids is None or track["track_id"] in lyric_ids
+    summary: dict = {"track_count": len(tracks), "bpm_analyzed": 0, "lyrics_found": 0, "chroma_stored": 0,
+                     "phrases_analyzed": 0, "beat_phase_analyzed": 0, "tracks": []}
+    with closing(connect()) as db:
+        gaps = status(db, ids)
+        bpm_targets = [t for t in tracks if not gaps[t["track_id"]]["bpm_key"]]
+        phrase_missing = [t for t in tracks if not gaps[t["track_id"]]["phrases"]]
+        if phrase_missing:
+            from brain.analyze_via_mixxx import pending_grid_ids
+
+            pending = set(pending_grid_ids([t["track_id"] for t in phrase_missing]) or ())
+            known = {t["track_id"] for t in bpm_targets}
+            bpm_targets += [t for t in phrase_missing if t["track_id"] in pending and t["track_id"] not in known]
+    if bpm_targets:
+        note(f"[bpm/key] analyzing {len(bpm_targets)} of {len(tracks)} tracks on Mixxx's muted deck…")
+        fill_bpm(bpm_targets, port, progress=note)
+        summary["bpm_analyzed"] = len(bpm_targets)
+    else:
+        note("[bpm/key] all of these already have a BPM and a beat grid")
+    with closing(connect()) as db:
+        gaps = status(db, ids)
+        targets = [t for t in tracks if wants_lyrics(t) and not gaps[t["track_id"]]["lyrics"]]
+        if targets:
+            note(f"[lyrics] looking up {len(targets)} tracks…")
+            summary["lyrics_found"], _ = fill_lyrics(db, targets, progress=note)
+        targets = [t for t in tracks if not gaps[t["track_id"]]["chroma"]]
+        if targets:
+            note(f"[chroma] fingerprinting {len(targets)} tracks…")
+            summary["chroma_stored"] = fill_chroma(db, targets)
+        targets = [t for t in tracks if not gaps[t["track_id"]]["phrases"]]
+        if targets:
+            note(f"[phrases] analyzing {len(targets)} tracks…")
+            summary["phrases_analyzed"] = fill_phrases(db, targets, progress=note)
+        gaps = status(db, ids)
+        targets = [t for t in tracks if not gaps[t["track_id"]]["beat_phase"]]
+        if targets:
+            note(f"[beat timing] measuring {len(targets)} tracks…")
+            summary["beat_phase_analyzed"] = fill_beat_phase(db, targets, progress=note)
+        gaps = status(db, ids)
+        targets = [t for t in tracks if wants_lyrics(t) and not gaps[t["track_id"]]["timeline"]]
+        if targets:
+            from brain.lyric_timeline import build_for_tracks
+
+            note(f"[timelines] verse and chorus maps for {len(targets)} tracks…")
+            build_for_tracks(db, targets)
+        gaps = status(db, ids)
+        readings = {row[0]: (row[1], row[2]) for row in db.execute(
+            f"SELECT track_id, bpm, key FROM tracks WHERE track_id IN ({','.join('?' * len(ids))})", ids)}
+    for track in tracks:
+        bpm, key = readings.get(track["track_id"], (None, None))
+        summary["tracks"].append({"track_id": track["track_id"], "artist": track.get("artist"),
+                                  "title": track.get("title"), "bpm": bpm, "key": key,
+                                  "beat_timing": bool(gaps[track["track_id"]]["beat_phase"])})
+        note(f"  {track.get('artist')} — {track.get('title')}: "
+             + (f"{bpm:.1f} BPM, key {key or 'unknown'}" if bpm else "still no BPM (Mixxx could not analyze it)"))
+    missing = [t for t in summary["tracks"] if not t["bpm"]]
+    summary["complete"] = len(tracks) - len(missing)
+    note(f"analysis finished: {summary['complete']} of {len(tracks)} tracks have a BPM")
+    return summary
+
+
 def run_enrich(
     *,
     playlist_path: Path = DEFAULT_PLAYLIST_JSON,

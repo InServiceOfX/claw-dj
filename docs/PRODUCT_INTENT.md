@@ -602,3 +602,103 @@ Usage: [OBS_AGENT_CONTROL.md](OBS_AGENT_CONTROL.md).
 
 > The October request "Can you make it so the button Build mix plans allow for more turns?" is finished as far as I am concerned. "More turns" meant model turns in the Build review, and the one-answer review settled it. Nothing more is wanted there.
 <!-- pdd-intent-entry:build-review-turns-request-is-settled-c3cd44cf:end -->
+
+<!-- pdd-intent-entry:stems-layer-vocal-level-play-out-ending-no-slowd-6ddfa573:start -->
+## Stems layer: vocal level, play-out ending, no slowdown after the vocal
+
+- Intent event: [`docs/intents/intent__stems-layer-vocal-level-play-out-ending-no-slowd-6ddfa573.md`](intents/intent__stems-layer-vocal-level-play-out-ending-no-slowd-6ddfa573.md)
+- Change kind: `add`
+- Supersedes: none
+- Scope: `existing_pdd_change`
+- Technology: `not stated`
+
+> On the Stems page, when I play a vocals-only track over an instrumental live in Mixxx, finish three things. First, let me set how loud the vocal is against the instrumental, in dB, for that play: left blank it uses the level the planner works out today, and the page remembers the last number I used. Example: the UGK and OutKast Int'l Players Anthem a cappella over Wham!'s Careless Whisper instrumental sounded right to me with the vocal 4 dB under the instrumental for the whole song and 7 dB under for a short excerpt; the planner's own level, about 2 dB over, was too loud. Second, give me a choice of ending: fade the instrumental after the vocal's last word as today, or let the instrumental keep playing at the same level and tempo to the end of its own recording with no fade, so the result stands as its own remix. Third, fix the slowdown at the end: when the vocal track runs out before the layer ends, the instrumental is dragged about 3 percent slow because it is still being steered at a stopped vocal deck (I measured 77.9 down to 74.4 BPM). From the vocal's last word the instrumental must hold the tempo it had been running, and the "held the snares within" figure must count only the time the vocal was sounding. The dry-run plan must say which level and which ending it will use. Nothing is rendered; it stays live in Mixxx.
+<!-- pdd-intent-entry:stems-layer-vocal-level-play-out-ending-no-slowd-6ddfa573:end -->
+
+<!-- pdd-intent-entry:stems-page-analyze-the-picked-vocal-and-instrume-aed9e928:start -->
+## Stems page: analyze the picked vocal and instrumental
+
+- Intent event: [`docs/intents/intent__stems-page-analyze-the-picked-vocal-and-instrume-aed9e928.md`](intents/intent__stems-page-analyze-the-picked-vocal-and-instrume-aed9e928.md)
+- Change kind: `add`
+- Supersedes: none
+- Scope: `existing_pdd_change`
+- Technology: `not stated`
+
+> On the Stems page I picked a vocal and an instrumental that were never analyzed and Play together in Mixxx failed with "the vocal's tempo is unknown: no full mix of the same song lines up with it and there is no BPM for the acapella; pass --vocal-bpm". Example: Back To Life (A Cappella Intro Version) over 50 Cent's Outta Control instrumental; none of the Back To Life versions in my library has a BPM. We need to be able to do the metadata population thing on the Stems page just like the Analyze and enrich missing button on the Curate and Create the mix pages: one Analyze button for the vocal and instrumental I picked that also covers the full mixes of the vocal's song, gets BPM and key through Mixxx on its muted analysis deck, then fills the same lyrics, chroma, phrases and beat timing, shows progress lines while it runs, and refreshes the two lists when it finishes so the BPM and key show. When a plan or a play fails because a tempo or analysis is missing, the page says so in plain words and points at the Analyze button instead of naming a command-line flag. It never starts playback, and nothing is rendered.
+<!-- pdd-intent-entry:stems-page-analyze-the-picked-vocal-and-instrume-aed9e928:end -->
+
+<!-- pdd-intent-entry:stems-layer-choose-whose-tempo-to-match-or-a-com-70ebcbb8:start -->
+## Stems layer: choose whose tempo to match, or a compromise
+
+- Intent event: [`docs/intents/intent__stems-layer-choose-whose-tempo-to-match-or-a-com-70ebcbb8.md`](intents/intent__stems-layer-choose-whose-tempo-to-match-or-a-com-70ebcbb8.md)
+- Change kind: `add`
+- Supersedes: none
+- Scope: `existing_pdd_change`
+- Technology: `not stated`
+
+> On the Stems page, once a pair is picked, as a user I want the option to analyze it. And then if the tempo is too far away that's ok: as a user give me the option on the GUI to choose either match the tempo of the vocals-only track, or match the tempo of the instrumental, or "compromise" (find a middle tempo to play each at). Example: Back To Life (A Cappella Intro Version) at 100.9 BPM over 50 Cent's Outta Control instrumental at 93.0 BPM was refused with "tempos too far apart for a clean layer: vocal 100.9 vs instrumental 93.0 BPM (+8.6%); pick a closer bed". With match vocals the instrumental plays at 100.9; with match instrumental the vocal plays at 93.0; with compromise both play at about 96.9. Matching the vocal's tempo stays the default, as today. The dry-run plan says which tempo each track will play at and by how many percent each is moved, and warns in plain words when a track is moved more than 8 percent, instead of refusing. Keylock stays on so the pitch does not change, the snares still line up, and nothing is rendered.
+<!-- pdd-intent-entry:stems-layer-choose-whose-tempo-to-match-or-a-com-70ebcbb8:end -->
+
+<!-- pdd-intent-entry:stems-separate-any-full-song-into-stems-and-laye-13971a6b:start -->
+## Stems: separate any full song into stems and layer them live
+
+- Intent event: [`docs/intents/intent__stems-separate-any-full-song-into-stems-and-laye-13971a6b.md`](intents/intent__stems-separate-any-full-song-into-stems-and-laye-13971a6b.md)
+- Change kind: `add`
+- Supersedes: none
+- Scope: `existing_pdd_change`
+- Technology: `not stated`
+
+> Ernest, 2026-11-29, verbatim: "does mixxx and claw-dj have the ability to do live stem separation? As a user of mixxx, our fork of mixxx specifically, and claw-dj, I'd like to be able to do live stem separation, or at least have a mix plan that can do so. If this is feasible let's do it, modify the mixxx code if necessary. Also, I *really* really like how the mix of Careless Whisper and vocals of UGK and Andre 3000 went."
+>
+> This supersedes the 2026-10-31 instruction "Propose it, don't build it yet" for docs/proposals/STEM_SEPARATION_DEMUCS.md.
+>
+> Measured on his Mac on 2026-11-29 (facts, not wishes):
+> - The installed Mixxx fork already plays Native Instruments stem files (.stem.mp4): a deck that loads one reports stem_count 4 and exposes [ChannelN_Stem1..4] volume and mute through the control API. Stem order is drums, bass, other, vocals. No Mixxx source change is needed.
+> - Mixxx only recognises the file as stems when it carries the moov/udta/stem manifest atom; five stereo streams alone load as an ordinary track.
+> - Demucs (htdemucs, MIT) separates a 5-minute song in about 60 seconds on the CPU, and the four stems add back up to the original within about -42 dB. The Apple GPU (PyTorch MPS) path is 3-4x faster but returns wrong audio (stems do not add up), so it must not be used.
+> - Mixxx has no real-time separation and Demucs cannot run sample-by-sample, so separation happens ahead of the moment the stems are needed, never inside the audio engine.
+>
+> What the operator wants:
+> 1. On the Stems page, find any full song in the library and make stems for it ("Make stems"). This runs in the background, one song at a time, shows progress, and is refused while a live mix, a live layer or an analysis is running in Mixxx-critical ways only if it would disturb them (separation itself does not touch Mixxx).
+> 2. A song with stems appears in both Stems lists: its separated vocal among the vocals and its separated instrumental among the instrumentals, each labelled "separated" so a studio acapella or instrumental stays distinguishable.
+> 3. Picking a separated vocal and/or a separated instrumental plans and plays exactly like any other pair (vocal level, ending, tempo mode, count shift all apply). The layer loads the stem file on the deck and mutes the stems that are not wanted: drums, bass and other for a vocal; vocals for an instrumental. The stem mutes are put back afterwards.
+> 4. Timing comes from the full song itself: a separated stem is sample-aligned with its source, so the source's measured beat map and snare apply with offset 0 and the backbeat is measured, not guessed.
+> 5. Levels: a separated vocal is quieter than its whole song and a separated instrumental slightly quieter; the plan accounts for that from the measured loudness of the parts, and the operator's explicit vocal level still wins.
+> 6. Choosing a full song that has no stems yet as a vocal gives a plain message that it needs stems first and names the page action, never a command-line flag.
+>
+> Rules:
+> - The separated file is a cache of source material, not a demo, a mix or a recording. It is written outside the music library folders and outside the repository (default ~/Music/claw-dj/stems, overridable by CLAWDJ_STEMS_DIR), lossless so it stays sample-aligned, with a sidecar record naming its source track, the model and the measured loudness of its parts. The original file is never modified. Nothing else is rendered: the layer still plays live in Mixxx from the stem file.
+> - The separator and its heavy dependencies (PyTorch, Demucs) stay out of the base install: the separation worker runs in its own uv-managed environment as a child process.
+> - If the source file changes (size or modified time), its old stems no longer count.
+> - No saved mix plan and no planner behaviour for full mixes changes in this step. Using stems inside a full set's transitions (for example dropping the outgoing vocal during a blend) is a later step that waits for his listening verdict on separated layers.
+<!-- pdd-intent-entry:stems-separate-any-full-song-into-stems-and-laye-13971a6b:end -->
+
+<!-- pdd-intent-entry:stems-save-a-remix-and-replay-it-65f1e7ba:start -->
+## Stems: save a remix and replay it
+
+- Intent event: [`docs/intents/intent__stems-save-a-remix-and-replay-it-65f1e7ba.md`](intents/intent__stems-save-a-remix-and-replay-it-65f1e7ba.md)
+- Change kind: `add`
+- Supersedes: none
+- Scope: `existing_pdd_change`
+- Technology: `python`
+
+> Ernest, 2026-11-29, verbatim, about the vocal-over-instrumental layer he had just played from the Stems page (Raekwon "Criminology (Acappella)" over Jay-Z "99 Problems (The Prodigy Remix - Instrumental)", tempo matching the instrumental, fade after the vocal, level left to the planner): "For the current "remix" I have on http://127.0.0.1:8787/#stems how do I "save" it? As a user if I like something I'd like to save it. no need to record the live right now, just the .json or whatever needed for mixxx to replay it, with the options i chose."
+>
+> Facts today:
+> - The Stems page can plan and play a pair but keeps nothing: after a reload the picks and options are gone.
+> - `python -m hands.stem_layer --save-plan FILE` already writes the full layer plan JSON (both tracks, cues, both beat maps, tempo, levels, ending), but nothing can play a saved plan back, and the page has no way to ask for it.
+> - The page's layer session remembers the vocal, the instrumental and the options of the last plan or play.
+>
+> What the operator wants:
+> 1. A "Save this remix" action on the Stems page for the pair and options that were last planned or played there. It saves exactly that: the vocal, the instrumental, the vocal start, the bars of instrumental alone, the count shift, the ending, the tempo mode, the vocal level as it was resolved (a calculated level is saved as the number that was heard, so a replay sounds the same), and the full layer plan, so Mixxx replays the same performance without measuring again.
+> 2. Each saved remix has a name. The default is "<vocal title> over <instrumental title>"; he can type another. Saving never overwrites another saved remix: a name already in use gets a number added.
+> 3. A "Saved remixes" list on the Stems page, newest first, each with: Play (live in Mixxx, through the same explicit "Play in Mixxx now" tick as any layer), Plan (dry run), Load (puts its vocal, instrumental and options back into the form so he can change something and save again), and Remove (asks first; removes only the saved file).
+> 4. Replay uses the saved plan as it stands. If a track's file is gone, or a separated part's stems are missing or stale, replay is refused with a plain message before Mixxx is touched.
+> 5. The same from the command line: play or dry-run a saved remix file.
+>
+> Rules:
+> - A saved remix is a small JSON file of decisions and timings, never audio. Saving does not record, render, start playback or touch Mixxx.
+> - Saved remixes live with the other human decisions in the gitignored data folder (brain/data/remixes), one file per remix, readable by hand. They are his work and cannot be rebuilt by scanning, so nothing deletes or rewrites one except his own Remove or a save of that same remix.
+> - Saving is only possible for a plan that succeeded (a dry run or a play that did not fail); a failed or refused plan cannot be saved.
+> - No saved mix plan and no full-set planner behaviour changes.
+<!-- pdd-intent-entry:stems-save-a-remix-and-replay-it-65f1e7ba:end -->

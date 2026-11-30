@@ -1,0 +1,104 @@
+<pdd-reason>Saved stem remixes are durable human decisions with create, list, load, validation, and explicit removal semantics that do not belong to the transient Stems page session or the live Mixxx runner.</pdd-reason>
+<pdd-interface>
+{
+  "type": "module",
+  "module": {
+    "functions": [
+      {
+        "name": "remixes_root",
+        "signature": "(root: Path | None = None) -> Path",
+        "returns": "explicit root or brain/data/remixes"
+      },
+      {
+        "name": "save",
+        "signature": "(name: str, plan: dict, *, root: Path | None = None, completed_at: str | None = None) -> dict",
+        "returns": "new saved-remix record with a unique id and path",
+        "errors": [
+          "ValueError when the name is blank or the plan is not marked successful"
+        ],
+        "sideEffects": "creates one new JSON file atomically; never overwrites another remix"
+      },
+      {
+        "name": "list_remixes",
+        "signature": "(*, root: Path | None = None) -> list[dict]",
+        "returns": "saved remixes newest first"
+      },
+      {
+        "name": "load",
+        "signature": "(remix_id: str, *, root: Path | None = None) -> dict",
+        "returns": "the stored decisions and complete layer plan without re-planning",
+        "errors": [
+          "KeyError for an unknown remix",
+          "ValueError for an invalid or out-of-root id"
+        ]
+      },
+      {
+        "name": "validate_replay",
+        "signature": "(record: dict, *, index_path: Path | None = None, stems_root: Path | None = None) -> dict",
+        "returns": "{ok, errors, plan}; errors are plain missing-track or missing/stale-stems messages",
+        "sideEffects": "none; performs no measurement and does not touch Mixxx"
+      },
+      {
+        "name": "remove",
+        "signature": "(remix_id: str, *, root: Path | None = None) -> None",
+        "sideEffects": "deletes only the selected saved-remix JSON file",
+        "errors": [
+          "KeyError for an unknown remix",
+          "ValueError for an invalid or out-of-root id"
+        ]
+      }
+    ]
+  }
+}
+</pdd-interface>
+<pdd-dependency>brain/library_index_Python.prompt</pdd-dependency>
+<pdd-dependency>brain/stem_separation_Python.prompt</pdd-dependency>
+
+<include>prompts/brain/library_index_Python.prompt</include>
+<include>prompts/brain/stem_separation_Python.prompt</include>
+
+% You are implementing `brain/stem_remixes_Python.prompt`.
+
+## Role
+
+Owns readable, versioned saved-remix JSON files under brain/data/remixes, one file per remix. A record contains its display name, creation time, selected vocal and instrumental identities, the operator's vocal start, instrumental-only bars, count shift, ending, tempo mode, resolved numeric vocal level, and the complete successful layer plan including both beat maps and cache identities. save() accepts only a successfully planned or completed layer supplied by the caller, allocates a filesystem-safe filename, and resolves name collisions with -2, -3 and later suffixes without overwriting an existing remix. list_remixes() returns newest first. load() never re-plans or measures. validate_replay() checks every source file and verifies that each separated selection still has the exact current cache fingerprint and generated stem file before any Mixxx call; missing or stale inputs produce plain refusal details. remove() deletes only the selected saved-remix file. Writes use a temporary file in the same directory followed by os.replace; no operation records or renders audio, starts playback, touches Mixxx, scans to rebuild records, or changes full-set mix plans.
+
+## Requirements
+
+- Store saved remixes as one human-readable JSON file per remix under brain/data/remixes.
+- Persist the vocal, instrumental, vocal start, instrumental-only bars, count shift, ending, tempo mode, resolved numeric vocal level, and complete successful layer plan.
+- Reject saving a failed or refused plan; saving must not play, render, record, measure, or connect to Mixxx.
+- Generate the default name from the vocal and instrumental titles when the caller does not supply a custom name.
+- Allocate a unique name and filename by adding numeric suffixes; never overwrite an existing saved remix.
+- List saved remixes newest first and load them without recalculating their plans.
+- Before replay, verify ordinary source files and exact separated-stem cache fingerprints and files; return plain refusal messages before Mixxx can be touched.
+- Remove only the explicitly selected saved-remix file and never rebuild or garbage-collect saved remixes by scanning the library.
+- Use path containment checks and atomic same-directory replacement for writes.
+
+## Interface Specification
+
+- type: `module`
+- Functions:
+  - `remixes_root(root: Path | None = None) -> Path` -> `explicit root or brain/data/remixes`
+  - `save(name: str, plan: dict, *, root: Path | None = None, completed_at: str | None = None) -> dict` -> `new saved-remix record with a unique id and path`
+  - `list_remixes(*, root: Path | None = None) -> list[dict]` -> `saved remixes newest first`
+  - `load(remix_id: str, *, root: Path | None = None) -> dict` -> `the stored decisions and complete layer plan without re-planning`
+  - `validate_replay(record: dict, *, index_path: Path | None = None, stems_root: Path | None = None) -> dict` -> `{ok, errors, plan}; errors are plain missing-track or missing/stale-stems messages`
+  - `remove(remix_id: str, *, root: Path | None = None) -> None`
+
+## Dependencies
+
+Import the public interfaces of each dependent module before implementing this one:
+
+- `brain/library_index_Python.prompt`
+- `brain/stem_separation_Python.prompt`
+
+% Decisions recorded 2026-11-29; these take precedence over conflicting wording above
+
+- STEMS-REMIX-1. "Marked successful" means the plan passed to `save` carries `result: {"status": "succeeded", "mode": "dry_run" | "live"}`, added by the layer session that saw the attempt end well. `save` strips `result` and stores the planner's plan unchanged under `plan`; `saved_from` keeps the mode.
+- STEMS-REMIX-2. The transient save eligibility lives in `hands.stem_layer.StemLayerSession` (`saveable`, `clear_saveable`), because planning runs in the layer child process for dry runs and live plays alike. The child writes its plan through the existing `--save-plan` flag to a temporary file that the session reads only after exit code 0 and then deletes. `PlaylistApp` adapters stay thin. A play stopped by the user, a failed or refused attempt and any saved-remix replay leave nothing saveable; every start clears the previous copy.
+- STEMS-REMIX-3. Record fields: `kind` (`stem_remix`), `version`, `remix_id`, `name`, `created_at`, `completed_at`, `saved_from`, `vocal` and `instrumental` ({track_id, label, and for a separated part separated, separated_role, source_track_id}), `vocal_start_seconds`, `vocal_end_seconds`, `instrumental_only_bars`, `count_shift_beats`, `ending`, `tempo_mode`, `vocal_level_db` (the resolved number), `vocal_level_source`, `playback_bpm`, the two tempo movement percents, `layer_seconds`, `plan`.
+- STEMS-REMIX-4. A name in use (compared without case) becomes "Name 2", "Name 3"; the id (a lower-case hyphenated slug of the name, the file's stem) becomes `name-2`, `name-3`. `read_record(path)` reads one file for `hands.stem_layer.run_saved_remix`; `load(remix_id)` uses it. A JSON file in the folder that is not a saved remix is neither listed nor removable.
+- STEMS-REMIX-5. `validate_replay` decides from the files themselves: an ordinary track's file must exist; a separated part's song must exist and `brain.stem_separation.validate_side` must pass. `index_path` is accepted and not needed.
+- STEMS-REMIX-6. The API prompt's mentions of `/api/stems/songs` are a slip: that route was replaced by `/api/stems/sources` in the separation work and is not kept.
+

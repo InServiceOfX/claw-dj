@@ -22,11 +22,16 @@
       },
       {
         "name": "plan_layer",
-        "signature": "(vocal_id: str, bed_id: str, *, vocal_bpm=None, bed_bpm=None, bed_cue_seconds=0.0, vocal_from_seconds=0.0, vocal_to_seconds=None, lead_bars=8, count_shift_beats=0, index_path=None, mixxx_db=None, measure=None) -> dict"
+        "signature": "(vocal_id: str, bed_id: str, *, vocal_bpm=None, bed_bpm=None, tempo_mode: str = 'match_vocal', bed_cue_seconds=0.0, vocal_from_seconds=0.0, vocal_to_seconds=None, lead_bars=8, count_shift_beats=0, vocal_level_db: float | None = None, ending: str = 'fade_after_vocal', index_path=None, mixxx_db=None, measure=None) -> dict",
+        "returns": "layer plan containing tempo_mode, per-track source/playback BPM and movement percentages, warnings, resolved_vocal_level_db, vocal_level_source, ending, first_word, last_word and the vocal-sounding alignment window",
+        "errors": [
+          "ValueError for an unknown tempo_mode, a non-finite vocal_level_db or unknown ending"
+        ]
       },
       {
         "name": "describe",
-        "signature": "(plan: dict) -> list[str]"
+        "signature": "(plan: dict) -> list[str]",
+        "returns": "plain-language dry-run lines including tempo mode, each track's playback BPM and movement percentage, warnings, resolved level, level source and ending"
       }
     ]
   }
@@ -34,22 +39,461 @@
 </pdd-interface>
 <pdd-dependency>brain/stem_crate_Python.prompt</pdd-dependency>
 <pdd-dependency>brain/library_index_Python.prompt</pdd-dependency>
+<pdd-dependency>brain/stem_separation_Python.prompt</pdd-dependency>
 
 % Goal
 
-Implement and maintain `brain/stem_layer_plan.py`. Plans one vocal-over-instrumental layer from read-only analysis. find_siblings finds analyzed full mixes of the same song (same core title, overlapping artist, explicit before clean). align_to_sibling cross-correlates voice-band (300-3400 Hz) onset envelopes at ~10 ms frames and refines the peak; it is usable only when the peak beats the best rival (>0.5 s away) by MIN_ALIGN_CONFIDENCE and the two halves of the acapella give one offset within 20 ms (same tempo, no edit). The sibling's measured snare phase (brain.onset_analysis.measure_backbeat_timing, source seconds) minus the offset becomes the vocal's snare phase and the sibling's BPM its tempo. The instrumental's snare phase is measured directly. Snares on 2 and 4 are therefore exact on both sides; count 1 vs 3 stays `guessed` (the count-1 detector agreed with Ernest only 9 of 14 times) and the A/B alternative is a whole snare cycle (+/-2 beats); a 1-beat shift is refused because it puts the snare on 1 and 3. plan_layer(vocal_id, bed_id, ...) keeps the vocal at its own speed and moves the instrumental to the vocal's tempo (keylock on), refuses tempos more than 8% apart, starts the bed at its cue, enters the vocal's count-1 candidate (first kick beat at or after first word minus one beat, inside the chosen vocal_from/vocal_to section) on a bed kick beat lead_bars whole bars after the bed's first kick, starts the vocal deck one bar early in its silence but never before the chosen section, lasts to the last sustained word, then a 16-beat bed fade. Levels: with ReplayGain on both tracks in Mixxx (enabled in Ernest's mixxx.cfg) trust it; otherwise equalize gated loudness by turning the louder one down; the bed sits about 2 dB under the voice; a full-mix bed dips mids to 0.35 and highs to 0.7, an instrumental bed mids to 0.8. With no usable full mix the backbeat is `unverified` and a warning says so. Measurements cache in brain/data/stem_layers.json keyed by path, size and mtime. describe(plan) prints the plan in plain words.
+Implement and maintain `brain/stem_layer_plan.py`. It plans one vocal-over-instrumental layer from read-only analysis. Nothing in this module renders audio; Mixxx plays the original or validated separated files live.
 
-Human story: `user_stories/story__when_i_pick_a_vocal_and_an_instrumental_mixxx_plays_them_together_live.md`; it extends `user_stories/story__when_i_add_vocals_only_and_instrumental_only_tracks_i_layer_them_i_do_not_play_the_acapella_in_full.md`, whose rules (never a dry acapella, the bed stays live, Get Up over Outta Control is the canonical layer) still hold.
+Preserve the exact public interface declared in `<pdd-interface>`. Do not add a CLI flag, expose an internal command, or place HTTP route names in this planner. Any private dependency injection used by existing tests must not change the declared public API.
 
-% Product contract
+The planner has two explicit paths:
 
-- Preserve the exact public interface declared in `<pdd-interface>`.
-- Treat the reviewed architecture description in this prompt as normative behavior.
-- Preserve compatible behavior outside this module's stated responsibility; do not redesign unrelated mixing or playback logic.
-- Nothing in this module renders audio; Mixxx plays the original files live.
-- Target Python 3.13+.
-- Inspect the current implementation, its declared dependency modules, and the focused tests (`tests/test_stem_layer.py`, `tests/test_stems.py`) before changing code. This is a brownfield source prompt: working, tested behavior not contradicted here remains part of the contract.
+1. Ordinary studio-material path.
+2. Validated separated-material path.
 
-% Architecture detail
+Choose the path independently for the vocal and bed after resolving each selected library or synthetic row through the library index, stem crate, and separation metadata.
 
-Plans one vocal-over-instrumental layer from read-only analysis. find_siblings finds analyzed full mixes of the same song (same core title, overlapping artist, explicit before clean). align_to_sibling cross-correlates voice-band (300-3400 Hz) onset envelopes at ~10 ms frames and refines the peak; it is usable only when the peak beats the best rival (>0.5 s away) by MIN_ALIGN_CONFIDENCE and the two halves of the acapella give one offset within 20 ms (same tempo, no edit). The sibling's measured snare phase (brain.onset_analysis.measure_backbeat_timing, source seconds) minus the offset becomes the vocal's snare phase and the sibling's BPM its tempo. The instrumental's snare phase is measured directly. Snares on 2 and 4 are therefore exact on both sides; count 1 vs 3 stays `guessed` (the count-1 detector agreed with Ernest only 9 of 14 times) and the A/B alternative is a whole snare cycle (+/-2 beats); a 1-beat shift is refused because it puts the snare on 1 and 3. plan_layer(vocal_id, bed_id, ...) keeps the vocal at its own speed and moves the instrumental to the vocal's tempo (keylock on), refuses tempos more than 8% apart, starts the bed at its cue, enters the vocal's count-1 candidate (first kick beat at or after first word minus one beat, inside the chosen vocal_from/vocal_to section) on a bed kick beat lead_bars whole bars after the bed's first kick, starts the vocal deck one bar early in its silence but never before the chosen section, lasts to the last sustained word, then a 16-beat bed fade. Levels: with ReplayGain on both tracks in Mixxx (enabled in Ernest's mixxx.cfg) trust it; otherwise equalize gated loudness by turning the louder one down; the bed sits about 2 dB under the voice; a full-mix bed dips mids to 0.35 and highs to 0.7, an instrumental bed mids to 0.8. With no usable full mix the backbeat is `unverified` and a warning says so. Measurements cache in brain/data/stem_layers.json keyed by path, size and mtime. describe(plan) prints the plan in plain words.
+% Ordinary studio-material path
+
+For ordinary studio vocals and instrumentals, preserve existing behavior:
+
+- `find_siblings` finds analyzed full mixes of the same song using the same core title and overlapping artist, with explicit versions before clean versions.
+- `align_to_sibling` cross-correlates voice-band onset envelopes from 300 to 3400 Hz at approximately 10 ms frames and refines the peak.
+- Alignment is usable only when the peak beats the best rival more than 0.5 seconds away by `MIN_ALIGN_CONFIDENCE` and the two halves of the acapella produce offsets within 20 ms.
+- A usable sibling's measured snare timing, minus the alignment offset, establishes the studio vocal's backbeat.
+- Its BPM establishes the studio vocal source BPM.
+- The bed's source BPM, beat map, and snare timing are measured directly.
+- Preserve the existing measurement cache in `brain/data/stem_layers.json`, keyed by path, size, and mtime.
+- Preserve existing source-BPM fallback precedence and tested half/double-grid normalization.
+- With no usable sibling, mark the ordinary studio vocal backbeat `unverified` and append the existing plain-language warning.
+- For ordinary studio material, count 1 versus 3 remains `guessed`; the detector agreed with Ernest only 9 of 14 times.
+- The A/B alternative remains one whole snare cycle, plus or minus 2 beats.
+- Never run separation-specific assumptions against an ordinary studio row.
+
+Existing sibling alignment, cache keys, fallback behavior, unverified warnings, source-clock interpretation, and no-rendering behavior must remain compatible unless explicitly changed below.
+
+% Validated separated-material path
+
+A separated synthetic row represents a role derived from a full source song. Resolve it through the crate and the current separation cache defined by `brain/stem_crate_Python.prompt` and `brain/stem_separation_Python.prompt`.
+
+Before producing a plan for a separated row:
+
+1. Resolve the synthetic row to its separation record and full source track.
+2. Resolve the current source file and recompute or retrieve its current canonical fingerprint.
+3. Require the separation record's source fingerprint to match the current source fingerprint.
+4. Resolve the generated package identified by the current separation record.
+5. Validate that the package exists, is readable, belongs to the resolved source track, and matches the recorded package/cache identity.
+6. Validate the separation model and cache provenance required by the separation dependency.
+7. Validate that all stems required for the selected role are present and complete.
+8. Validate required source timing metadata: finite positive source BPM, valid beat map, snare phase or parity, authoritative count timing, source duration, source-clock identity, and source beat-map identity.
+9. Validate required separated-part loudness metadata when it is offered as usable. Malformed loudness metadata must not be treated as valid.
+10. Reject stale, missing, malformed, mismatched, or incomplete material with `LayerPlanError` before live execution.
+
+Do not silently regenerate stems, invoke a hidden command, retry package creation, or fall back from a stale separated row to sibling inference. The planner performs validation only.
+
+For a validated separated side:
+
+- Do not call `find_siblings`.
+- Do not call `align_to_sibling`.
+- Do not infer timing from another sibling full mix.
+- Set the separated source offset to exactly `0.0` source seconds.
+- Treat the full source song's measured BPM as the separated side's source BPM.
+- Treat the full source song's beat map and snare phase/parity as authoritative.
+- Treat the full source song's measured count timing as authoritative.
+- Do not mark count timing as `guessed` when authoritative source count timing exists.
+- Preserve the source song's duration, source-clock identity, source beat-map identity, and endpoint.
+- Preserve each side's own source identity when the vocal and instrumental come from different source songs.
+- Reuse the authoritative source timing independently for both roles when both selected sides come from the same source song.
+- Sample alignment establishes timing identity only; it does not remove the first-word-through-last-word restriction on claims about vocal-sounding alignment.
+
+A separated vocal role has this exact desired stem mask:
+
+- vocals: enabled and retained;
+- drums: muted;
+- bass: muted;
+- other: muted.
+
+A separated instrumental role has this exact desired stem mask:
+
+- vocals: muted;
+- drums: enabled and retained;
+- bass: enabled and retained;
+- other: enabled and retained.
+
+Use the canonical stem names and mask representation from the separation dependency. The plan must also expose a clear human-readable retained/muted representation for descriptions and compatibility.
+
+If a full source song is selected as the vocal and it lacks a current valid separation record, fail before live execution with a plain-language `LayerPlanError`. The message must say that stems must be made first and explicitly name the `Make stems` page action. Do not mention a CLI flag, internal command, implementation-only cache path, or HTTP route. The API or browser layer may translate this planner error into an actionable browser control.
+
+% Required separated-plan metadata
+
+Preserve all ordinary plan fields. For each separated side, include enough validated metadata for Mixxx stem isolation and playback-time stale validation. Use existing canonical names from the crate and separation dependencies where they already exist, but the returned information must unambiguously include:
+
+- `material_type`, distinguishing `studio` from `separated`;
+- `separated`, a compatibility boolean where existing consumers use it;
+- `separated_role`, exactly vocal or instrumental according to the dependency's canonical role values;
+- `stem_file`, the generated package/file Mixxx must load;
+- `source_track_id`;
+- the validated source fingerprint;
+- source duration and source endpoint;
+- source-clock identity;
+- source beat-map identity;
+- authoritative source BPM;
+- authoritative source beat map;
+- authoritative snare timing;
+- authoritative count timing and a status that is not `guessed`;
+- `source_offset_seconds`, exactly `0.0`;
+- separation model provenance;
+- separation cache/package identity and provenance;
+- the explicit desired stem mask;
+- retained stem names;
+- muted stem names;
+- validated separated-part loudness metadata and its provenance when available.
+
+Do not expose unsafe internal secrets in user-facing descriptions. Keep machine-facing cache/package identity precise enough to detect stale material, while rendering it in user-safe terms in `describe`.
+
+The live runner must revalidate the source fingerprint and package identity immediately before loading separated material. If playback-time validation fails, it must abort before starting either deck, perform normal deck cleanup, and present a plain-language stale-material error. It must not continue using a stale package or switch to sibling inference.
+
+% Tempo policy
+
+`plan_layer(vocal_id, bed_id, ...)` supports a keyword-only three-mode tempo policy:
+
+- `match_vocal`: both tracks play at the vocal source BPM.
+- `match_instrumental`: both tracks play at the bed source BPM.
+- `compromise`: both tracks play at `(vocal_source_bpm + bed_source_bpm) / 2`.
+- `match_vocal` is the backward-compatible default.
+
+Both tracks share the selected playback BPM. Keep keylock enabled for both tracks in every mode.
+
+Keep vocal and bed source BPM values distinct from playback BPM values. Do not overwrite measured or authoritative source BPMs with playback values.
+
+Calculate each signed movement percentage from unrounded source BPM values:
+
+`(playback_bpm - source_bpm) / source_bpm * 100`
+
+Positive movement means sped up. Negative movement means slowed down. Round only stable returned or displayed values.
+
+For each side independently, append a plain-language warning only when the absolute movement is strictly greater than `8.0`. Exactly `+8.0%` or `-8.0%` must not warn. Large movement is advisory and must never reject an otherwise valid plan.
+
+Preserve source-BPM validation. Missing, malformed, nonnumeric, zero, negative, NaN, or infinite source BPMs must raise the established planning error. For separated material, do not replace missing authoritative source BPM metadata with sibling or synthetic-row guesses.
+
+The plan includes:
+
+- `tempo_mode`;
+- `playback_bpm`;
+- `vocal_source_bpm`;
+- `bed_source_bpm`;
+- `vocal_playback_bpm`;
+- `bed_playback_bpm`;
+- `vocal_tempo_movement_percent`;
+- `bed_tempo_movement_percent`;
+- compatible runner-facing rate fields derived deterministically from each source BPM and the shared playback BPM;
+- one accumulated `warnings` list.
+
+Resolve tempo policy exactly once in `plan_layer`. Runners, APIs, browsers, descriptions, and serialized-plan consumers must consume the resolved values and must not independently choose a policy or recalculate the midpoint.
+
+% Vocal section, entry, and count handling
+
+The bed starts at its cue. The vocal enters on a bed kick beat `lead_bars` whole bars after the bed's first eligible kick.
+
+The vocal count-1 candidate is the first kick beat at or after one beat before the first sustained word, constrained to `vocal_from_seconds` and `vocal_to_seconds`.
+
+The vocal deck starts one bar early in available silence but never before `vocal_from_seconds`.
+
+For ordinary studio vocals:
+
+- count 1 remains `guessed`;
+- alternatives are plus or minus 2 beats.
+
+For validated separated vocals:
+
+- use authoritative count timing from the source song;
+- do not label it `guessed`;
+- apply `count_shift_beats` only as an explicit whole-snare-cycle alternative to the authoritative source count.
+
+For every path:
+
+- `count_shift_beats` must be divisible by 2;
+- reject 1-beat and every other odd-beat shift because it places snares on 1 and 3;
+- preserve existing source-boundary and selected-section validation.
+
+The first sustained vocal sound through the last sustained vocal sound is the only vocal-sounding alignment-measurement window. Exclude silent pre-roll and post-vocal bed playback. Include `first_word`, `last_word`, and a clearly named or documented first-word-through-last-word alignment window.
+
+For separated material, sample alignment proves source-clock correspondence, but descriptions must still avoid claiming audible vocal alignment before `first_word` or after `last_word`.
+
+% Ending behavior
+
+`ending` accepts exactly:
+
+- `fade_after_vocal`, the default, preserving the gentle 16-beat instrumental fade after the last sustained word;
+- `play_out`, retaining the bed at the same resolved level and selected playback tempo until its own recording endpoint, with no post-vocal fade.
+
+Reject every other value with `LayerPlanError`.
+
+For `play_out`, retain enough source duration, endpoint, source-clock, beat-map, rate, and playback-tempo information to stop safely. For separated beds, these values must refer to the validated full source song and package identity.
+
+Neither ending weakens source limits, availability checks, BPM validation, separation validation, deck cleanup, or other safety requirements.
+
+% Level planning
+
+`vocal_level_db` is an optional signed vocal-relative-to-instrumental offset:
+
+- positive places the vocal above the instrumental;
+- negative places it below;
+- zero requests equal resolved levels;
+- omission or `None` preserves calculated behavior;
+- a supplied finite value is authoritative for the complete layer.
+
+Validate it before resolving levels:
+
+- accept finite real integers and floats;
+- reject booleans explicitly;
+- reject strings, containers, complex values, NaN, and infinities;
+- preserve existing safe supported range and near-silence rejection where applicable;
+- raise `ValueError` or `LayerPlanError` for invalid values.
+
+Level precedence is:
+
+1. A valid explicit `vocal_level_db`.
+2. Valid separated-part loudness metadata for separated sides.
+3. Existing ReplayGain behavior when applicable.
+4. Existing gated-loudness fallback.
+
+When separated-part metadata is used:
+
+- prefer it over ReplayGain and ad hoc gated analysis;
+- use the metadata for the actual selected separated part;
+- for an instrumental role, use measured loudness for the combined drums+bass+other sum;
+- never substitute one component's loudness for the combined instrumental sum;
+- validate that metadata is finite and tied to the current source fingerprint and package identity;
+- record the method/provenance used in the returned level metadata.
+
+A finite explicit offset remains authoritative even when separated loudness metadata exists. Separated loudness may establish source-relative loudness needed to realize the explicit offset, but must not replace the requested relationship.
+
+Preserve clipping avoidance and existing no-unsafe-boost behavior. Equalize by turning down the louder side rather than applying unsafe gain. Preserve EQ:
+
+- full-mix bed: low `1.0`, mid `0.35`, high `0.7`;
+- instrumental bed: low `1.0`, mid `0.8`, high `1.0`.
+
+Every plan includes:
+
+- resolved `vocal_pregain` and `bed_pregain`;
+- `resolved_vocal_level_db`;
+- `vocal_level_source`, exactly `explicit` or `calculated`;
+- level method and provenance sufficient to distinguish separated metadata, ReplayGain, and gated-loudness fallback.
+
+Downstream playback consumes resolved gains and must not repeat the balance calculation.
+
+% Description behavior
+
+`describe(plan)` keeps its signature and returns plain-language lines.
+
+It must retain:
+
+- a human-readable tempo mode;
+- both source BPMs;
+- both playback BPMs;
+- the shared selected playback BPM;
+- signed movement percentages with sped-up or slowed-down language;
+- every warning;
+- resolved vocal-relative level and whether it is `explicit` or `calculated`;
+- ending mode;
+- first-word-through-last-word alignment window;
+- the 16-beat fade description for `fade_after_vocal`;
+- continuation at the latched level and selected tempo to the source endpoint, with no fade, for `play_out`.
+
+It must additionally report:
+
+- whether the vocal row is studio or separated material;
+- whether the bed row is studio or separated material;
+- the source-song label for each separated side;
+- a user-safe stem package identity;
+- which Mixxx stems are retained;
+- which Mixxx stems are muted;
+- that timing for a separated side comes from its sample-aligned source song at zero offset;
+- whether count timing is authoritative or guessed.
+
+Do not expose raw internal cache paths or route names in user-facing text. Do not claim audible approval, successful listening, or alignment outside the first-word-through-last-word window.
+
+Older plans that lack material metadata must be described as compatible studio material unless existing stored separated fields clearly identify them. Do not rewrite their stored rates or pregains.
+
+% Validation and errors
+
+Validate `tempo_mode` exactly:
+
+- accept only exact Python strings `match_vocal`, `match_instrumental`, and `compromise`;
+- reject `None`, booleans, numbers, complex values, containers, empty strings, whitespace-only strings, strings with surrounding whitespace, case variants, and unknown strings;
+- do not strip, lowercase, coerce, or silently default;
+- raise `LayerPlanError`.
+
+Validate separated material before returning a plan:
+
+- reject stale source fingerprints;
+- reject missing source tracks or source files;
+- reject missing or unreadable stem packages;
+- reject malformed separation records;
+- reject mismatched source, package, cache, model, or role identity;
+- reject incomplete required stem sets;
+- reject missing or malformed authoritative BPM, beat-map, snare, count, duration, endpoint, or source-clock metadata;
+- reject a synthetic row whose current separation record no longer identifies it;
+- do not fall back to sibling inference after any separated-material validation failure.
+
+A full source song selected as a vocal without a current valid separation must raise a plain-language error saying stems must be made first and naming the `Make stems` page action.
+
+Preserve all unrelated validation for availability, track kind, BPMs, count shifts, source limits, malformed measurements, vocal-span measurement, clipping avoidance, EQ, keylock, deck ownership, endpoint handling, and cleanup.
+
+% Backward compatibility
+
+Existing callers that omit `tempo_mode`, `vocal_level_db`, and `ending` receive `match_vocal`, calculated balance, and `fade_after_vocal`.
+
+For older serialized plans:
+
+- absent tempo metadata means `match_vocal` for display and compatibility;
+- preserve existing stored BPM and rate fields;
+- do not reinterpret old rates from newly inferred source BPMs;
+- absent `ending` means `fade_after_vocal`;
+- absent new level metadata uses stored pregains without recalculation;
+- absent material metadata preserves existing studio behavior;
+- preserve source bounds and cleanup.
+
+Ordinary studio plans must not be forced to contain fabricated separation package metadata. New consumers must branch on the material/separated marker.
+
+% Required repository inspection and caller adaptation
+
+Before editing, run all of these searches:
+
+- `rg -n "plan_layer\\("`
+- `rg -n "describe\\(" brain hands tests user_stories`
+- `rg -n "tempo_mode|playback_bpm|source_bpm|bed_rate|vocal_rate|set_bpm_target" brain hands tests`
+- `rg -n "fade_beats|bed_pregain|vocal_pregain|layer_seconds|last_word_seconds|entry_seconds" brain hands tests`
+- `rg -n "separated|stem_file|source_track_id|source_fingerprint|beat_map|muted_stems|stem_mask" brain hands tests`
+- `rg -n "stem_separ|separation|Make stems|cache_key|package" brain hands tests user_stories`
+- Search additionally for serialized-plan readers, plan dictionaries, API responses, browser formatting, dry-run output, keylock controls, deck-rate controls, endpoint handling, crate-row resolution, stale-validation logic, and live-runner behavior.
+
+Before making changes, enumerate every discovered direct `plan_layer` call site by exact file path and containing function or test name. Do not summarize them as “all callers.”
+
+Also enumerate every discovered consumer of:
+
+- tempo and rate fields;
+- warnings;
+- ending fields;
+- alignment windows;
+- pregains and level metadata;
+- source endpoints;
+- separated flags;
+- stem files and masks;
+- source fingerprints;
+- package/cache/model provenance;
+- source beat-map identity;
+- authoritative count timing.
+
+The supplied contract identifies these known affected definitions or consumers:
+
+- `brain/stem_layer_plan.py:plan_layer`
+- `brain/stem_layer_plan.py:describe`
+- `brain/stem_layer_plan.py:_moved`, if retained
+- `hands.stem_layer`, or the exact live-runner symbol found by repository search
+- direct planner and description tests discovered in `tests/test_stem_layer.py`
+- integration and live-playback tests discovered in `tests/test_stems.py`
+
+Do not fabricate test names or call sites. Replace the file-level test references in the implementation report with exact containing test names found by repository search.
+
+Adapt direct callers as follows:
+
+- Existing callers needing studio defaults may omit the new optional arguments and continue receiving one plan dictionary.
+- Policy-selecting callers pass `tempo_mode` by keyword.
+- Level overrides pass `vocal_level_db` by keyword and do not post-adjust gains.
+- Play-out callers pass `ending="play_out"` by keyword.
+- Callers selecting synthetic rows pass their track IDs normally; they must not bypass crate or separation validation.
+- APIs may translate the `Make stems` planner error into a browser action, but the planner must not know route names.
+- No caller may trigger sibling inference for a separated row.
+
+Adapt plan consumers as follows:
+
+- Consume resolved tempo and rates without recalculating policy.
+- Apply both decks' shared playback BPM and keylock.
+- Consume resolved pregains without recalculating level balance.
+- Branch explicitly on ending.
+- Treat `first_word` through `last_word` as the only claimed vocal alignment window.
+- For separated sides, revalidate source fingerprint and package identity immediately before playback.
+- Abort and clean up before starting playback if stale validation fails.
+- Load the validated `stem_file`.
+- Apply the exact desired stem mask.
+- For a vocal role, retain vocals and mute drums, bass, and other.
+- For an instrumental role, mute vocals and retain drums, bass, and other.
+- Preserve source duration, source clock, endpoint, and beat-map identity.
+- Use authoritative source count timing rather than labeling it guessed.
+- Do not perform sibling alignment or timing inference in the live runner.
+- Preserve older serialized plans using their stored rates, pregains, and existing separated fields.
+
+The implementation report must list each discovered call site and consumer by exact file and containing symbol, and state whether it changed or remained compatible.
+
+% Verification
+
+Extend focused tests without removing existing coverage. At minimum verify:
+
+1. Existing ordinary studio-vocal and ordinary instrumental behavior is unchanged.
+2. Studio sibling discovery and alignment still run when applicable.
+3. Studio vocals without usable siblings remain unverified and retain the warning.
+4. Studio count timing remains guessed with plus/minus-2-beat alternatives.
+5. Separated-vocal planning does not call sibling discovery or alignment.
+6. Separated-instrumental planning resolves the current crate and separation record.
+7. A separated vocal and separated instrumental from the same source are accepted when current and complete.
+8. Separated sides from different sources are accepted when each package is current and complete.
+9. Each separated side inherits authoritative source BPM without replacing it with playback BPM.
+10. Each separated side inherits its source beat map and source beat-map identity.
+11. Each separated side inherits authoritative snare timing.
+12. Each separated side inherits authoritative count timing and is not marked guessed.
+13. Separated source offset is exactly `0.0`.
+14. Source duration, source-clock identity, and endpoint are preserved.
+15. Current matching fingerprints are accepted.
+16. Stale source fingerprints are rejected.
+17. Missing, malformed, mismatched, or incomplete separation packages are rejected.
+18. Missing required source timing metadata is rejected rather than guessed.
+19. A full song selected as the vocal without a current separation fails before playback.
+20. That error says stems must be made first and names the `Make stems` page action.
+21. That error does not expose a CLI flag, internal command, or HTTP route.
+22. Vocal masks retain vocals and mute drums, bass, and other.
+23. Instrumental masks retain drums, bass, and other and mute vocals.
+24. Returned separated plans include `stem_file`, `source_track_id`, source fingerprint, source beat-map identity, model/cache provenance, separated role, source offset, and desired mask.
+25. Playback-time stale validation rejects changed material before either deck starts.
+26. Playback-time stale rejection performs normal cleanup.
+27. Valid separated-part loudness metadata takes precedence over ReplayGain and gated fallback.
+28. Instrumental level planning uses combined drums+bass+other loudness, not a single component.
+29. Malformed separated loudness metadata is not accepted as valid.
+30. A finite explicit `vocal_level_db` remains authoritative over separated-loudness defaults.
+31. Clipping avoidance and no-unsafe-boost behavior remain intact.
+32. Omitted and `None` level overrides preserve calculated behavior.
+33. Tempo defaults and all three tempo modes retain their existing semantics.
+34. Both tracks share one playback BPM in every mode.
+35. Source BPMs remain distinct from playback BPMs.
+36. Signed movement percentages use the required formula.
+37. Strictly greater than 8% warns; exactly 8% does not.
+38. Large movement alone never rejects a valid plan.
+39. Invalid tempo modes retain exact rejection behavior.
+40. Odd count shifts remain rejected on both paths.
+41. Vocal section bounds and first/last sustained word handling remain intact.
+42. `fade_after_vocal` retains the 16-beat fade.
+43. `play_out` retains safe endpoint metadata and has no post-vocal fade.
+44. `describe` labels each side as studio or separated.
+45. `describe` reports each separated source song.
+46. `describe` reports a user-safe package identity.
+47. `describe` reports retained and muted stems.
+48. `describe` explains that separated timing comes from the sample-aligned source at zero offset.
+49. `describe` distinguishes authoritative count timing from guessed studio count timing.
+50. `describe` retains tempo policy, source/playback BPMs, movements, warnings, level source, ending, and alignment window.
+51. Dry-run text makes no audible-approval or out-of-window alignment claim.
+52. Older serialized plans remain compatible.
+53. Existing cache, ReplayGain, gated-loudness, EQ, source-boundary, endpoint, keylock, cleanup, and no-rendering tests continue to pass.
+54. Every direct caller and consumer found by the required searches is tested or explicitly shown to remain compatible.
+
+Run `tests/test_stem_layer.py` and `tests/test_stems.py`, plus focused tests for every discovered live runner, API, browser formatter, dry-run formatter, crate resolver, separation-cache validator, and serialized-plan consumer. Preserve all working brownfield behavior not contradicted by this specification.
+
+% Decisions recorded 2026-11-29; these take precedence over conflicting wording above
+
+- STEMS-PLAN-SEP-1. Count 1 cannot be measured from audio in this project (`brain.onset_analysis.bar_count_guessed`). A separated side therefore has a measured backbeat (its song's own beats and snare, offset 0, no sibling search and no cross-correlation) while `alignment.count1` stays `guessed` with the two whole-snare-cycle alternatives. There is no "authoritative count timing" to claim.
+- STEMS-PLAN-SEP-2. A separated side is selected only by its own id (`separated:vocal:...` in the vocal slot, `separated:instrumental:...` in the instrumental slot; the wrong role for a slot is refused). A full song given by its ordinary id as the instrumental keeps the earlier full-mix bed behaviour (mids and highs dipped, nothing muted). A full song given by its ordinary id as the vocal is refused: with the `Make stems` instruction when it has no current stems, or told to choose its separated vocal when it has.
+- STEMS-PLAN-SEP-3. Per-side plan fields: `material_type` (`studio` | `separated`), `separated`, `separated_role`, `source_track_id`, `stem_file`, `source_fingerprint` ({size, mtime_ns}), `cache_key`, `separation_model`, `source_offset_seconds` (0.0), `stem_mask` (keys in lane order drums, bass, other, vocals; true means the lane sounds), `retained_stems`, `muted_stems`, `part_loudness_db`, `mix_loudness_db`, `timing_source` (`source_song`). `track_id` stays the id that was selected.
+- STEMS-PLAN-SEP-4. Levels with a separated side (`_separated_levels`): Mixxx levels the whole song, not the part. When both played files have ReplayGain (Mixxx's library value, else the stem file's own tag) each separated part sits (part - song) dB under the common loudness; otherwise each side is its measured loudness plus whatever gain Mixxx applies. With no level set the vocal is placed about 2 dB over the instrumental, where a studio acapella sits. An explicit `vocal_level_db` always wins. The louder side is turned down; nothing is boosted. A pair with no separated side keeps `_levels` unchanged.
+- STEMS-PLAN-SEP-5. Measurements of a separated side read the stem file's parts through `brain.stem_separation.load_part_mono` (vocals, or drums + bass + other summed) and the song's own beat map through `measure_drums`; they are cached under their own keys.
+

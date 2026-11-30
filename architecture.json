@@ -875,7 +875,7 @@
       "brain/mix_optimizer_Python.prompt",
       "brain/mix_llm_refine_Python.prompt"
     ],
-    "priority": 13,
+    "priority": 47,
     "filename": "brain/plan_mix_build_Python.prompt",
     "filepath": "brain/plan_mix_build.py",
     "tags": [
@@ -2049,7 +2049,7 @@
       "brain/plan_mix_build_Python.prompt",
       "brain/llm_providers_Python.prompt"
     ],
-    "priority": 31,
+    "priority": 48,
     "filename": "brain/plan_cli_Python.prompt",
     "filepath": "brain/plan_cli.py",
     "tags": [
@@ -2621,17 +2621,41 @@
     "priority": 36,
     "filename": "hands/mixxx_control_Python.prompt",
     "filepath": "hands/mixxx_control.py",
-    "tags": ["runtime", "mixxx", "control-port", "safety"],
+    "tags": [
+      "runtime",
+      "mixxx",
+      "control-port",
+      "safety"
+    ],
     "context_urls": [],
     "interface": {
       "type": "module",
       "module": {
         "functions": [
-          {"name": "validates_mixxx_control", "signature": "validates_mixxx_control(port: int, *, timeout_s: float = 0.5) -> bool"},
-          {"name": "mixxx_process_ids", "signature": "mixxx_process_ids(*, ps_output: str | None = None) -> list[int]"},
-          {"name": "mixxx_listener_ports", "signature": "mixxx_listener_ports(pid: int, *, lsof_output: str | None = None) -> list[int]"},
-          {"name": "discover_mixxx_control_port", "signature": "discover_mixxx_control_port(*, preferred: int = 9995, explicit: int | None = None, process_ids: list[int] | None = None, listener_lookup=None, probe=validates_mixxx_control) -> int", "errors": ["MixxxNotRunning", "MixxxControlUnavailable"]},
-          {"name": "plan_control_port", "signature": "plan_control_port(plan: dict) -> int | None"}
+          {
+            "name": "validates_mixxx_control",
+            "signature": "validates_mixxx_control(port: int, *, timeout_s: float = 0.5) -> bool"
+          },
+          {
+            "name": "mixxx_process_ids",
+            "signature": "mixxx_process_ids(*, ps_output: str | None = None) -> list[int]"
+          },
+          {
+            "name": "mixxx_listener_ports",
+            "signature": "mixxx_listener_ports(pid: int, *, lsof_output: str | None = None) -> list[int]"
+          },
+          {
+            "name": "discover_mixxx_control_port",
+            "signature": "discover_mixxx_control_port(*, preferred: int = 9995, explicit: int | None = None, process_ids: list[int] | None = None, listener_lookup=None, probe=validates_mixxx_control) -> int",
+            "errors": [
+              "MixxxNotRunning",
+              "MixxxControlUnavailable"
+            ]
+          },
+          {
+            "name": "plan_control_port",
+            "signature": "plan_control_port(plan: dict) -> int | None"
+          }
         ]
       }
     }
@@ -2639,17 +2663,35 @@
   {
     "reason": "scripts/start.sh is the one-command operator entry point, so it must reuse an already-running valid Mixxx endpoint and propagate that exact port to an existing or newly started playlist editor.",
     "description": "Start orchestration with port 9995 as a preference rather than a requirement. Parse optional --mixxx-port, call hands.mixxx_control discovery, reuse a validated running patched Mixxx on another owned localhost listener, and start Mixxx only when no Mixxx process is running. If Mixxx is running without any valid control API, exit honestly and never start a second instance. When the editor already owns port 8787, verify its page identity and POST the selected control port; otherwise refuse an unrelated listener or start the editor with --mixxx-control-port. Do not start playback.",
-    "dependencies": ["hands/mixxx_control_Python.prompt"],
+    "dependencies": [
+      "hands/mixxx_control_Python.prompt"
+    ],
     "priority": 37,
     "filename": "scripts/start_Bash.prompt",
     "filepath": "scripts/start.sh",
-    "tags": ["runtime", "shell", "mixxx", "control-port"],
+    "tags": [
+      "runtime",
+      "shell",
+      "mixxx",
+      "control-port"
+    ],
     "context_urls": [],
     "interface": {
       "type": "cli",
       "cli": {
-        "commands": [{"name": "scripts/start.sh", "flags": ["--mixxx-port PORT", "--help"]}],
-        "io": {"stdout": "selected Mixxx control port and editor startup status", "stderr": "distinct unsafe or unavailable conditions"}
+        "commands": [
+          {
+            "name": "scripts/start.sh",
+            "flags": [
+              "--mixxx-port PORT",
+              "--help"
+            ]
+          }
+        ],
+        "io": {
+          "stdout": "selected Mixxx control port and editor startup status",
+          "stderr": "distinct unsafe or unavailable conditions"
+        }
       }
     }
   },
@@ -2660,90 +2702,224 @@
     "priority": 38,
     "filename": "brain/collection_registry_Python.prompt",
     "filepath": "brain/collection_registry.py",
-    "tags": ["backend", "collection", "registry"],
+    "tags": [
+      "backend",
+      "collection",
+      "registry"
+    ],
     "context_urls": [],
-    "interface": {"type": "module", "module": {"functions": [
-      {"name": "list_collections", "signature": "list_collections(*, registry_path: Path = DEFAULT_REGISTRY) -> list[dict]"},
-      {"name": "active_collection", "signature": "active_collection(*, registry_path: Path = DEFAULT_REGISTRY) -> dict | None"},
-      {"name": "active_index_path", "signature": "active_index_path(*, registry_path: Path = DEFAULT_REGISTRY, fallback: Path) -> Path"},
-      {"name": "register", "signature": "register(record: dict, *, activate: bool = True, registry_path: Path = DEFAULT_REGISTRY) -> dict"},
-      {"name": "activate", "signature": "activate(collection_id: str, *, registry_path: Path = DEFAULT_REGISTRY) -> dict"}
-    ]}}
+    "interface": {
+      "type": "module",
+      "module": {
+        "functions": [
+          {
+            "name": "list_collections",
+            "signature": "list_collections(*, registry_path: Path = DEFAULT_REGISTRY) -> list[dict]"
+          },
+          {
+            "name": "active_collection",
+            "signature": "active_collection(*, registry_path: Path = DEFAULT_REGISTRY) -> dict | None"
+          },
+          {
+            "name": "active_index_path",
+            "signature": "active_index_path(*, registry_path: Path = DEFAULT_REGISTRY, fallback: Path) -> Path"
+          },
+          {
+            "name": "register",
+            "signature": "register(record: dict, *, activate: bool = True, registry_path: Path = DEFAULT_REGISTRY) -> dict"
+          },
+          {
+            "name": "activate",
+            "signature": "activate(collection_id: str, *, registry_path: Path = DEFAULT_REGISTRY) -> dict"
+          }
+        ]
+      }
+    }
   },
   {
     "reason": "GUI and CLI must share one safe create/reuse/activate lifecycle while preserving the legacy local library.",
     "description": "Creates or reuses collection.json and library.sqlite3 on the selected volume, initializes collection-local roots/schema, records the legacy local database on first explicit switch, estimates scans without tags or network work, and exposes list/status/new/use CLI commands.",
-    "dependencies": ["brain/collection_registry_Python.prompt", "brain/library_index_Python.prompt"],
+    "dependencies": [
+      "brain/collection_registry_Python.prompt",
+      "brain/library_index_Python.prompt"
+    ],
     "priority": 40,
     "filename": "brain/collection_Python.prompt",
     "filepath": "brain/collection.py",
-    "tags": ["backend", "collection", "cli"],
+    "tags": [
+      "backend",
+      "collection",
+      "cli"
+    ],
     "context_urls": [],
-    "interface": {"type": "module", "module": {"functions": [
-      {"name": "create_collection", "signature": "create_collection(mount_base: Path, *, roots: list[Path] | None = None, display_name: str | None = None, data_dir: Path | None = None, registry_path: Path = DEFAULT_REGISTRY) -> dict"},
-      {"name": "activate_collection", "signature": "activate_collection(collection_id: str, *, registry_path: Path = DEFAULT_REGISTRY) -> dict"},
-      {"name": "ensure_legacy_collection", "signature": "ensure_legacy_collection(*, legacy_index: Path = DEFAULT_INDEX, registry_path: Path = DEFAULT_REGISTRY) -> dict | None"},
-      {"name": "estimate_scan", "signature": "estimate_scan(roots: list[Path]) -> dict"},
-      {"name": "main", "signature": "main() -> None"}
-    ]}}
+    "interface": {
+      "type": "module",
+      "module": {
+        "functions": [
+          {
+            "name": "create_collection",
+            "signature": "create_collection(mount_base: Path, *, roots: list[Path] | None = None, display_name: str | None = None, data_dir: Path | None = None, registry_path: Path = DEFAULT_REGISTRY) -> dict"
+          },
+          {
+            "name": "activate_collection",
+            "signature": "activate_collection(collection_id: str, *, registry_path: Path = DEFAULT_REGISTRY) -> dict"
+          },
+          {
+            "name": "ensure_legacy_collection",
+            "signature": "ensure_legacy_collection(*, legacy_index: Path = DEFAULT_INDEX, registry_path: Path = DEFAULT_REGISTRY) -> dict | None"
+          },
+          {
+            "name": "estimate_scan",
+            "signature": "estimate_scan(roots: list[Path]) -> dict"
+          },
+          {
+            "name": "main",
+            "signature": "main() -> None"
+          }
+        ]
+      }
+    }
   },
   {
     "reason": "All library readers and writers must resolve the active database at call time after a live switch.",
     "description": "Explicit paths retain precedence; omitted paths resolve the registry's active SQLite for every call and fall back to the legacy DEFAULT_INDEX only when no registry exists. Schema and absolute track identity remain unchanged.",
-    "dependencies": ["brain/collection_registry_Python.prompt"],
+    "dependencies": [
+      "brain/collection_registry_Python.prompt"
+    ],
     "priority": 39,
     "filename": "brain/library_index_Python.prompt",
     "filepath": "brain/library_index.py",
-    "tags": ["backend", "collection", "sqlite"],
+    "tags": [
+      "backend",
+      "collection",
+      "sqlite"
+    ],
     "context_urls": [],
-    "interface": {"type": "module", "module": {"functions": [
-      {"name": "current_index_path", "signature": "current_index_path(path: Path | None = None) -> Path"},
-      {"name": "connect", "signature": "connect(path: Path | None = None) -> sqlite3.Connection"},
-      {"name": "configured_roots", "signature": "configured_roots(path: Path | None = None) -> list[str]"},
-      {"name": "scan_status", "signature": "scan_status(path: Path | None = None) -> dict"},
-      {"name": "export_records", "signature": "export_records(path: Path | None = None) -> list[dict]"}
-    ]}}
+    "interface": {
+      "type": "module",
+      "module": {
+        "functions": [
+          {
+            "name": "current_index_path",
+            "signature": "current_index_path(path: Path | None = None) -> Path"
+          },
+          {
+            "name": "connect",
+            "signature": "connect(path: Path | None = None) -> sqlite3.Connection"
+          },
+          {
+            "name": "configured_roots",
+            "signature": "configured_roots(path: Path | None = None) -> list[str]"
+          },
+          {
+            "name": "scan_status",
+            "signature": "scan_status(path: Path | None = None) -> dict"
+          },
+          {
+            "name": "export_records",
+            "signature": "export_records(path: Path | None = None) -> list[dict]"
+          }
+        ]
+      }
+    }
   },
   {
     "reason": "A scan started after switching must target only the active collection database.",
     "description": "Resolves the database once at scan start, preserves incremental and availability safety behavior, and writes roots, scan state and metadata only to that collection.",
-    "dependencies": ["brain/library_index_Python.prompt"],
+    "dependencies": [
+      "brain/library_index_Python.prompt"
+    ],
     "priority": 41,
     "filename": "brain/scan_library_Python.prompt",
     "filepath": "brain/scan_library.py",
-    "tags": ["backend", "collection", "scan"],
+    "tags": [
+      "backend",
+      "collection",
+      "scan"
+    ],
     "context_urls": [],
-    "interface": {"type": "module", "module": {"functions": [
-      {"name": "incremental_scan", "signature": "incremental_scan(roots: list[Path], *, index_path: Path | None = None, min_age_seconds: float = 300, workers: int = 8, progress_every: int = 100, allow_bulk_removal: bool = False, max_missing_fraction: float = 0.5, min_tracks_for_guard: int = 20) -> dict"}
-    ]}}
+    "interface": {
+      "type": "module",
+      "module": {
+        "functions": [
+          {
+            "name": "incremental_scan",
+            "signature": "incremental_scan(roots: list[Path], *, index_path: Path | None = None, min_age_seconds: float = 300, workers: int = 8, progress_every: int = 100, allow_bulk_removal: bool = False, max_missing_fraction: float = 0.5, min_tracks_for_guard: int = 20) -> dict"
+          }
+        ]
+      }
+    }
   },
   {
     "reason": "Curate and agent harnesses need one loopback collection endpoint without duplicating lifecycle rules.",
     "description": "GET lists known/active/available collections. POST estimate/register/activate validates inputs, rejects unsafe busy switching, reloads app state, and starts a scan only after an explicit scan=true request.",
-    "dependencies": ["brain/collection_Python.prompt", "brain/api_router_Python.prompt"],
+    "dependencies": [
+      "brain/collection_Python.prompt",
+      "brain/api_router_Python.prompt"
+    ],
     "priority": 42,
     "filename": "brain/api/api_collections_Python.prompt",
     "filepath": "brain/api/api_collections.py",
-    "tags": ["backend", "api", "collection"],
+    "tags": [
+      "backend",
+      "api",
+      "collection"
+    ],
     "context_urls": [],
-    "interface": {"type": "api", "api": {"endpoints": [
-      {"method": "GET", "path": "/api/collections", "responseSchema": "{active_collection_id,collections}"},
-      {"method": "POST", "path": "/api/collections", "requestSchema": "{action,mount_base?,roots?,display_name?,collection_id?,scan?}"}
-    ]}}
+    "interface": {
+      "type": "api",
+      "api": {
+        "endpoints": [
+          {
+            "method": "GET",
+            "path": "/api/collections",
+            "responseSchema": "{active_collection_id,collections}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/collections",
+            "requestSchema": "{action,mount_base?,roots?,display_name?,collection_id?,scan?}"
+          }
+        ]
+      }
+    }
   },
   {
     "reason": "Curate needs a visible selector and explicit create/estimate/confirm/scan flow while startup stays silent.",
     "description": "Vanilla ES module showing the active and previously registered collections, activating in one explicit action, and starting a new collection only after an estimate and confirmation. Existing active-collection ingest controls remain available.",
-    "dependencies": ["brain/api/api_collections_Python.prompt"],
+    "dependencies": [
+      "brain/api/api_collections_Python.prompt"
+    ],
     "priority": 43,
     "filename": "brain/web/collection_picker_JavaScript.prompt",
     "filepath": "brain/web/collection_picker.js",
-    "tags": ["frontend", "browser", "collection"],
+    "tags": [
+      "frontend",
+      "browser",
+      "collection"
+    ],
     "context_urls": [],
-    "interface": {"type": "component", "component": {"props": [], "emits": ["collectionchange"], "dataSources": [
-      {"kind": "api", "source": "/api/collections", "method": "GET"},
-      {"kind": "api", "source": "/api/collections", "method": "POST"}
-    ]}}
+    "interface": {
+      "type": "component",
+      "component": {
+        "props": [],
+        "emits": [
+          "collectionchange"
+        ],
+        "dataSources": [
+          {
+            "kind": "api",
+            "source": "/api/collections",
+            "method": "GET"
+          },
+          {
+            "kind": "api",
+            "source": "/api/collections",
+            "method": "POST"
+          }
+        ]
+      }
+    }
   },
   {
     "reason": "Curation, notes and mix planning share signed-in CLIs, repo .env API keys and local inference; H Company uses its direct Models API instead of the retired agent runtime.",
@@ -2980,16 +3156,33 @@
   {
     "reason": "Promote approved measured techniques into generic Build while retaining native source guards and ordinary-plan fallback.",
     "description": "Evidence-gated generic-to-native timeline compiler: same-song handoffs, short-intro extension, measured sample unison and one instrumental support layer, with source hashes, phase, pitch, gentle-fader and deck validation.",
-    "dependencies": ["brain/plan_mix_build_Python.prompt"],
+    "dependencies": [
+      "brain/plan_mix_build_Python.prompt"
+    ],
     "priority": 50,
     "filename": "brain/advanced_mix_Python.prompt",
     "filepath": "brain/advanced_mix.py",
-    "tags": ["backend", "mix", "performance"],
+    "tags": [
+      "backend",
+      "mix",
+      "performance"
+    ],
     "context_urls": [],
-    "interface": {"type": "module", "module": {"functions": [
-      {"name": "compile_generic", "signature": "(plan: dict, recipe: dict, *, support_notes: dict | None = None) -> dict"},
-      {"name": "upgrade", "signature": "(plan: dict, recipe_path: Path, *, slug: str | None = None) -> dict"}
-    ]}}
+    "interface": {
+      "type": "module",
+      "module": {
+        "functions": [
+          {
+            "name": "compile_generic",
+            "signature": "(plan: dict, recipe: dict, *, support_notes: dict | None = None) -> dict"
+          },
+          {
+            "name": "upgrade",
+            "signature": "(plan: dict, recipe_path: Path, *, slug: str | None = None) -> dict"
+          }
+        ]
+      }
+    }
   },
   {
     "reason": "Agents need authenticated local OBS control without accessing Twitch credentials or changing Mixxx timing.",
@@ -2998,26 +3191,61 @@
     "priority": 51,
     "filename": "hands/obs_control_Python.prompt",
     "filepath": "hands/obs_control.py",
-    "tags": ["runtime", "obs", "safety"],
-    "context_urls": ["https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md"],
-    "interface": {"type": "module", "module": {"functions": [
-      {"name": "validate_action", "signature": "(action: str, data: dict | None = None, *, allow_write: bool = False, allow_output: bool = False) -> dict"}
-    ]}}
+    "tags": [
+      "runtime",
+      "obs",
+      "safety"
+    ],
+    "context_urls": [
+      "https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md"
+    ],
+    "interface": {
+      "type": "module",
+      "module": {
+        "functions": [
+          {
+            "name": "validate_action",
+            "signature": "(action: str, data: dict | None = None, *, allow_write: bool = False, allow_output: bool = False) -> dict"
+          }
+        ]
+      }
+    }
   },
   {
     "reason": "Every AI harness should be able to call the same safe OBS functions through JSON without requiring MCP.",
     "description": "One JSON CLI over obs_control with private password setup, offline capabilities, screenshot path delivery, preflight permission/schema checks and sanitized operation failures.",
-    "dependencies": ["hands/obs_control_Python.prompt"],
+    "dependencies": [
+      "hands/obs_control_Python.prompt"
+    ],
     "priority": 52,
     "filename": "hands/obs_cli_Python.prompt",
     "filepath": "hands/obs_cli.py",
-    "tags": ["runtime", "obs", "cli", "safety"],
+    "tags": [
+      "runtime",
+      "obs",
+      "cli",
+      "safety"
+    ],
     "context_urls": [],
-    "interface": {"type": "module", "module": {"functions": [
-      {"name": "main", "signature": "(argv=None, *, control_factory=None) -> int"},
-      {"name": "load_password", "signature": "(path=None) -> str | None"},
-      {"name": "setup_password", "signature": "(path=None) -> None"}
-    ]}}
+    "interface": {
+      "type": "module",
+      "module": {
+        "functions": [
+          {
+            "name": "main",
+            "signature": "(argv=None, *, control_factory=None) -> int"
+          },
+          {
+            "name": "load_password",
+            "signature": "(path=None) -> str | None"
+          },
+          {
+            "name": "setup_password",
+            "signature": "(path=None) -> None"
+          }
+        ]
+      }
+    }
   },
   {
     "reason": "Ernest streams claw-dj on Twitch and wants VH1 Pop-Up Video style cards: agent music facts and his own commentary, marked EY.",
@@ -3149,7 +3377,7 @@
       "hands/obs_control_Python.prompt",
       "hands/popup_overlay_Python.prompt"
     ],
-    "priority": 51,
+    "priority": 52,
     "filename": "hands/popup_obs_Python.prompt",
     "filepath": "hands/popup_obs.py",
     "tags": [
@@ -3215,18 +3443,56 @@
     "priority": 53,
     "filename": "hands/audition_transition_Python.prompt",
     "filepath": "hands/audition_transition.py",
-    "tags": ["runtime", "mixxx", "live", "audition"],
+    "tags": [
+      "runtime",
+      "mixxx",
+      "live",
+      "audition"
+    ],
     "context_urls": [],
-    "interface": {"type": "module", "module": {"functions": [
-      {"name": "list_transitions", "signature": "(plan: dict) -> list[dict]"},
-      {"name": "find_transition", "signature": "(transitions: list[dict], from_track_id: str, to_track_id: str) -> int"},
-      {"name": "plan_audition", "signature": "(plan: dict, number: int, *, lead_bars: int = 8, tail_bars: int = 16) -> dict"},
-      {"name": "run_audition", "signature": "(plan: dict, number: int, *, port: int, lead_bars: int = 8, tail_bars: int = 16, dry_run: bool = False, take_over: bool = False, plan_path=None, control_factory=MixxxControl, ps_output: str | None = None) -> dict"},
-      {"name": "running_mix_processes", "signature": "(*, ps_output: str | None = None, own_pid: int | None = None) -> list[str]"},
-      {"name": "main", "signature": "(argv: list[str] | None = None) -> int"}
-    ], "classes": [
-      {"name": "AuditionSession", "signature": "(*, popen=subprocess.Popen, python: str | None = None, cwd: Path = REPO_ROOT, silence=silence_decks, log_lines: int = 40)", "methods": ["start(*, plan_path, number, port, lead_bars=8, tail_bars=16, take_over=False, info=None) -> dict", "stop(timeout_s=8.0) -> dict", "status() -> dict", "is_playing() -> bool"]}
-    ]}}
+    "interface": {
+      "type": "module",
+      "module": {
+        "functions": [
+          {
+            "name": "list_transitions",
+            "signature": "(plan: dict) -> list[dict]"
+          },
+          {
+            "name": "find_transition",
+            "signature": "(transitions: list[dict], from_track_id: str, to_track_id: str) -> int"
+          },
+          {
+            "name": "plan_audition",
+            "signature": "(plan: dict, number: int, *, lead_bars: int = 8, tail_bars: int = 16) -> dict"
+          },
+          {
+            "name": "run_audition",
+            "signature": "(plan: dict, number: int, *, port: int, lead_bars: int = 8, tail_bars: int = 16, dry_run: bool = False, take_over: bool = False, plan_path=None, control_factory=MixxxControl, ps_output: str | None = None) -> dict"
+          },
+          {
+            "name": "running_mix_processes",
+            "signature": "(*, ps_output: str | None = None, own_pid: int | None = None) -> list[str]"
+          },
+          {
+            "name": "main",
+            "signature": "(argv: list[str] | None = None) -> int"
+          }
+        ],
+        "classes": [
+          {
+            "name": "AuditionSession",
+            "signature": "(*, popen=subprocess.Popen, python: str | None = None, cwd: Path = REPO_ROOT, silence=silence_decks, log_lines: int = 40)",
+            "methods": [
+              "start(*, plan_path, number, port, lead_bars=8, tail_bars=16, take_over=False, info=None) -> dict",
+              "stop(timeout_s=8.0) -> dict",
+              "status() -> dict",
+              "is_playing() -> bool"
+            ]
+          }
+        ]
+      }
+    }
   },
   {
     "reason": "Try combo1 as a real two-source handoff in the existing full mix, not merely standalone metadata.",
@@ -3276,16 +3542,37 @@
   {
     "reason": "Approved first pitch-play scope needs original-source restriction checks, explicit live authorization and complete deck lifecycle outside the timing loop.",
     "description": "Standalone opt-in monophonic cue instrument wrapper. Dry-run is connection-free; live requires an empty reserved deck/all decks stopped, checks current indexed original source notes/hash, loads paused, configures a bounded native guard, invokes Rust and ejects/restores safely. Not yet integrated into generic mix plans.",
-    "dependencies": ["core/pitch_play_Rust.prompt", "hands/mixxx_control_Python.prompt"],
+    "dependencies": [
+      "core/pitch_play_Rust.prompt",
+      "hands/mixxx_control_Python.prompt"
+    ],
     "priority": 50,
     "filename": "hands/pitch_play_Python.prompt",
     "filepath": "hands/pitch_play.py",
-    "tags": ["hands", "pitch-play", "experiment"],
-    "interface": {"type": "module", "module": {"functions": [
-      {"name": "compile_score", "signature": "(score: dict) -> list[dict]"},
-      {"name": "perform", "signature": "(source, score, *, live=False, port=9995, binary=None, api_factory=MixxxControl, runner=child_execute, index=None) -> None"},
-      {"name": "main", "signature": "(argv=None) -> None"}
-    ]}}
+    "tags": [
+      "hands",
+      "pitch-play",
+      "experiment"
+    ],
+    "interface": {
+      "type": "module",
+      "module": {
+        "functions": [
+          {
+            "name": "compile_score",
+            "signature": "(score: dict) -> list[dict]"
+          },
+          {
+            "name": "perform",
+            "signature": "(source, score, *, live=False, port=9995, binary=None, api_factory=MixxxControl, runner=child_execute, index=None) -> None"
+          },
+          {
+            "name": "main",
+            "signature": "(argv=None) -> None"
+          }
+        ]
+      }
+    }
   },
   {
     "reason": "Mixxx already owns pitch DSP; deterministic hands need bounded, absolute-deadline cue-note scheduling rather than another audio engine.",
@@ -3294,19 +3581,35 @@
     "priority": 49,
     "filename": "core/pitch_play_Rust.prompt",
     "filepath": "core-rust/clawdj/src/pitch_play.rs",
-    "tags": ["hands", "rust", "pitch-play"],
-    "interface": {"type": "module", "module": {"functions": [
-      {"name": "Score::compile", "signature": "(&self) -> anyhow::Result<Vec<Attack>>"},
-      {"name": "execute", "signature": "(api: &mut impl Controls, clock: &mut impl Clock, score: &Score) -> anyhow::Result<()>"}
-    ]}}
+    "tags": [
+      "hands",
+      "rust",
+      "pitch-play"
+    ],
+    "interface": {
+      "type": "module",
+      "module": {
+        "functions": [
+          {
+            "name": "Score::compile",
+            "signature": "(&self) -> anyhow::Result<Vec<Attack>>"
+          },
+          {
+            "name": "execute",
+            "signature": "(api: &mut impl Controls, clock: &mut impl Clock, score: &Score) -> anyhow::Result<()>"
+          }
+        ]
+      }
+    }
   },
   {
     "reason": "Ernest (2026-10-31) wants a list, in the CLI and the GUI, of every vocals-only and every instrumental-only track in his library, with BPM, key and length, found from the title tag or filename, and a way to correct one by hand.",
-    "description": "The stem crate. scan(index_path, *, mixxx_db=None, with_mixxx=True) reads available tracks from the library index through a cheap SQL prefilter (title/path/album/dj_notes containing inst, cap, apel, vocal, karaoke or track_kind=), classifies each with brain.stems.classify_track (hand override, then title tag, then filename, then an instrumentals album: the album tag or the file's own folder, e.g. 'Meteora Instrumentals', never a parent category folder like 'Compilations & Instrumentals'; then an exact `instrumental` folder), and keeps vocals-only and instrumental-only rows plus every hand override. BPM, key and length come from Mixxx's own library database (read-only, shared.mixxx_db) when analyzed, else from tags, else None (Mixxx analyzes on load); each row records bpm_source, kind_source, kind_evidence and a clean/radio flag. list_stems(kind=None, *, search='', ...) returns {'vocals_only': [...], 'instrumental_only': [...], 'counts'}; kind accepts vocals/instrumentals aliases; search matches every word of artist/title/album/genre ignoring apostrophes. set_track_kind(track_id, kind, index_path) stores the hand override as `track_kind=<kind>` in the GLOBAL tracks.dj_notes (so rescans and plan overlays keep it; brain.plan_notes carries it), preserving other note text; `auto` removes it. suggest_beds(vocal, rows, *, limit) ranks instrumentals for one vocal: tempo compatibility x3 (half/double allowed), key x2, +0.5 for a different song (a vocal on its own instrumental is just the original record, legal but not preferred). CLI `python -m brain.stem_crate list|set-kind|beds` with --json.",
+    "description": "The stem crate. scan(index_path, *, mixxx_db=None, with_mixxx=True) reads available tracks from the library index through a cheap SQL prefilter, classifies hand-tagged and naturally occurring vocals-only/instrumental-only tracks, and also hydrates every current brain.stem_separation cache record. A separated source contributes a synthetic vocal row and a synthetic instrumental row to the two existing lists, both visibly labelled separated and retaining source_track_id, source beat-map identity, stem_file, wanted stem roles, zero source offset, measured part loudness, and cache fingerprint; studio acapellas and instrumentals remain distinguishable. Stale cache records never count. BPM, key, length, beat-map and snare provenance for separated rows come from the full source song because the generated parts are sample-aligned. Ordinary rows continue to use Mixxx's read-only library database when analyzed, then tags, then None, and retain bpm_source, kind_source, kind_evidence and clean/radio fields. list_stems(kind=None, *, search='', ...) returns vocals_only, instrumental_only and counts. set_track_kind preserves the global track_kind override behavior for ordinary tracks. suggest_beds accepts separated rows and continues to rank by tempo, key and different-song preference. CLI list, set-kind and beds remains available with --json.",
     "dependencies": [
-      "brain/library_index_Python.prompt"
+      "brain/library_index_Python.prompt",
+      "brain/stem_separation_Python.prompt"
     ],
-    "priority": 60,
+    "priority": 66,
     "filename": "brain/stem_crate_Python.prompt",
     "filepath": "brain/stem_crate.py",
     "tags": [
@@ -3346,12 +3649,13 @@
   },
   {
     "reason": "An acapella has no drums, so its backbeat cannot be measured from its own audio, and Ernest keeps hearing blends one count off. The vocal take on the acapella is the same take on the song's full mix, so the full mix can lend its measured snare timing.",
-    "description": "Plans one vocal-over-instrumental layer from read-only analysis. find_siblings finds analyzed full mixes of the same song (same core title, overlapping artist, explicit before clean). align_to_sibling cross-correlates voice-band (300-3400 Hz) onset envelopes at ~10 ms frames and refines the peak; it is usable only when the peak beats the best rival (>0.5 s away) by MIN_ALIGN_CONFIDENCE and the two halves of the acapella give one offset within 20 ms (same tempo, no edit). The sibling's measured snare phase (brain.onset_analysis.measure_backbeat_timing, source seconds) minus the offset becomes the vocal's snare phase and the sibling's BPM its tempo. The instrumental's snare phase is measured directly. Snares on 2 and 4 are therefore exact on both sides; count 1 vs 3 stays `guessed` (the count-1 detector agreed with Ernest only 9 of 14 times) and the A/B alternative is a whole snare cycle (+/-2 beats); a 1-beat shift is refused because it puts the snare on 1 and 3. plan_layer(vocal_id, bed_id, ...) keeps the vocal at its own speed and moves the instrumental to the vocal's tempo (keylock on), refuses tempos more than 8% apart, starts the bed at its cue, enters the vocal's count-1 candidate (first kick beat at or after first word minus one beat, inside the chosen vocal_from/vocal_to section) on a bed kick beat lead_bars whole bars after the bed's first kick, starts the vocal deck one bar early in its silence but never before the chosen section, lasts to the last sustained word, then a 16-beat bed fade. Levels: with ReplayGain on both tracks in Mixxx (enabled in Ernest's mixxx.cfg) trust it; otherwise equalize gated loudness by turning the louder one down; the bed sits about 2 dB under the voice; a full-mix bed dips mids to 0.35 and highs to 0.7, an instrumental bed mids to 0.8. With no usable full mix the backbeat is `unverified` and a warning says so. Measurements cache in brain/data/stem_layers.json keyed by path, size and mtime. describe(plan) prints the plan in plain words.",
+    "description": "Plans one vocal-over-instrumental layer from read-only analysis. Existing studio acapella alignment remains unchanged: find_siblings locates analyzed full mixes, align_to_sibling cross-correlates voice-band onset envelopes, usable sibling timing lends measured snare phase, and unavailable timing remains unverified with a warning. Separated crate rows bypass sibling inference: each part is sample-aligned to its source at offset 0, so the source track's measured BPM, beat map, snare phase and count timing are authoritative rather than guessed. A separated selection records its .stem.mp4 path, source fingerprint and desired stem mask: vocal keeps vocals and mutes drums/bass/other; instrumental keeps drums/bass/other and mutes vocals. A full-song vocal selection without a current separation record fails in plain language that stems must be made first and names the Make stems page action. plan_layer continues to support match_vocal, match_instrumental and compromise, defaults to match_vocal, records source/playback BPM and signed movement, warns rather than refuses above 8 percent, and keeps keylock enabled. Vocal section, count shift, bed entry, vocal pre-roll, ending and dry-run behavior remain unchanged. Level planning uses measured separated-part loudness when present, including the measured instrumental sum, before applying ReplayGain/gated-loudness fallback; an explicit vocal_level_db still wins. Plans retain enough source and cache identity for playback to reject stale generated material. describe reports tempo policy, movements, warnings, resolved level and source, ending, alignment window, separated labels, source song, and stem mute behavior.",
     "dependencies": [
       "brain/stem_crate_Python.prompt",
-      "brain/library_index_Python.prompt"
+      "brain/library_index_Python.prompt",
+      "brain/stem_separation_Python.prompt"
     ],
-    "priority": 61,
+    "priority": 67,
     "filename": "brain/stem_layer_plan_Python.prompt",
     "filepath": "brain/stem_layer_plan.py",
     "tags": [
@@ -3383,11 +3687,16 @@
           },
           {
             "name": "plan_layer",
-            "signature": "(vocal_id: str, bed_id: str, *, vocal_bpm=None, bed_bpm=None, bed_cue_seconds=0.0, vocal_from_seconds=0.0, vocal_to_seconds=None, lead_bars=8, count_shift_beats=0, index_path=None, mixxx_db=None, measure=None) -> dict"
+            "signature": "(vocal_id: str, bed_id: str, *, vocal_bpm=None, bed_bpm=None, tempo_mode: str = 'match_vocal', bed_cue_seconds=0.0, vocal_from_seconds=0.0, vocal_to_seconds=None, lead_bars=8, count_shift_beats=0, vocal_level_db: float | None = None, ending: str = 'fade_after_vocal', index_path=None, mixxx_db=None, measure=None) -> dict",
+            "returns": "layer plan containing tempo_mode, per-track source/playback BPM and movement percentages, warnings, resolved_vocal_level_db, vocal_level_source, ending, first_word, last_word and the vocal-sounding alignment window",
+            "errors": [
+              "ValueError for an unknown tempo_mode, a non-finite vocal_level_db or unknown ending"
+            ]
           },
           {
             "name": "describe",
-            "signature": "(plan: dict) -> list[str]"
+            "signature": "(plan: dict) -> list[str]",
+            "returns": "plain-language dry-run lines including tempo mode, each track's playback BPM and movement percentage, warnings, resolved level, level source and ending"
           }
         ]
       }
@@ -3395,13 +3704,14 @@
   },
   {
     "reason": "Ernest wants Mixxx to play a chosen vocal and instrumental together live at similar levels, for the vocal's whole length, without a .wav render.",
-    "description": "Performs a brain.stem_layer_plan plan live through the Mixxx control API. Refuses (LayerRefused) a running mix/audition (hands.audition_transition.running_mix_processes, which also lists this module) or playing decks unless take_over. Deck 1 instrumental from its cue with set_bpm_target to the vocal's tempo; deck 2 vocal at rate 0 (the voice is never stretched); quantize and sync off on both (no snapping to Mixxx's acapella grid); crossfader at center (additive: both full) for the whole layer, not a crossfade; plan pregains and bed EQ. The vocal is started off the bed's audio-callback source clock (read_source_clock with a grid origin calibrated from beat_distance at the stopped cue), falling back to the start command's clock. In the vocal's silent pre-roll bar the residual is the median of paired source-clock reads; beyond the 30 ms guard it moves the vocal once while still silent, never mid-word (then it warns: nudge by ear). After the last word plus a bar the instrumental fades over 16 beats (gentle, never a cut); Stop (SIGTERM -> KeyboardInterrupt) fades 1.5 s. Every run ends by restoring play/volume/pregain/rate/quantize and neutral EQ/filter on decks 1-2. schedule(plan, *, bed_rate) gives the real-time offsets; dry runs print the plan and never connect. StemLayerSession runs the CLI in a child process for the GUI and parses `[layer] phase:` lines.",
+    "description": "Performs a brain.stem_layer_plan plan live through the Mixxx control API. Existing refusal, takeover, deck assignment, selected playback tempo, keylock, sync/quantize disabling, centered crossfader, source-clock alignment, silent pre-roll correction, ending behavior, stop handling, dry run, scheduling and child-session progress remain unchanged. For an ordinary studio vocal or instrumental, loading and restoration behave as before. For a separated selection, the assigned deck loads the planned .stem.mp4 and verifies the source/cache fingerprint before play. It uses Mixxx's [ChannelN_Stem1..4] controls in drums, bass, other, vocals order: a separated vocal mutes drums, bass and other; a separated instrumental mutes vocals. It snapshots every affected stem volume/mute control before changing it and restores those controls in every normal, refused, interrupted and exceptional exit path along with the existing deck controls. Two separated choices may load different stem files or the same source stem file on separate decks. Playback remains live in Mixxx and produces no rendered audio. The CLI also accepts a saved-remix JSON file for dry-run or live replay. Saved replay loads the complete stored plan as-is, calls brain.stem_remixes.validate_replay before constructing or connecting a Mixxx control client, and refuses missing source files or missing/stale separated material without measuring or re-planning. Live replay still requires the same explicit authorization as an ordinary layer; loading or dry-running a saved remix never starts playback.",
     "dependencies": [
       "brain/stem_layer_plan_Python.prompt",
       "hands/mixxx_control_Python.prompt",
-      "hands/audition_transition_Python.prompt"
+      "hands/audition_transition_Python.prompt",
+      "brain/stem_remixes_Python.prompt"
     ],
-    "priority": 62,
+    "priority": 72,
     "filename": "hands/stem_layer_Python.prompt",
     "filepath": "hands/stem_layer.py",
     "tags": [
@@ -3417,7 +3727,8 @@
         "functions": [
           {
             "name": "schedule",
-            "signature": "(plan: dict, *, bed_rate: float | None = None) -> dict"
+            "signature": "(plan: dict, *, bed_rate: float | None = None) -> dict",
+            "returns": "real-time offsets including vocal end, ending mode and fade or instrumental play-out completion"
           },
           {
             "name": "residual_ms",
@@ -3425,7 +3736,16 @@
           },
           {
             "name": "run_layer",
-            "signature": "(plan: dict, *, port: int = DEFAULT_PORT, dry_run: bool = False, take_over: bool = False, control_factory=MixxxControl, clock=time.monotonic, sleep=time.sleep, ps_output: str | None = None) -> dict"
+            "signature": "(plan: dict, *, port: int = DEFAULT_PORT, dry_run: bool = False, take_over: bool = False, control_factory=MixxxControl, clock=time.monotonic, sleep=time.sleep, ps_output: str | None = None) -> dict",
+            "returns": "status including ending, resolved_vocal_level_db, held_snares_within and the vocal-only measurement duration"
+          },
+          {
+            "name": "run_saved_remix",
+            "signature": "(path: Path, *, port: int = DEFAULT_PORT, dry_run: bool = False, take_over: bool = False, control_factory=MixxxControl, clock=time.monotonic, sleep=time.sleep, ps_output: str | None = None) -> dict",
+            "returns": "dry-run or live status using the saved plan unchanged",
+            "errors": [
+              "SavedRemixRefused before Mixxx is touched when a source file is gone or separated material is missing or stale"
+            ]
           },
           {
             "name": "main",
@@ -3436,14 +3756,16 @@
     }
   },
   {
-    "reason": "The Stems page needs routes for the two lists, hand overrides, bed suggestions and the live layer.",
-    "description": "ROUTES registered by playlist_editor.make_handler: GET /api/stems (?kind=vocals|instrumentals&q=&refresh=1) -> PlaylistApp.stem_list (rows cached for a minute, cleared on an override); POST /api/stems/kind {track_id, kind} -> set_stem_kind (global note; the in-memory Track is updated so Curate's badge follows); GET /api/stems/beds?vocal_id= -> ranked beds; GET/POST /api/stems/layer -> status / start_stem_layer (only from a button press; refuses with 409 while a full mix or an audition plays, or for an odd count shift; dry_run plans without Mixxx); POST /api/stems/layer/stop. Uses the same control-port precedence as auditions.",
+    "reason": "The Stems page needs routes for the two lists, hand overrides, bed suggestions, analysis of the selected tracks and related full mixes, and the live layer.",
+    "description": "ROUTES registered by playlist_editor.make_handler retain the existing stem lists, hand overrides, bed suggestions, pair analysis, live-layer status/start/stop, tempo policy, level, ending, dry-run detail, plain-language analysis errors and control-port precedence. GET /api/stems/sources?q= searches any available full song and returns its current, missing or stale separation state. GET /api/stems/separate returns the one-at-a-time background job status and ordered progress lines; POST /api/stems/separate {track_id} starts Make stems through brain.stem_separation. Separation does not connect to Mixxx and is not rejected solely because a mix, layer or analysis is active; only a concrete conflicting Mixxx-critical operation may return 409. Completed separation clears the Stems list cache so the generated vocal and instrumental appear immediately with separated labels. Layer planning accepts separated synthetic IDs, returns the source song and stem-isolation behavior in dry runs, rejects stale generated files, and turns a full-song-as-vocal choice without stems into a plain message naming Make stems rather than a command-line flag. The layer session retains the last successful dry-run or completed play, including the resolved numeric vocal level and complete plan; failed or refused attempts clear save eligibility rather than replacing it with saveable state. GET /api/stems/remixes lists saved remixes newest first. POST /api/stems/remixes supports save, load, plan, play, and remove actions: save uses only the session's last successful plan; load returns its selections and options for repopulating the form; plan dry-runs the stored plan unchanged; play requires play_now=true and validates all files and stem cache identities before Mixxx is touched; remove requires confirm=true and deletes only that saved file. No route modifies an original song, records or renders audio, rewrites another saved remix, or changes a full-set plan.",
     "dependencies": [
       "brain/api_router_Python.prompt",
       "brain/stem_crate_Python.prompt",
-      "hands/stem_layer_Python.prompt"
+      "hands/stem_layer_Python.prompt",
+      "brain/stem_separation_Python.prompt",
+      "brain/stem_remixes_Python.prompt"
     ],
-    "priority": 63,
+    "priority": 73,
     "filename": "brain/api/api_stems_Python.prompt",
     "filepath": "brain/api/api_stems.py",
     "tags": [
@@ -3469,15 +3791,293 @@
             "signature": "(app, params, method, body, query, headers=None) -> tuple[dict, int]"
           },
           {
+            "name": "sources",
+            "signature": "(app, params, method, body, query, headers=None) -> tuple[dict, int]",
+            "returns": "GET {sources: [{track_id, artist, title, path, has_stems, stale, status}]}"
+          },
+          {
+            "name": "separate",
+            "signature": "(app, params, method, body, query, headers=None) -> tuple[dict, int]",
+            "returns": "GET job status; POST starts Make stems for {track_id}",
+            "errors": [
+              "400 source is not a full song",
+              "404 unknown or unavailable source",
+              "409 another separation job is running"
+            ]
+          },
+          {
+            "name": "analyze",
+            "signature": "(app, params, method, body, query, headers=None) -> tuple[dict, int]",
+            "returns": "POST starts analysis for {vocal_id, bed_id}; GET returns {running, progress_lines, completed, error}"
+          },
+          {
             "name": "layer",
             "signature": "(app, params, method, body, query, headers=None) -> tuple[dict, int]"
           },
           {
             "name": "layer_stop",
             "signature": "(app, params, method, body, query, headers=None) -> tuple[dict, int]"
+          },
+          {
+            "name": "remixes",
+            "signature": "(app, params, method, body, query, headers=None) -> tuple[dict, int]",
+            "returns": "GET {remixes: [...]} newest first; POST action save|load|plan|play|remove",
+            "errors": [
+              "400 save without a successful session plan",
+              "400 live play without play_now=true",
+              "400 remove without confirm=true",
+              "404 unknown saved remix",
+              "409 live layer operation already active",
+              "422 source file gone or separated stems missing or stale, before Mixxx is touched"
+            ]
           }
         ]
       }
     }
+  },
+  {
+    "filename": "brain/web/stems_JavaScript.prompt",
+    "reason": "The existing Stems page needs browser-owned analysis, tempo-matching, vocal-level and ending controls for the selected vocal and instrumental.",
+    "description": "Vanilla ES module for the Stems page's crate, analysis, separation, live-layer and saved-remix controls. Existing selected-pair analysis, progress polling, tempo choices, movement warnings, signed vocal-level field, ending choices, dry-run detail and live start/stop behavior remain unchanged. Adds a searchable full-song chooser and Make stems action. It starts separation only from an explicit operator action, polls the single background job, renders ordered progress and plain-language failures, and refreshes both Stems lists when complete. Generated choices are labelled separated so they remain visually distinct from studio acapellas and instrumentals. Selecting a full song as a vocal before generation shows that it needs stems first and focuses or names Make stems, never a CLI flag. Dry runs identify separated parts, their source songs and which Mixxx stems will be muted. A Save this remix action is enabled only after the page's last dry-run or play succeeds; it proposes '<vocal title> over <instrumental title>', accepts an edited name, and reports the unique name returned by the server. A Saved remixes list is rendered newest first with Play, Plan, Load, and Remove. Play uses the same explicit Play in Mixxx now checkbox as ordinary layers and never starts from list selection alone. Plan is a dry run. Load restores the saved vocal, instrumental, vocal start, instrumental-only bars, count shift, ending, tempo mode, and resolved numeric vocal level into the form without changing the saved file. Remove asks for confirmation before sending confirm=true. Replay refusals for missing tracks or missing/stale stems are displayed plainly. The page never claims separation is real-time, never starts playback during separation or saving, never presents a generated file as a mix, demo or recording, and never exposes saved full-set plans.",
+    "dependencies": [
+      "brain/api/api_stems_Python.prompt"
+    ],
+    "interface": {
+      "type": "component",
+      "component": {
+        "props": [
+          {
+            "name": "vocalId",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "bedId",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "emits": [
+          "separationstart",
+          "separationprogress",
+          "separationcomplete",
+          "analysisstart",
+          "analysisprogress",
+          "analysiscomplete",
+          "layerstart",
+          "layerstop",
+          "dryrun",
+          "remixsave",
+          "remixload",
+          "remixremove",
+          "remixplan",
+          "remixplay"
+        ],
+        "dataSources": [
+          {
+            "kind": "api",
+            "source": "/api/stems",
+            "method": "GET",
+            "description": "Vocal and instrumental lists including separated cache entries"
+          },
+          {
+            "kind": "api",
+            "source": "/api/stems/sources",
+            "method": "GET",
+            "description": "Search available full songs and report current or stale stems"
+          },
+          {
+            "kind": "api",
+            "source": "/api/stems/separate",
+            "method": "GET",
+            "description": "Single background separation status and ordered progress"
+          },
+          {
+            "kind": "api",
+            "source": "/api/stems/separate",
+            "method": "POST",
+            "description": "Make stems for an explicitly selected full song"
+          },
+          {
+            "kind": "api",
+            "source": "/api/stems/analyze",
+            "method": "GET",
+            "description": "Analysis status and ordered progress lines"
+          },
+          {
+            "kind": "api",
+            "source": "/api/stems/analyze",
+            "method": "POST",
+            "description": "Analyze and enrich the selected pair and related vocal-song full mixes"
+          },
+          {
+            "kind": "api",
+            "source": "/api/stems/layer",
+            "method": "GET"
+          },
+          {
+            "kind": "api",
+            "source": "/api/stems/layer",
+            "method": "POST"
+          },
+          {
+            "kind": "api",
+            "source": "/api/stems/layer/stop",
+            "method": "POST"
+          },
+          {
+            "kind": "api",
+            "source": "/api/stems/remixes",
+            "method": "GET",
+            "description": "Saved remixes newest first"
+          },
+          {
+            "kind": "api",
+            "source": "/api/stems/remixes",
+            "method": "POST",
+            "description": "Save the last successful layer or load, dry-run, explicitly play, or confirm removal of a saved remix"
+          }
+        ]
+      }
+    },
+    "filepath": "brain/web/stems.js",
+    "tags": [
+      "frontend",
+      "browser",
+      "stems",
+      "live"
+    ],
+    "priority": 74
+  },
+  {
+    "filename": "brain/stem_separation_Python.prompt",
+    "reason": "Ahead-of-playback Demucs separation, Native Instruments stem-file packaging, cache validation, and single-job progress tracking are a new standalone responsibility that must remain isolated from Mixxx's audio engine and the base Python environment.",
+    "description": "Owns the cache of separated source material and the one-at-a-time background separation job. Sources are ordinary library tracks resolved through library_index. Cache entries live outside library folders and the repository at CLAWDJ_STEMS_DIR or ~/Music/claw-dj/stems, are keyed by stable source identity plus source size and modified time, and stop counting when that fingerprint changes. A child worker runs through its own uv-managed environment containing Demucs and PyTorch; the base install never imports or installs those packages. The worker uses htdemucs on CPU only, never PyTorch MPS, measures loudness for drums, bass, other, vocals, and their instrumental sum, and packages the original plus four lossless, sample-aligned streams as a Mixxx-recognized .stem.mp4 carrying the required moov/udta/stem manifest. An atomic sidecar records source track/path/fingerprint, model, stem order, measured part loudness, output paths, and completion time. The original is never modified. start() permits only one separation job, reports ordered progress, writes through temporary paths before atomic promotion, cleans failed partial outputs, and never connects to Mixxx, starts playback, renders a mix, or writes inside the music library. Mixxx-critical activity is not refused merely because separation is running; callers may refuse only a concrete operation that would disturb an active Mixxx workflow.",
+    "dependencies": [
+      "brain/library_index_Python.prompt"
+    ],
+    "interface": {
+      "type": "module",
+      "module": {
+        "functions": [
+          {
+            "name": "cache_root",
+            "signature": "(env: Mapping[str, str] | None = None) -> Path",
+            "returns": "CLAWDJ_STEMS_DIR or ~/Music/claw-dj/stems"
+          },
+          {
+            "name": "source_fingerprint",
+            "signature": "(path: Path) -> dict",
+            "returns": "{size, mtime_ns}"
+          },
+          {
+            "name": "load_record",
+            "signature": "(track_id: str, *, index_path: Path | None = None, root: Path | None = None) -> dict | None",
+            "returns": "current completed sidecar, or None for missing, failed, or stale stems"
+          },
+          {
+            "name": "list_sources",
+            "signature": "(*, search: str = '', index_path: Path | None = None, root: Path | None = None) -> list[dict]",
+            "returns": "available full songs with has_stems, stale, and separation status"
+          },
+          {
+            "name": "start",
+            "signature": "(track_id: str, *, index_path: Path | None = None, root: Path | None = None, popen=subprocess.Popen) -> dict",
+            "returns": "background job status",
+            "errors": [
+              "SeparationBusy",
+              "KeyError for an unknown or unavailable source",
+              "ValueError for a source that is not a full song"
+            ]
+          },
+          {
+            "name": "status",
+            "signature": "() -> dict",
+            "returns": "{running, track_id, phase, progress, progress_lines, completed, record, error}"
+          },
+          {
+            "name": "worker_main",
+            "signature": "(argv: list[str] | None = None) -> int",
+            "sideEffects": "CPU Demucs separation, loudness measurement, lossless .stem.mp4 packaging, atomic sidecar promotion"
+          }
+        ]
+      }
+    },
+    "filepath": "brain/stem_separation.py",
+    "tags": [
+      "brain",
+      "stems",
+      "separation",
+      "cache",
+      "worker"
+    ],
+    "priority": 65
+  },
+  {
+    "filename": "brain/stem_remixes_Python.prompt",
+    "reason": "Saved stem remixes are durable human decisions with create, list, load, validation, and explicit removal semantics that do not belong to the transient Stems page session or the live Mixxx runner.",
+    "description": "Owns readable, versioned saved-remix JSON files under brain/data/remixes, one file per remix. A record contains its display name, creation time, selected vocal and instrumental identities, the operator's vocal start, instrumental-only bars, count shift, ending, tempo mode, resolved numeric vocal level, and the complete successful layer plan including both beat maps and cache identities. save() accepts only a successfully planned or completed layer supplied by the caller, allocates a filesystem-safe filename, and resolves name collisions with -2, -3 and later suffixes without overwriting an existing remix. list_remixes() returns newest first. load() never re-plans or measures. validate_replay() checks every source file and verifies that each separated selection still has the exact current cache fingerprint and generated stem file before any Mixxx call; missing or stale inputs produce plain refusal details. remove() deletes only the selected saved-remix file. Writes use a temporary file in the same directory followed by os.replace; no operation records or renders audio, starts playback, touches Mixxx, scans to rebuild records, or changes full-set mix plans.",
+    "dependencies": [
+      "brain/library_index_Python.prompt",
+      "brain/stem_separation_Python.prompt"
+    ],
+    "interface": {
+      "type": "module",
+      "module": {
+        "functions": [
+          {
+            "name": "remixes_root",
+            "signature": "(root: Path | None = None) -> Path",
+            "returns": "explicit root or brain/data/remixes"
+          },
+          {
+            "name": "save",
+            "signature": "(name: str, plan: dict, *, root: Path | None = None, completed_at: str | None = None) -> dict",
+            "returns": "new saved-remix record with a unique id and path",
+            "errors": [
+              "ValueError when the name is blank or the plan is not marked successful"
+            ],
+            "sideEffects": "creates one new JSON file atomically; never overwrites another remix"
+          },
+          {
+            "name": "list_remixes",
+            "signature": "(*, root: Path | None = None) -> list[dict]",
+            "returns": "saved remixes newest first"
+          },
+          {
+            "name": "load",
+            "signature": "(remix_id: str, *, root: Path | None = None) -> dict",
+            "returns": "the stored decisions and complete layer plan without re-planning",
+            "errors": [
+              "KeyError for an unknown remix",
+              "ValueError for an invalid or out-of-root id"
+            ]
+          },
+          {
+            "name": "validate_replay",
+            "signature": "(record: dict, *, index_path: Path | None = None, stems_root: Path | None = None) -> dict",
+            "returns": "{ok, errors, plan}; errors are plain missing-track or missing/stale-stems messages",
+            "sideEffects": "none; performs no measurement and does not touch Mixxx"
+          },
+          {
+            "name": "remove",
+            "signature": "(remix_id: str, *, root: Path | None = None) -> None",
+            "sideEffects": "deletes only the selected saved-remix JSON file",
+            "errors": [
+              "KeyError for an unknown remix",
+              "ValueError for an invalid or out-of-root id"
+            ]
+          }
+        ]
+      }
+    },
+    "filepath": "brain/stem_remixes.py",
+    "tags": [
+      "brain",
+      "stems",
+      "remixes",
+      "persistence"
+    ],
+    "priority": 71
   }
 ]

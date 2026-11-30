@@ -1,6 +1,12 @@
 # Proposal: stems from full mixes (Demucs) — not built
 
-Status: **proposal only** (Ernest, 2026-10-31: "Propose it, don't build it yet").
+Status: **built 2026-11-29** (Ernest: "If this is feasible let's do it"), superseding
+"Propose it, don't build it yet" of 2026-10-31. What was built differs from the shape
+below in three ways: one Mixxx stem file per song (`.stem.mp4`, four parts, muted live on
+the deck) instead of separate vocal and instrumental files; the cache is
+`~/Music/claw-dj/stems`; and the separator runs in its own uv environment instead of an
+optional extra. See `brain/stem_separation.py` and the 2026-11-29 entry in `PROGRESS.md`.
+The text below is the original proposal, kept for the record.
 
 ## Why
 

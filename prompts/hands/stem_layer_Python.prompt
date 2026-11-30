@@ -6,7 +6,8 @@
     "functions": [
       {
         "name": "schedule",
-        "signature": "(plan: dict, *, bed_rate: float | None = None) -> dict"
+        "signature": "(plan: dict, *, bed_rate: float | None = None) -> dict",
+        "returns": "real-time offsets including vocal end, ending mode and fade or instrumental play-out completion"
       },
       {
         "name": "residual_ms",
@@ -14,7 +15,16 @@
       },
       {
         "name": "run_layer",
-        "signature": "(plan: dict, *, port: int = DEFAULT_PORT, dry_run: bool = False, take_over: bool = False, control_factory=MixxxControl, clock=time.monotonic, sleep=time.sleep, ps_output: str | None = None) -> dict"
+        "signature": "(plan: dict, *, port: int = DEFAULT_PORT, dry_run: bool = False, take_over: bool = False, control_factory=MixxxControl, clock=time.monotonic, sleep=time.sleep, ps_output: str | None = None) -> dict",
+        "returns": "status including ending, resolved_vocal_level_db, held_snares_within and the vocal-only measurement duration"
+      },
+      {
+        "name": "run_saved_remix",
+        "signature": "(path: Path, *, port: int = DEFAULT_PORT, dry_run: bool = False, take_over: bool = False, control_factory=MixxxControl, clock=time.monotonic, sleep=time.sleep, ps_output: str | None = None) -> dict",
+        "returns": "dry-run or live status using the saved plan unchanged",
+        "errors": [
+          "SavedRemixRefused before Mixxx is touched when a source file is gone or separated material is missing or stale"
+        ]
       },
       {
         "name": "main",
@@ -27,22 +37,554 @@
 <pdd-dependency>brain/stem_layer_plan_Python.prompt</pdd-dependency>
 <pdd-dependency>hands/mixxx_control_Python.prompt</pdd-dependency>
 <pdd-dependency>hands/audition_transition_Python.prompt</pdd-dependency>
+<pdd-dependency>brain/stem_remixes_Python.prompt</pdd-dependency>
 
 % Goal
 
-Implement and maintain `hands/stem_layer.py`. Performs a brain.stem_layer_plan plan live through the Mixxx control API. Refuses (LayerRefused) a running mix/audition (hands.audition_transition.running_mix_processes, which also lists this module) or playing decks unless take_over. Deck 1 instrumental from its cue with set_bpm_target to the vocal's tempo; deck 2 vocal at rate 0 (the voice is never stretched); quantize and sync off on both (no snapping to Mixxx's acapella grid); crossfader at center (additive: both full) for the whole layer, not a crossfade; plan pregains and bed EQ. The vocal is started off the bed's audio-callback source clock (read_source_clock with a grid origin calibrated from beat_distance at the stopped cue), falling back to the start command's clock. In the vocal's silent pre-roll bar the residual is the median of paired source-clock reads; beyond the 30 ms guard it moves the vocal once while still silent, never mid-word (then it warns: nudge by ear). After the last word plus a bar the instrumental fades over 16 beats (gentle, never a cut); Stop (SIGTERM -> KeyboardInterrupt) fades 1.5 s. Every run ends by restoring play/volume/pregain/rate/quantize and neutral EQ/filter on decks 1-2. schedule(plan, *, bed_rate) gives the real-time offsets; dry runs print the plan and never connect. StemLayerSession runs the CLI in a child process for the GUI and parses `[layer] phase:` lines.
+Implement and maintain `hands/stem_layer.py`. It performs a `brain.stem_layer_plan` plan live through the Mixxx control API and never renders a mix. It must also replay a complete plan stored in a saved remix through `brain.stem_remixes`, without reconstructing, enriching, upgrading, or recalculating that plan.
 
-Human story: `user_stories/story__when_i_pick_a_vocal_and_an_instrumental_mixxx_plays_them_together_live.md`; it extends `user_stories/story__when_i_add_vocals_only_and_instrumental_only_tracks_i_layer_them_i_do_not_play_the_acapella_in_full.md`, whose rules (never a dry acapella, the bed stays live, Get Up over Outta Control is the canonical layer) still hold.
+A plan side may identify either:
+
+- An ordinary studio track, which must continue loading and playing through the existing ordinary-track path.
+- Generated separated material, which must load the exact planned `.stem.mp4` package and apply the planner's explicit deck-local stem mask.
+
+Playing an existing generated `.stem.mp4` live is allowed. This module must never render, record, export, write a demo mix, create replacement source audio, or otherwise write mixed audio.
+
+Inspect the current implementation, `brain.stem_layer_plan`, `brain.stem_separation`, `brain.stem_remixes`, all other declared dependencies, and focused tests before changing code. Consume their current field names, record schemas, validation helpers, exception types, fingerprint representations, and safe-control patterns rather than inventing parallel representations.
+
+The planner, not live execution, selects the tempo policy, source material, stem package, desired role, explicit stem mask, and resolved source/playback BPM for each track. Live execution and saved-remix replay must consume those resolved values without recalculating tempo policy or deriving stem roles from labels, paths, filenames, or display text.
+
+% Saved-remix replay contract
+
+Implement:
+
+`run_saved_remix(path: Path, *, port: int = DEFAULT_PORT, dry_run: bool = False, take_over: bool = False, control_factory=MixxxControl, clock=time.monotonic, sleep=time.sleep, ps_output: str | None = None) -> dict`
+
+Use the current public record-loading APIs and representations from `brain.stem_remixes`. Do not parse a second ad hoc saved-remix format when `brain.stem_remixes` already provides a loader or record model.
+
+`run_saved_remix` must perform these operations in this order:
+
+1. Load the saved remix record through `brain.stem_remixes`.
+2. Obtain the complete stored layer plan through the record's current canonical field or helper.
+3. Call `brain.stem_remixes.validate_replay` using its current signature and representations.
+4. Only after successful validation, delegate dry-run or live execution to the established `run_layer` path.
+5. Return the resulting status, preserving all existing `run_layer` fields and marking the saved-remix origin and path where the current status representation supports it.
+
+Validation must complete before constructing or connecting `control_factory`. A missing ordinary source or missing, malformed, incomplete, unreadable, or stale separated package must raise the current `SavedRemixRefused` exception or the equivalent public saved-replay refusal exposed by `brain.stem_remixes`.
+
+A saved-remix validation refusal must occur before:
+
+- Constructing or entering `control_factory`.
+- Reading or writing any Mixxx control.
+- Loading a deck.
+- Starting playback.
+- Launching a playback child process.
+- Generating or regenerating stems.
+- Calling measurement or alignment helpers.
+- Writing, upgrading, normalizing, replacing, or deleting the saved remix.
+- Any other execution side effect.
+
+Saved-remix replay must use the complete stored plan unchanged. It must not call:
+
+- `brain.stem_layer_plan.plan_layer`.
+- Vocal or instrumental measurement helpers.
+- Sibling alignment or source-discovery helpers.
+- Stem generation or separation creation.
+- Plan enrichment, upgrade, repair, or migration helpers.
+- Any fallback that recalculates gains, pregains, EQ, source BPMs, playback BPMs, rates, movement percentages, cues, timing, beat maps, masks, source identity, package identity, fingerprints, role, level source, or ending.
+
+There is no retry or fallback after replay validation fails. Abort immediately and require the user to repair, regenerate, reselect, or resave through the authoritative workflow.
+
+If `run_layer` or a downstream helper may mutate its input, pass a defensive deep copy of the stored plan to `run_layer`. The in-memory loaded record and persisted saved-remix file must remain unchanged.
+
+After validation, live replay must delegate to `run_layer` so the existing authorization, running-mix refusal, playing-deck refusal, takeover behavior, deck ownership, exact package loading, explicit masks, immediate pre-playback freshness revalidation, source-clock timing, endings, interruption handling, restoration, and status behavior remain authoritative. Do not duplicate live deck execution inside `run_saved_remix`.
+
+A replay dry run must:
+
+- Load and validate the saved record.
+- Pass the stored plan through `run_layer(..., dry_run=True)`.
+- Use the existing schedule and human-readable description path.
+- Report the stored source, package, role, mask, tempo, level, timing, and ending metadata.
+- Explicitly state that no Mixxx connection or mutation occurred.
+- Never construct `control_factory`.
+- Never load a deck or start playback.
+- Never launch a playback child process.
+- Never rewrite the saved file.
+
+A live replay must require the same explicit live authorization and preserve the same dry-run/live defaults as ordinary layer playback. If the ordinary CLI defaults to dry run, saved-remix replay must also default to dry run. If ordinary live playback requires an established live flag, confirmation, or authorization mode, replay must require the identical mechanism and must not bypass it. `take_over` only controls the existing playing-deck refusal and must not itself serve as live authorization unless that is already the ordinary established contract.
+
+Loading or validating a saved remix alone never starts playback. The saved record must never be rewritten, upgraded, removed, or used as an output destination by replay.
+
+% Existing live safety and playback contract
+
+Retain all current refusal, takeover, tempo, keylock, sync/quantize, source-clock, ending, cleanup, dry-run, and `StemLayerSession` behavior:
+
+- Refuse with `LayerRefused` while a mix or audition is running, as reported by `hands.audition_transition.running_mix_processes`.
+- Refuse when a deck is already playing unless takeover was explicitly requested with `take_over=True`.
+- Running-mix refusal occurs before connecting to Mixxx.
+- Playing-deck refusal occurs after connection but before any deck or stem-control mutation.
+- Own deck 1 as the instrumental and deck 2 as the vocal.
+- Apply the planner-resolved instrumental playback BPM to deck 1 and vocal playback BPM to deck 2.
+- Consume `match_vocal`, `match_instrumental`, and `compromise` exactly as resolved.
+- Use the established stopped-deck tempo-target behavior for both decks where required.
+- Do not refuse solely because movement exceeds 8%. Configure the supported tempo range and preserve the planner warning.
+- Save each deck's previous keylock state, enable keylock before playback, keep it enabled during active playback, and restore the saved state during cleanup.
+- Disable quantize and sync on both decks throughout active playback.
+- Keep the crossfader centered for additive playback.
+- Apply resolved vocal and bed pregains and bed EQ without deriving gain from `vocal_level_db`.
+- Start the vocal from the instrumental audio-callback source clock with the existing calibrated-grid and fallback behavior.
+- Preserve rate-aware launch, source-clock extrapolation, residual, alignment, word-boundary, and held-snare calculations.
+- Preserve the single silent pre-roll correction, 30 ms guard, and prohibition on moving the vocal after `first_word`.
+- Preserve bounded beat-map follower steering during the active vocal interval.
+- Preserve the eight-second time-weighted held instrumental speed.
+- Map SIGTERM to `KeyboardInterrupt`.
+- Explicit Stop and interruption fade both decks over 1.5 seconds before cleanup.
+- Restore play, volume, pregain, rate, quantize, saved keylock, EQ, and filter state according to established behavior.
+- Preserve existing child-process phases, parsing, status, refusal, warning, completion, and Stop behavior.
+- Dry runs remain disconnected from Mixxx.
+
+These rules apply equally when `run_layer` is reached through ordinary planning or `run_saved_remix`.
+
+% Separated-plan metadata
+
+Use the current representations produced by `brain.stem_layer_plan`, stored by `brain.stem_remixes`, and validated by `brain.stem_separation`. Do not invent aliases if those modules already expose fields or helpers.
+
+Where a side is separated, its plan metadata must be sufficient to identify and validate:
+
+- The original source song.
+- The generated stem package.
+- The exact `.stem.mp4` path to load.
+- The source/cache fingerprint or equivalent freshness identity.
+- The desired role: vocal or instrumental.
+- The explicit per-lane mute/audibility mask.
+- Any completeness metadata required by `brain.stem_separation`.
+
+Where a side is an ordinary studio track, preserve its existing track ID, load path, cue, BPM, beat map, and loading behavior. Do not require generated-package fields for an ordinary track.
+
+Do not mutate a plan to add fallback separation fields. CLI `--save-plan`, saved-remix records, temporary JSON transport, and child-process transport must round-trip all planner-provided separation fields and fingerprints unchanged.
+
+Vocal and bed selections may:
+
+- Use different generated stem packages.
+- Independently load the same generated stem package on both decks.
+- Mix one ordinary studio track with one separated side.
+- Both remain ordinary studio tracks.
+
+Package identity never implies shared deck state. Deck 1 and deck 2 always have independent controls, snapshots, masks, and restoration.
+
+% Exact Mixxx stem lane order
+
+The lane order is normative and must be used consistently:
+
+1. `[ChannelN_Stem1]` is drums.
+2. `[ChannelN_Stem2]` is bass.
+3. `[ChannelN_Stem3]` is other.
+4. `[ChannelN_Stem4]` is vocals.
+
+For a separated vocal:
+
+- Keep lane 4, vocals, audible.
+- Mute lanes 1, 2, and 3: drums, bass, and other.
+
+For a separated instrumental:
+
+- Keep lanes 1, 2, and 3 audible.
+- Mute lane 4, vocals.
+
+Apply the explicit mask from the plan. Validate that the explicit mask is complete, uses the exact four-lane order, and agrees with the declared role. Reject inconsistent metadata rather than silently correcting or re-deriving it.
+
+Never infer vocal or instrumental role from a display label, source title, filename, package path, track name, saved-remix name, or muted-stem description.
+
+% Separated-plan validation and freshness
+
+Validation has two required live-plan stages. Saved-remix replay adds an earlier authoritative record-level validation through `brain.stem_remixes.validate_replay`.
+
+1. Saved-remix record validation, when replaying:
+   - Load through `brain.stem_remixes`.
+   - Call `brain.stem_remixes.validate_replay`.
+   - Validate missing ordinary sources and separated-material replay requirements.
+   - Complete before constructing or connecting Mixxx.
+   - Abort without fallback or side effects on failure.
+
+2. `run_layer` pre-connection validation:
+   - Validate the plan and schedule before constructing `control_factory`.
+   - For every separated side, use the current `brain.stem_separation` validation APIs and representations.
+   - Validate package identity, source identity, `.stem.mp4` path, fingerprint shape, explicit role, complete explicit mask, and required generated material.
+   - Reject missing, malformed, incomplete, unreadable, or already stale material before connecting to Mixxx.
+   - Produce a plain actionable error that identifies the affected vocal or instrumental package/source and tells the user to regenerate or reselect the separated material.
+   - Do not perform Mixxx writes or instantiate controls on failure.
+   - Ordinary studio sides bypass generated-package validation and retain existing behavior.
+
+3. Immediate pre-playback revalidation:
+   - After loading and setup, but immediately before the first playback command, revalidate each separated side's source/cache fingerprint through `brain.stem_separation`.
+   - Confirm that the package still corresponds to the planned source and cache fingerprint and remains complete.
+   - If material became stale, missing, malformed, or incomplete, do not start either deck.
+   - Raise an actionable error and enter full cleanup because deck and stem mutations may already have occurred.
+   - Do not silently regenerate material, select a different package, or continue with stale files.
+
+No retry loop is allowed. A validation failure aborts the run and relies on the user to regenerate, reselect, or resave material through the authoritative workflow.
+
+% Stem control transaction and restoration
+
+Before the first mutation on each separated deck:
+
+- Snapshot the current `mute` and `volume` values of all four `[ChannelN_StemK]` groups for that deck.
+- Snapshot before loading the generated package if loading may alter stem controls.
+- Snapshot before applying any mask or volume write.
+- Keep deck 1 and deck 2 snapshots independent, including when both decks load the same package.
+- Record whether each individual snapshot succeeded so partial setup can restore all successfully captured controls.
+
+Loading and masking:
+
+- Load the exact planned `.stem.mp4` on a separated deck.
+- Preserve ordinary `load_deck` behavior for a studio deck.
+- Wait for the generated package to expose the required four lanes using existing bounded waiting behavior.
+- Reject a package that does not expose all required lanes.
+- Apply the planner's explicit lane mask.
+- Set required audible lanes and muted lanes using the plan's explicit values and established safe defaults for volume only where the planner representation requires them.
+- Verify required writes with readback using existing safe-control helpers or equivalent checked control patterns.
+- Treat a failed required write or inconsistent readback as setup failure.
+- Do not begin playback after a failed mask application.
+
+Cleanup:
+
+- Restore every snapshotted stem `mute` and `volume` value on every post-mutation exit path.
+- This includes normal completion, GUI Stop, interruption, execution error, failed tempo setup, failed later setup, failed pre-playback fingerprint revalidation, and partial setup.
+- Do not replace captured values with unconditional `mute=0` or `volume=1`.
+- If only one deck was snapshotted or only part of setup completed, restore everything actually captured.
+- Stem restoration is additional to existing restoration of play, volume, pregain, rate, keylock, quantize, EQ, and filter controls.
+- Continue attempting every remaining stem, deck, EQ, and filter restoration after an individual cleanup failure.
+- Collect and surface cleanup failures after all restoration attempts.
+- If there is already a primary execution error, preserve it while also reporting cleanup failures clearly.
+- If execution otherwise succeeded but cleanup failed, surface the cleanup failure rather than reporting unqualified success.
+- No post-mutation path may intentionally leave a generated vocal or instrumental mask active.
+
+Early non-mutating exits:
+
+- A dry run must not construct or connect `MixxxControl`, snapshot controls, load tracks, set masks, or restore controls.
+- Running-mix refusal must make no control writes.
+- Playing-deck refusal must make no control writes after connection.
+- Initial malformed/stale separated-plan rejection must happen before connection and make no control writes.
+- Saved-remix load or validation refusal must happen before control construction and make no Mixxx calls or other execution side effects.
+
+% Inputs and outputs
+
+`plan` is the dictionary produced by `brain.stem_layer_plan` or the complete unchanged plan stored by `brain.stem_remixes`. Consume current field names and representations from `brain.stem_layer_plan`, `brain.stem_separation`, and `brain.stem_remixes`.
+
+The plan includes, where supported:
+
+- Instrumental and vocal track IDs, cues, beat maps, BPMs, and source durations.
+- Vocal `first_word` and `last_word`.
+- Resolved tempo mode and selected/shared playback BPM.
+- Both source BPMs and both resolved playback BPMs.
+- Signed movement percentages and planner warnings.
+- Ending mode.
+- Resolved `vocal_level_db` and level source.
+- Resolved vocal/bed pregains and bed EQ.
+- Existing lead-in, count-shift, alignment, and fade information.
+- For each side, studio/separated classification.
+- For separated sides, source-song identity, package identity, exact `.stem.mp4`, source/cache fingerprint, desired role, explicit mask, and required completeness metadata.
+
+Validate tempo and timing metadata as before:
+
+- Tempo mode must be `match_vocal`, `match_instrumental`, or `compromise`.
+- Source and playback BPMs used by new plans must be finite and positive.
+- Selected/shared playback BPM, when present, must be finite and positive.
+- Rates and movement percentages used in arithmetic must be finite.
+- Movement over 8% remains warning-only.
+- Legacy plans default absent `tempo_mode` to `match_vocal`.
+- Legacy ending defaults to `fade_after_vocal`.
+- Legacy tempo/rate and level fallback behavior remains compatible for ordinary direct `run_layer` use.
+- Saved-remix replay may use only compatibility behavior already represented by the stored plan and current authoritative replay validator; it must not enrich or rewrite the record.
+- Do not mutate legacy or current plans.
+
+`schedule(plan, *, bed_rate=None)` retains existing compatible keys and adds side-source reporting. It must include:
+
+- All existing tempo mode, BPM, movement, warning, effective-rate, vocal timing, level, ending, fade, play-out, and compatibility fields.
+- `vocal_measurement_seconds`.
+- For each side, whether it is `studio` or `separated`.
+- Source-song identity where available.
+- Stem-package identity and planned `.stem.mp4` path where separated.
+- Desired role.
+- The explicit planned lane mask.
+- Human-readable applied mute behavior.
+- For a studio side, a clear indication that no generated stem mask is applied.
+
+Schedule must not claim that a mask has already been written during dry run. Distinguish planned/desired mask behavior from live application state.
+
+`run_layer(...)` returns existing plan, schedule, error, stop, tempo, level, timing, ending, and held-snare information. Every successful dry-run or live status must additionally include:
+
+- Per-side studio/separated classification.
+- Source-song identity.
+- Stem-package identity/path where applicable.
+- Desired role.
+- Explicit planned mask and mute behavior.
+- For live execution, whether each required mask was successfully applied.
+- For dry run, an explicit indication that no controls were connected or mutated.
+- All existing tempo, warning, level, ending, completion, effective-rate, `held_snares_within`, and measurement fields.
+
+`run_saved_remix(...)` returns the delegated `run_layer` status. It must preserve that status rather than replacing it with a reduced replay-specific result. It may add non-destructive metadata such as:
+
+- `saved_remix: True`.
+- The saved-remix path in the established path representation.
+- Any canonical saved-record identity already exposed by `brain.stem_remixes`.
+
+It must not remove or recompute plan, schedule, source, package, role, mask, tempo, level, timing, ending, warning, cleanup, or completion fields.
+
+`residual_ms(...)` retains its declared signature and existing rate-aware behavior. Separation and saved-remix metadata must not change its tempo policy or timing interpretation.
+
+`main(argv=None)` retains its integer exit-code contract. It must surface separated-plan validation, saved-remix validation, missing-source, and stale-fingerprint failures as plain actionable `[layer] error:` messages or established refusal lines, while preserving existing refusal, interruption, planning-error, and unexpected-error handling.
+
+% Schedule and human-readable presentation
+
+`describe_schedule(plan, timing)` must continue showing all existing tempo, source/playback BPM, movement, warning, cue, rate, vocal timing, measurement, level, ending, fade, and play-out information.
+
+It must also show, for deck 1 and deck 2:
+
+- Studio or separated source.
+- Source-song identity where available.
+- Stem-package identity where applicable.
+- Desired role.
+- Planned mute behavior using the exact lane names drums, bass, other, and vocals.
+- That ordinary studio tracks have no generated mask.
+
+New informational output, including saved-remix origin information, must not resemble `[layer] phase:`, `[layer] refused`, or `[layer] error:` protocol lines.
+
+Dry-run output, including saved-remix dry-run output, must show the same resolved metadata but clearly state that the mask is planned only and no Mixxx connection or mutation occurred.
+
+% Live execution architecture
+
+1. Plan or replay acquisition
+   - Ordinary mode constructs a plan through `brain.stem_layer_plan.plan_layer` as before.
+   - Saved-remix mode loads through `brain.stem_remixes`, obtains the complete stored plan, and calls `brain.stem_remixes.validate_replay`.
+   - Saved-remix mode must never call `plan_layer`, measurements, sibling alignment, stem generation, enrichment, migration, or fallback resolution.
+   - Replay validation completes before any control construction or execution side effect.
+
+2. Plan validation and schedule
+   - Preserve all existing tempo, timing, warning, level, and ending validation.
+   - Resolve reporting metadata for each side without mutating the plan.
+   - Perform separated-material pre-connection validation through `brain.stem_separation`.
+   - Print the expanded plan and schedule.
+   - Return immediately for dry run without constructing `control_factory`.
+
+3. Existing safety checks
+   - Check `running_mix_processes` before connecting.
+   - Connect only after preflight validation and dry-run return.
+   - Check playing decks before any Mixxx write.
+   - Refuse unless takeover is enabled.
+   - Preserve source-boundary, count-shift, ownership, and no-rendering safeguards.
+
+4. Snapshot before mutation
+   - Determine independently whether deck 1 and deck 2 use separated material.
+   - For each separated deck, snapshot all four lane `mute` and `volume` controls before its first mutation.
+   - Do not share snapshots between decks.
+   - Establish cleanup state before proceeding to any operation that may fail.
+
+5. Deck setup and loading
+   - Preserve existing instrument reset, crossfader, keylock, sync, quantize, tempo targeting, pregain, and EQ behavior.
+   - Load ordinary studio tracks exactly as before.
+   - Load a separated side from its exact planned `.stem.mp4`.
+   - Support same-package and different-package deck combinations.
+   - Wait for and verify exactly four stem lanes.
+   - Apply and read back the explicit deck-local mask.
+   - Never infer the mask from display text.
+
+6. Immediate freshness check
+   - Immediately before setting either deck's `play` control, revalidate every separated package and source/cache fingerprint through `brain.stem_separation`.
+   - Abort before playback if any side no longer matches the plan.
+   - Run full restoration for all snapshots and existing deck state.
+
+7. Vocal launch and active interval
+   - Preserve the current source-clock launch, beat-map follower, correction bounds, word boundaries, held-snare metrics, and prohibition on post-`last_word` vocal reads.
+   - Separation and replay changes must not alter tempo policy or follower behavior.
+   - Keep the explicit masks active only for the duration of the controlled run.
+
+8. Endings
+   - Preserve `fade_after_vocal`, including the post-vocal bar and gentle 16-beat bed fade.
+   - Preserve `play_out`, including vocal fade/stop, held bed speed, unchanged bed balance, and source-end boundary.
+   - Preserve phases `vocal-out`, `play-out`, and `finished`.
+   - Do not alter masks as part of the ending transition; restore them only during final cleanup.
+
+9. Cleanup
+   - Execute cleanup in a `finally` path after any mutation.
+   - Restore all captured stem controls and all existing deck/keylock/EQ/filter state.
+   - Attempt every restoration despite individual failures.
+   - Surface aggregated cleanup failures.
+   - Guarantee that successful cleanup leaves no generated role mask active unless that exact state was present in the pre-run snapshot.
+
+% CLI saved-remix mode
+
+Extend `main` with an explicit saved-remix input mode using existing argparse conventions, preferably:
+
+`--saved-remix PATH`
+
+Normal plan construction and saved-remix replay must be mutually unambiguous.
+
+The concrete `main` behavior is:
+
+- In ordinary mode, require the existing vocal and bed inputs, call `brain.stem_layer_plan.plan_layer`, optionally process `--save-plan`, and call `run_layer`.
+- In saved-remix mode, call `run_saved_remix` and do not call `brain.stem_layer_plan.plan_layer`.
+- Reject ambiguous combinations through argparse or a concise existing error path.
+- Do not allow `--saved-remix` to be combined with inputs or options whose purpose is to construct, alter, enrich, or save a new plan, including incompatible vocal/bed planning arguments and `--save-plan`.
+- Continue allowing execution options that apply unchanged to the stored plan, such as port, dry-run, takeover, and the established explicit live authorization.
+- Do not allow CLI options to override the stored plan's tempo, cue, level, mask, package, source, timing, or ending.
+- Preserve ordinary CLI behavior and defaults.
+- Saved-remix mode must use the same dry-run/live default and explicit live authorization as ordinary mode.
+- Saved-remix validation and replay refusal must print concise `[layer] error:` or established `[layer] refused (...)` lines without traceback output.
+- Avoid exposing unnecessary internal cache paths when a concise source/package explanation is available from the authoritative exception.
+- Preserve established exit codes for success, refusal, validation/planning failure, interruption, and unexpected failure.
+- Replay must not rewrite the input file, including when execution fails or is interrupted.
+
+% Caller and transport requirements
+
+The expanded contracts affect these concrete callers and helpers:
+
+- `run_layer` calls `schedule(plan)`. It must read the returned studio/separated classification, source identity, package identity/path, desired role, explicit mask, and mute behavior, then copy them into dry-run and live status without recomputing them.
+- `run_layer` calls `describe_schedule(plan, timing)`. It must pass the expanded schedule and print its source/package/mask description before connection.
+- `describe_schedule(plan, timing)` must use schedule values directly and must not infer roles from names or labels.
+- `run_layer` calls `load_deck` separately for deck 1 and deck 2. Each call must choose the planned `.stem.mp4` for that separated side or preserve the existing ordinary source path for that studio side.
+- `run_layer` calls `_set_stems` separately for deck 1 and deck 2. Each call must apply that side's explicit plan mask using the exact lane order and verify required readbacks.
+- `_set_stems` calls `stem_group(deck, stem)` for lanes 1 through 4. It must treat them as drums, bass, other, and vocals respectively.
+- `run_layer` calls `_restore` from its `finally` path. `_restore` must consume the deck-local snapshot state, restore every captured stem value, preserve existing deck restoration, attempt all remaining operations after failures, and report cleanup failures.
+- `_restore` calls `stem_group(deck, stem)` for each captured lane. It must restore captured `mute` and `volume` values rather than unconditional defaults.
+- `run_saved_remix` calls the current saved-record loader in `brain.stem_remixes`, obtains the canonical complete stored plan, calls `brain.stem_remixes.validate_replay`, and only then calls `run_layer`.
+- `run_saved_remix` must pass `port`, `dry_run`, `take_over`, `control_factory`, `clock`, `sleep`, and `ps_output` through to `run_layer` unchanged.
+- `run_saved_remix` must pass a defensive deep copy if mutation is possible, while leaving the loaded record and persisted file unchanged.
+- `main` calls `run_layer(plan, ...)` directly only in ordinary plan-construction mode.
+- `main` calls `run_saved_remix(path, ...)` in saved-remix mode and must not call `plan_layer` in that branch.
+- `main` must pass planner separation metadata unchanged in ordinary mode and stored metadata unchanged in replay mode.
+- `StemLayerSession.command`, if replay launch is supported, must accept a mutually exclusive saved-remix path and construct the child invocation with `--saved-remix`; it must not add vocal/bed planning arguments or reconstruct the plan.
+- `StemLayerSession.start`, if replay launch is supported, must retain its ordinary interface compatibility, store the saved path and a saved-remix origin marker, and must not load, translate, enrich, or re-plan the record in the parent process.
+- `StemLayerSession._follow` continues parsing phases, refusals, errors, tempo, warnings, levels, completion, and Stop. It must preserve reported studio/separated, source, package, role, mask, and saved-remix origin metadata without treating informational lines as errors.
+- `StemLayerSession.status` must return preserved separation and saved-remix origin metadata with existing state and logs.
+- CLI `--save-plan`, saved-remix records, and temporary JSON transport must preserve source identity, package identity/path, fingerprints, desired roles, and explicit masks exactly.
+- `tests/test_stem_layer.py` must directly verify schedule/report expansion, exact lane semantics, snapshot ordering, loading, masks, readbacks, restoration, stale rejection, replay validation ordering, and all retained tempo and cleanup behavior.
+- `tests/test_stems.py` must verify planner-to-live, planner-to-child, saved-record-to-live, and saved-record-to-child transport of separation metadata without recomputation or loss.
+- Saved-remix-focused tests must patch planner, measurement, alignment, generation, and enrichment helpers to fail if called and prove that replay does not invoke them.
+
+No existing caller of `schedule`, `residual_ms`, or `run_layer` needs to unpack a changed return shape. Existing status fields remain backward compatible; replay-origin fields are additive.
 
 % Product contract
 
 - Preserve the exact public interface declared in `<pdd-interface>`.
-- Treat the reviewed architecture description in this prompt as normative behavior.
-- Preserve compatible behavior outside this module's stated responsibility; do not redesign unrelated mixing or playback logic.
-- Nothing in this module renders audio; Mixxx plays the original files live.
 - Target Python 3.13+.
-- Inspect the current implementation, its declared dependency modules, and the focused tests (`tests/test_stem_layer.py`, `tests/test_stems.py`) before changing code. This is a brownfield source prompt: working, tested behavior not contradicted here remains part of the contract.
+- Treat reviewed architecture and the recorded decisions below as normative.
+- Preserve working brownfield behavior not contradicted here.
+- Do not reinterpret `vocal_level_db`.
+- Do not recalculate planner-resolved tempo choices.
+- Do not infer separation roles or masks.
+- Do not silently substitute another stem package.
+- Do not regenerate separated material in this module.
+- Do not share deck snapshots even when package paths are identical.
+- Apply resolved pregains and bed EQ throughout the vocal interval.
+- Preserve instrumental balance during `play_out`.
+- Keep keylock enabled and sync/quantize disabled during active playback.
+- Dry runs may validate and report files but must never instantiate or call `MixxxControl`.
+- Saved-remix dry runs must validate through `brain.stem_remixes.validate_replay` before delegating to the disconnected `run_layer` dry-run path.
+- Saved-remix replay must never re-plan, enrich, migrate, repair, or rewrite the stored record.
+- No code path renders or records audio.
 
-% Architecture detail
+% Verification requirements
 
-Performs a brain.stem_layer_plan plan live through the Mixxx control API. Refuses (LayerRefused) a running mix/audition (hands.audition_transition.running_mix_processes, which also lists this module) or playing decks unless take_over. Deck 1 instrumental from its cue with set_bpm_target to the vocal's tempo; deck 2 vocal at rate 0 (the voice is never stretched); quantize and sync off on both (no snapping to Mixxx's acapella grid); crossfader at center (additive: both full) for the whole layer, not a crossfade; plan pregains and bed EQ. The vocal is started off the bed's audio-callback source clock (read_source_clock with a grid origin calibrated from beat_distance at the stopped cue), falling back to the start command's clock. In the vocal's silent pre-roll bar the residual is the median of paired source-clock reads; beyond the 30 ms guard it moves the vocal once while still silent, never mid-word (then it warns: nudge by ear). After the last word plus a bar the instrumental fades over 16 beats (gentle, never a cut); Stop (SIGTERM -> KeyboardInterrupt) fades 1.5 s. Every run ends by restoring play/volume/pregain/rate/quantize and neutral EQ/filter on decks 1-2. schedule(plan, *, bed_rate) gives the real-time offsets; dry runs print the plan and never connect. StemLayerSession runs the CLI in a child process for the GUI and parses `[layer] phase:` lines.
+Extend focused verification to cover at least:
+
+- Existing legacy tempo and ending fallback tests.
+- Existing unsupported/non-finite BPM validation tests.
+- Existing `match_vocal`, `match_instrumental`, and `compromise` targeting tests.
+- Existing over-8% warning behavior.
+- Existing keylock enablement and restoration after success, error, interruption, and Stop.
+- Existing sync and quantize behavior.
+- Existing source-clock, follower, pre-roll, residual, alignment, last-word latch, and held-snare behavior.
+- Existing `fade_after_vocal` and `play_out` behavior.
+- Existing running-mix and playing-deck refusals.
+- Existing dry-run no-connection behavior.
+- Existing session parsing, refusal, warning, error, completion, and Stop behavior.
+- Existing ordinary studio-track loading remains unchanged.
+- Ordinary non-remix CLI and direct `run_layer` behavior remain unchanged.
+- A studio/studio plan performs no generated stem masking.
+- A studio/separated and separated/studio plan each affect only the separated deck's stem controls.
+- Exact lane order is drums, bass, other, vocals.
+- A separated vocal mutes drums, bass, and other while keeping vocals audible.
+- A separated instrumental keeps drums, bass, and other audible while muting vocals.
+- Explicit masks are used rather than labels or filenames.
+- An inconsistent role/mask is rejected before connection.
+- Missing, malformed, incomplete, unreadable, or initially stale generated material is rejected before connection.
+- Initial validation refusal constructs no control and makes no writes.
+- Running-mix and playing-deck early refusals make no unnecessary writes.
+- Dry run makes no control connection or mutation.
+- Dry-run status reports studio/separated source, package, role, and planned mask behavior.
+- Different-package vocal and bed selections load their respective packages.
+- Both decks may independently load the same package.
+- Same-package decks retain independent snapshots and restoration.
+- Every affected lane is snapshotted before loading or masking its deck.
+- Required mask writes are read back and verified.
+- Failed mask readback prevents playback.
+- Immediate pre-playback fingerprint revalidation is performed.
+- A package becoming stale after setup is rejected before either deck starts.
+- Stale pre-playback rejection restores all captured stem controls.
+- Stem state is restored after normal completion.
+- Stem state is restored after execution error.
+- Stem state is restored after interruption.
+- Stem state is restored after GUI Stop.
+- Stem state is restored after failed later setup.
+- Partial setup restores every successfully captured control.
+- A cleanup failure does not prevent attempts to restore remaining lanes, the other deck, deck state, EQ, or filters.
+- Cleanup failures are surfaced.
+- No post-mutation exit leaves a generated vocal or instrumental mask active after successful restoration.
+- Schedule includes all existing timing metadata plus studio/separated labels, source identity, package identity, desired role, explicit mask, and mute behavior.
+- Live and dry-run status preserve all existing tempo/warning/level/ending fields alongside separation metadata.
+- Child transport and `StemLayerSession.status` preserve separation metadata.
+- CLI and temporary serialization preserve fingerprints and masks unchanged.
+- Generated `.stem.mp4` files are only loaded for live playback; no mix, recording, demo, or replacement source is rendered or written.
+- `run_saved_remix` loads records only through the current `brain.stem_remixes` API.
+- `brain.stem_remixes.validate_replay` runs before `control_factory` construction.
+- A missing ordinary source produces a concise saved-remix refusal with zero Mixxx construction, reads, or writes.
+- Missing, malformed, incomplete, unreadable, or stale separated material produces a concise saved-remix refusal with zero Mixxx construction, reads, or writes.
+- Saved-remix dry-run performs replay validation but constructs no Mixxx control.
+- The complete stored plan is passed unchanged to execution.
+- A defensive copy is used if execution may mutate its input.
+- The saved file and loaded canonical record remain unchanged after dry-run, success, refusal, execution error, interruption, and cleanup failure.
+- Replay does not call `plan_layer`.
+- Replay does not call measurement, sibling-alignment, source-discovery, stem-generation, enrichment, upgrade, migration, repair, or fallback recalculation helpers.
+- Live replay delegates to `run_layer` and therefore observes existing explicit live authorization.
+- Live replay observes existing running-mix refusal before connection.
+- Live replay observes existing playing-deck refusal before mutation.
+- Live replay preserves takeover and cleanup behavior.
+- Saved replay supports studio/studio, studio/separated, separated/studio, same-package separated/separated, and different-package separated/separated plans.
+- Same-package replay still uses independent deck snapshots, masks, and restoration.
+- CLI `--saved-remix` is mutually unambiguous with ordinary vocal/bed planning mode.
+- Incompatible planning or `--save-plan` arguments are rejected in saved-remix mode.
+- Saved-remix CLI dry-run/live defaults match ordinary behavior.
+- Saved-remix validation, refusal, interruption, and success preserve established exit-code conventions.
+- Session replay, if exposed, launches the saved record without reconstructing it and marks saved-remix origin in status.
+- Informational saved-remix output is not misparsed as phase, refusal, or error protocol output.
+- No replay path rewrites, upgrades, replaces, or deletes the saved remix.
+
+% Decisions recorded 2026-11-29
+
+These remain authoritative:
+
+- STEMS-LIVE-1. While a vocal is sounding, steer the instrumental about 20 times per second using beat-map feed-forward plus correction of at most 3% toward zero beat error. Preserve `follow_speed` and `lock_error_beats`.
+- STEMS-LIVE-2. Hold the time-weighted average of instrumental speeds over the previous eight seconds.
+- STEMS-LIVE-3. For a whole vocal, hold begins at `last_word`. For a selected section, follow only until 0.5 seconds before file end. Never follow a stopped vocal deck.
+- STEMS-LIVE-4. Planner tempo reaches this module as resolved deck speeds. Set vocal speed once before start; continue instrumental beat following in every mode. Widen `rateRange` only when needed and reassert a stopped cue after widening.
+- STEMS-LIVE-5. In `play_out`, fade and stop the vocal while preserving instrumental volume, gain, EQ, and held speed until source-end cleanup. Preserve phases `vocal-out`, `play-out`, and `finished`.
+- STEMS-LIVE-6. Enable keylock on both decks and restore each prior keylock state.
+
+% Additional separated-material decisions
+
+- STEMS-SEPARATED-1. `brain.stem_separation` is authoritative for package completeness and source/cache fingerprint freshness.
+- STEMS-SEPARATED-2. A generated package is loaded only from the exact planner-selected `.stem.mp4`; ordinary tracks retain ordinary loading.
+- STEMS-SEPARATED-3. Stem lanes are drums, bass, other, vocals in lane order 1 through 4.
+- STEMS-SEPARATED-4. Explicit planner masks are mandatory for separated sides and may not be inferred from text.
+- STEMS-SEPARATED-5. Stem snapshots are deck-local transactions taken before first mutation and restored on every post-mutation exit.
+- STEMS-SEPARATED-6. Playing generated material live does not permit rendering, recording, exporting, or replacing source audio.
+
+% Saved-remix decisions
+
+- STEMS-REPLAY-1. `brain.stem_remixes` is authoritative for loading saved-remix records and deciding whether they are replayable.
+- STEMS-REPLAY-2. `brain.stem_remixes.validate_replay` must complete before any Mixxx control construction or execution side effect.
+- STEMS-REPLAY-3. Replay uses the complete stored plan and never calls `plan_layer` or recalculates resolved musical or source metadata.
+- STEMS-REPLAY-4. Validated replay delegates to `run_layer`; it does not create a second live execution implementation.
+- STEMS-REPLAY-5. A saved remix is immutable input during replay. Loading, validation, dry-run, live playback, refusal, interruption, and cleanup never rewrite or remove it.
+- STEMS-REPLAY-6. Replay validation has no retry or fallback. Failure aborts immediately before connection.

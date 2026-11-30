@@ -1,0 +1,104 @@
+<pdd-reason>Ahead-of-playback Demucs separation, Native Instruments stem-file packaging, cache validation, and single-job progress tracking are a new standalone responsibility that must remain isolated from Mixxx's audio engine and the base Python environment.</pdd-reason>
+<pdd-interface>
+{
+  "type": "module",
+  "module": {
+    "functions": [
+      {
+        "name": "cache_root",
+        "signature": "(env: Mapping[str, str] | None = None) -> Path",
+        "returns": "CLAWDJ_STEMS_DIR or ~/Music/claw-dj/stems"
+      },
+      {
+        "name": "source_fingerprint",
+        "signature": "(path: Path) -> dict",
+        "returns": "{size, mtime_ns}"
+      },
+      {
+        "name": "load_record",
+        "signature": "(track_id: str, *, index_path: Path | None = None, root: Path | None = None) -> dict | None",
+        "returns": "current completed sidecar, or None for missing, failed, or stale stems"
+      },
+      {
+        "name": "list_sources",
+        "signature": "(*, search: str = '', index_path: Path | None = None, root: Path | None = None) -> list[dict]",
+        "returns": "available full songs with has_stems, stale, and separation status"
+      },
+      {
+        "name": "start",
+        "signature": "(track_id: str, *, index_path: Path | None = None, root: Path | None = None, popen=subprocess.Popen) -> dict",
+        "returns": "background job status",
+        "errors": [
+          "SeparationBusy",
+          "KeyError for an unknown or unavailable source",
+          "ValueError for a source that is not a full song"
+        ]
+      },
+      {
+        "name": "status",
+        "signature": "() -> dict",
+        "returns": "{running, track_id, phase, progress, progress_lines, completed, record, error}"
+      },
+      {
+        "name": "worker_main",
+        "signature": "(argv: list[str] | None = None) -> int",
+        "sideEffects": "CPU Demucs separation, loudness measurement, lossless .stem.mp4 packaging, atomic sidecar promotion"
+      }
+    ]
+  }
+}
+</pdd-interface>
+<pdd-dependency>brain/library_index_Python.prompt</pdd-dependency>
+
+<include>prompts/brain/library_index_Python.prompt</include>
+
+% You are implementing `brain/stem_separation_Python.prompt`.
+
+## Role
+
+Owns the cache of separated source material and the one-at-a-time background separation job. Sources are ordinary library tracks resolved through library_index. Cache entries live outside library folders and the repository at CLAWDJ_STEMS_DIR or ~/Music/claw-dj/stems, are keyed by stable source identity plus source size and modified time, and stop counting when that fingerprint changes. A child worker runs through its own uv-managed environment containing Demucs and PyTorch; the base install never imports or installs those packages. The worker uses htdemucs on CPU only, never PyTorch MPS, measures loudness for drums, bass, other, vocals, and their instrumental sum, and packages the original plus four lossless, sample-aligned streams as a Mixxx-recognized .stem.mp4 carrying the required moov/udta/stem manifest. An atomic sidecar records source track/path/fingerprint, model, stem order, measured part loudness, output paths, and completion time. The original is never modified. start() permits only one separation job, reports ordered progress, writes through temporary paths before atomic promotion, cleans failed partial outputs, and never connects to Mixxx, starts playback, renders a mix, or writes inside the music library. Mixxx-critical activity is not refused merely because separation is running; callers may refuse only a concrete operation that would disturb an active Mixxx workflow.
+
+## Requirements
+
+- Store generated stems outside the repository and all configured music-library roots, defaulting to ~/Music/claw-dj/stems and honoring CLAWDJ_STEMS_DIR.
+- Run at most one separation job at a time and expose ordered, pollable progress plus completed and failed states.
+- Launch htdemucs and PyTorch only in a dedicated uv-managed child environment; keep both dependencies out of the base install.
+- Force CPU inference and reject or disable the PyTorch MPS path because its output does not reconstruct the source correctly.
+- Keep drums, bass, other, and vocals sample-aligned and package them with the original into a lossless .stem.mp4 containing the Native Instruments manifest Mixxx requires.
+- Measure and persist loudness for each separated part and the instrumental sum.
+- Write an atomic sidecar naming the source track, source path, size, modified time, model, stem order, loudness measurements, and generated file.
+- Treat a cache entry as stale when the source size or modified time changes.
+- Never modify the source file, write generated files into library folders, connect to Mixxx, start playback, or render a demo, mix, or recording.
+- Remove temporary and partial outputs after failure while retaining a plain-language error in job status.
+
+## Interface Specification
+
+- type: `module`
+- Functions:
+  - `cache_root(env: Mapping[str, str] | None = None) -> Path` -> `CLAWDJ_STEMS_DIR or ~/Music/claw-dj/stems`
+  - `source_fingerprint(path: Path) -> dict` -> `{size, mtime_ns}`
+  - `load_record(track_id: str, *, index_path: Path | None = None, root: Path | None = None) -> dict | None` -> `current completed sidecar, or None for missing, failed, or stale stems`
+  - `list_sources(*, search: str = '', index_path: Path | None = None, root: Path | None = None) -> list[dict]` -> `available full songs with has_stems, stale, and separation status`
+  - `start(track_id: str, *, index_path: Path | None = None, root: Path | None = None, popen=subprocess.Popen) -> dict` -> `background job status`
+  - `status() -> dict` -> `{running, track_id, phase, progress, progress_lines, completed, record, error}`
+  - `worker_main(argv: list[str] | None = None) -> int`
+
+## Dependencies
+
+Import the public interfaces of each dependent module before implementing this one:
+
+- `brain/library_index_Python.prompt`
+
+% Decisions recorded 2026-11-29; these take precedence over conflicting wording above
+
+Measured on Ernest's Mac while building this module:
+
+- STEMS-CACHE-1. The worker's code is `brain/stem_separate_worker.py`, a uv inline-metadata script started as `uv run --quiet --script` (its own environment: demucs 4.1.0, numpy, soundfile). It imports nothing from the repository. `worker_main` only delegates to that script's `main` and is meaningful inside the worker environment. The worker prints one JSON object per line (`{"phase": ...}`, then `{"done": true|false, ...}`).
+- STEMS-CACHE-2. Mixxx treats an MP4 as stems only when `moov/udta/stem` holds the Native Instruments manifest; five stereo streams alone load as an ordinary track. ffmpeg muxes the song plus drums, bass, other, vocals as ALAC with `moov` last, and the manifest is then inserted under `moov/udta` with every box size corrected. ALAC, not AAC: no encoder delay, so ffmpeg's decode, librosa's decode and the stem file agree to the sample (0 samples of lag, measured).
+- STEMS-CACHE-3. After packaging, the file gets a `replaygain_track_gain` tag of `-18 LUFS - integrated loudness` (ffmpeg `ebur128`, written with mutagen). Mixxx reads it on first load (the deck's `replaygain` control showed the tag's value), so the level of a never-seen stem file is known when the layer is planned. The record keeps it as `replaygain_db`.
+- STEMS-CACHE-4. The worker is CPU only, 4 threads, `os.nice(10)`. PyTorch MPS returned wrong audio here (parts only about 3 dB below the song apart; the CPU path measures about -29 dB), so the worker refuses to write a file whose parts minus the song exceed -20 dB against the song. About 60 to 80 seconds for a 5-minute song.
+- STEMS-CACHE-5. A selectable part's id is `separated:<vocal|instrumental>:<16-hex cache key>:<source track id>`; the cache key is the SHA-256 of source path, size and modified time. `resolve` and `validate_side` raise `StaleStems`, whose text names the `Make stems` page action.
+- STEMS-CACHE-6. Part loudness is the planner's gated loudness on left and right averaged in Python. ffmpeg's own stereo-to-mono downmix reads 3 dB hotter than librosa's and must not be used for it.
+- STEMS-CACHE-7. `load_record` accepts `index_path` for interface symmetry and does not need it: the cache is keyed by the file itself. `list_sources` takes a `limit` (default 40). `separate` is the synchronous core that `start` runs on its thread; `wait` joins it for the CLI and tests.
+- STEMS-CACHE-8. The record is written last, to a temporary name and then renamed; a failed or stopped run removes the stem file, its `.partial` and the temporary record.
+

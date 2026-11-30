@@ -1,4 +1,4 @@
-<pdd-reason>The Stems page needs routes for the two lists, hand overrides, bed suggestions and the live layer.</pdd-reason>
+<pdd-reason>The Stems page needs routes for the two lists, hand overrides, bed suggestions, analysis of the selected tracks and related full mixes, and the live layer.</pdd-reason>
 <pdd-interface>
 {
   "type": "module",
@@ -17,12 +17,45 @@
         "signature": "(app, params, method, body, query, headers=None) -> tuple[dict, int]"
       },
       {
+        "name": "sources",
+        "signature": "(app, params, method, body, query, headers=None) -> tuple[dict, int]",
+        "returns": "GET {sources: [{track_id, artist, title, path, has_stems, stale, status}]}"
+      },
+      {
+        "name": "separate",
+        "signature": "(app, params, method, body, query, headers=None) -> tuple[dict, int]",
+        "returns": "GET job status; POST starts Make stems for {track_id}",
+        "errors": [
+          "400 source is not a full song",
+          "404 unknown or unavailable source",
+          "409 another separation job is running"
+        ]
+      },
+      {
+        "name": "analyze",
+        "signature": "(app, params, method, body, query, headers=None) -> tuple[dict, int]",
+        "returns": "POST starts analysis for {vocal_id, bed_id}; GET returns {running, progress_lines, completed, error}"
+      },
+      {
         "name": "layer",
         "signature": "(app, params, method, body, query, headers=None) -> tuple[dict, int]"
       },
       {
         "name": "layer_stop",
         "signature": "(app, params, method, body, query, headers=None) -> tuple[dict, int]"
+      },
+      {
+        "name": "remixes",
+        "signature": "(app, params, method, body, query, headers=None) -> tuple[dict, int]",
+        "returns": "GET {remixes: [...]} newest first; POST action save|load|plan|play|remove",
+        "errors": [
+          "400 save without a successful session plan",
+          "400 live play without play_now=true",
+          "400 remove without confirm=true",
+          "404 unknown saved remix",
+          "409 live layer operation already active",
+          "422 source file gone or separated stems missing or stale, before Mixxx is touched"
+        ]
       }
     ]
   }
@@ -31,22 +64,675 @@
 <pdd-dependency>brain/api_router_Python.prompt</pdd-dependency>
 <pdd-dependency>brain/stem_crate_Python.prompt</pdd-dependency>
 <pdd-dependency>hands/stem_layer_Python.prompt</pdd-dependency>
+<pdd-dependency>brain/stem_separation_Python.prompt</pdd-dependency>
+<pdd-dependency>brain/stem_remixes_Python.prompt</pdd-dependency>
 
 % Goal
 
-Implement and maintain `brain/api/api_stems.py`. ROUTES registered by playlist_editor.make_handler: GET /api/stems (?kind=vocals|instrumentals&q=&refresh=1) -> PlaylistApp.stem_list (rows cached for a minute, cleared on an override); POST /api/stems/kind {track_id, kind} -> set_stem_kind (global note; the in-memory Track is updated so Curate's badge follows); GET /api/stems/beds?vocal_id= -> ranked beds; GET/POST /api/stems/layer -> status / start_stem_layer (only from a button press; refuses with 409 while a full mix or an audition plays, or for an odd count shift; dry_run plans without Mixxx); POST /api/stems/layer/stop. Uses the same control-port precedence as auditions.
+Implement and maintain `brain/api/api_stems.py`.
 
-Human story: `user_stories/story__when_i_pick_a_vocal_and_an_instrumental_mixxx_plays_them_together_live.md`; it extends `user_stories/story__when_i_add_vocals_only_and_instrumental_only_tracks_i_layer_them_i_do_not_play_the_acapella_in_full.md`, whose rules (never a dry acapella, the bed stays live, Get Up over Outta Control is the canonical layer) still hold.
+The Stems page provides stem lists, hand kind overrides, ranked bed suggestions, selected-pair analysis and enrichment, discovery and separation of full songs, tempo-mode-aware layer planning, live layering, and saved stem remix listing, persistence, loading, dry-run replay, live replay, and removal.
 
-% Product contract
+Use only the smallest necessary adaptations to route registration, PlaylistApp, shared analysis state, module-owned separation state, application-owned transient remix-save eligibility, cache invalidation, in-memory Track refresh, source and synthetic-ID resolution, planning adapters, saved-plan replay adapters, session construction, and status adapters.
 
-- Preserve the exact public interface declared in `<pdd-interface>`.
-- Treat the reviewed architecture description in this prompt as normative behavior.
-- Preserve compatible behavior outside this module's stated responsibility; do not redesign unrelated mixing or playback logic.
-- Nothing in this module renders audio; Mixxx plays the original files live.
+Retain every existing Stems route and all current list, override, bed, pair-analysis, cache, tempo-mode, vocal-level, ending, dry-run, live-start, button-only, count-shift, control-port, status, stop, separation, conflict, and compatibility behavior unless this prompt explicitly changes it.
+
+Nothing in this API module renders a mix. Pair analysis remains inaudible. Separation creates cached stem files without changing the original song. Ordinary layers and saved-remix playback use the existing Mixxx path only after validation succeeds. Saved remix planning never starts playback.
+
+% Routes registered by playlist_editor.make_handler
+
+Retain every existing Stems route and method, including compatibility routes:
+
+- `GET /api/stems (?kind=vocals|instrumentals&q=&refresh=1)` -> `PlaylistApp.stem_list`.
+- `POST /api/stems/kind {track_id, kind}` -> `PlaylistApp.set_stem_kind`.
+- `GET /api/stems/beds?vocal_id=` -> ranked beds.
+- `GET /api/stems/analyze` -> selected-pair analysis status.
+- `POST /api/stems/analyze {vocal_id, bed_id}` -> selected-pair missing-metadata analysis.
+- `GET /api/stems/songs?q=` -> preserve the existing full-song search compatibility behavior.
+- `GET /api/stems/sources?q=` -> `brain.stem_separation.list_sources`.
+- `GET /api/stems/separate` -> current separation status.
+- `POST /api/stems/separate {track_id}` -> start separation.
+- `GET /api/stems/layer` -> current layer status.
+- `POST /api/stems/layer` -> `PlaylistApp.start_stem_layer`.
+- `POST /api/stems/layer/stop` -> stop the active layer.
+- `GET /api/stems/remixes` -> safe newest-first saved-remix summaries.
+- `POST /api/stems/remixes` -> strict `save`, `load`, `plan`, `play`, or `remove` action.
+
+`brain/api/api_stems.py::ROUTES` and `playlist_editor.make_handler` must register both methods for `/api/stems/remixes` while preserving every existing registration. Do not remove or change `/api/stems/songs`, `/api/stems/layer`, `/api/stems/separate`, or any other Stems route.
+
+% Existing selected-pair analysis behavior
+
+Preserve the selected-pair analysis contract.
+
+`POST /api/stems/analyze` accepts exactly:
+
+- `vocal_id`: required selected vocals-only track ID.
+- `bed_id`: required selected instrumental track ID.
+
+Do not accept tempo, separation, target-BPM, movement, replay, remix, or planning fields. Validate both IDs before any worker or side effect. Resolve them through the active collection and indexes.
+
+Analyze the vocal, bed, and up to three related full mixes found by `brain.stem_layer_plan.find_siblings`, with deterministic deduplication. Use `brain.enrich_set.run_track_analysis`. Do not call `run_enrich`, `export_phrases`, or `rewrite_similarity`.
+
+Preserve muted Mixxx analysis for missing BPM/key. Analysis must not start audible playback, a layer, separation, saved replay, or rendering.
+
+`GET /api/stems/analyze` remains read-only and returns at least `running`, ordered `progress_lines`, `completed`, and sanitized `error`. Use existing thread-safe shared state. Preserve completion for immediate polling. Invalidate the Stems cache only after successful committed metadata writes and Track refresh.
+
+Preserve existing pair-analysis busy and duplicate-POST rules. Do not copy those rules to separation. Analysis GET/POST must not create remix-save eligibility or make an older ineligible operation saveable.
+
+% Stem source discovery
+
+Implement `sources` for `GET /api/stems/sources?q=`.
+
+It must parse `q`, delegate through a thin PlaylistApp adapter to `brain.stem_separation.list_sources`, search only available full songs, exclude ordinary vocal/instrumental records, preserve deterministic ordering and search behavior, sanitize paths, and return:
+
+```text
+{
+  sources: [
+    {
+      track_id,
+      artist,
+      title,
+      path,
+      has_stems,
+      stale,
+      status
+    }
+  ]
+}
+```
+
+Distinguish current usable, missing, and stale/unusable generated stems.
+
+GET remains read-only. It must not start separation, analysis, planning, saved replay, a session, Mixxx, playback, rendering, mutations, cache invalidation, or remix-save eligibility.
+
+Call chain:
+
+1. `brain/api/api_stems.py::sources`
+2. thin `PlaylistApp.stem_source_search` or established equivalent
+3. `brain.stem_separation.list_sources`
+
+Preserve `/api/stems/songs` unchanged.
+
+% Stem separation
+
+Implement `separate` for GET and POST.
+
+POST accepts exactly `{track_id}`. Reject before side effects a missing, null, blank, boolean, numeric, array, object, or extra-key payload. Resolve against the active source inventory.
+
+Return structured:
+
+- 400 for a resolved non-full-song source;
+- 404 for unknown, stale-identifier, unavailable, or absent sources;
+- 409 when separation is already running;
+- the established accepted/background response when started.
+
+Call chain:
+
+1. `brain/api/api_stems.py::separate`
+2. `PlaylistApp.start_stem_separation`
+3. `brain.stem_separation.start`
+
+`PlaylistApp.start_stem_separation` remains thin. `brain.stem_separation.start` owns worker creation and thread-safe one-job state.
+
+GET call chain:
+
+1. `brain/api/api_stems.py::separate`
+2. `PlaylistApp.stem_separation_status`
+3. module-owned status accessor
+
+GET returns established equivalents of `running`, optional `phase`, ordered `progress_lines`, `completed`, and sanitized `error`. It never starts or resumes work.
+
+Only a running separation or a tested concrete shared-resource conflict may block separation. Mixes, layers, analysis, builds, auditions, saved-remix operations, and Mixxx playback alone do not block it.
+
+Separation never touches Mixxx, playback, layer planning, saved remix persistence/replay, ordinary Track records, global kind notes, or remix-save eligibility.
+
+On successful separation, publish all usable outputs before invoking the PlaylistApp Stems-cache invalidation callback and before marking completion. Failed, partial, missing, stale, or unpublishable output must not be exposed as usable or trigger successful-output invalidation.
+
+`PlaylistApp.stem_list` retains one-minute caching, filters, search, refresh, and inclusion of current generated vocal/instrumental rows. It excludes failed, partial, missing, and stale outputs.
+
+% Existing ordinary layer payload
+
+Preserve all existing `POST /api/stems/layer` fields and behavior.
+
+`vocal_level_db`:
+
+- Missing or null requests planner calculation.
+- A non-null value must be a finite JSON number.
+- Positive, negative, and zero are valid.
+- Reject booleans, strings, arrays, objects, NaN, and infinities.
+- Never convert missing, null, or blank to zero.
+
+`ending`:
+
+- Default to `fade_after_vocal` only when omitted.
+- Accept exactly `fade_after_vocal` and `play_out`.
+- Reject explicit null, blank, unsupported, boolean, numeric, array, or object values.
+- Preserve explicit `play_out`.
+
+`tempo_mode`:
+
+- Default to `match_vocal` only when omitted.
+- Accept exactly `match_vocal`, `match_instrumental`, and `compromise`.
+- Reject null, blank, aliases, case variants, unknown strings, booleans, numbers, arrays, and objects.
+- Preserve explicit `match_instrumental` and `compromise`.
+
+Complete validation before planner, worker/session construction, Mixxx access, deck changes, or playback. Forward normalized values unchanged to `brain.stem_layer_plan.plan_layer`. The API and PlaylistApp do not calculate BPMs, movement, thresholds, or warnings.
+
+Movement strictly over 8% remains warning-only.
+
+% Separated layer inputs and complete plans
+
+Ordinary layer POSTs accept ordinary active-library IDs and current usable synthetic IDs from `brain.stem_separation`.
+
+Reject stale, missing, unavailable, or malformed synthetic IDs before planner, session, Mixxx, or playback. Do not mutate ordinary Track records or global kind notes.
+
+Dry-run and live paths pass complete resolved selections to `brain.stem_layer_plan.plan_layer` and preserve every planner field, including source-song identity, synthetic identity, generated provenance, mute behavior, tempo metadata, warnings, resolved vocal level, vocal-level source, and ending.
+
+Dry-run responses identify source songs and mute behavior and never touch Mixxx or instantiate a live child session. Live responses and `StemLayerSession` receive the same complete plan. `PlaylistApp.stem_layer_status` preserves complete active metadata.
+
+% Server-authoritative transient remix-save eligibility
+
+Add application/session-owned, thread-safe, transient save eligibility. Do not place it in route globals, request-local globals, client state, `brain.stem_remixes`, or an arbitrary submitted payload.
+
+Eligible state must contain the complete authoritative plan and all normalized resolved fields required by `brain.stem_remixes.save`, including:
+
+- resolved vocal and instrumental selections and source-song identities;
+- synthetic stem identities and generated provenance where applicable;
+- vocal start;
+- instrumental-only bars or equivalent selected form field;
+- count shift;
+- ending;
+- tempo mode;
+- complete tempo, mute, warning, and source metadata;
+- resolved finite numeric `vocal_level_db`;
+- vocal-level source;
+- any established immutable plan fingerprint or schema metadata generated by the server.
+
+A client must never submit or replace this state.
+
+Eligibility transitions:
+
+1. At the start of every ordinary layer POST attempt, clear any older eligible state before payload validation, source resolution, planning, or live startup.
+2. A successful authoritative ordinary dry-run becomes eligible only after:
+   - strict validation succeeds;
+   - current ordinary/synthetic sources resolve;
+   - planning succeeds;
+   - the complete authoritative plan exists;
+   - resolved vocal level is finite and numeric;
+   - all required saved-record form decisions are present.
+3. An ordinary live run is not eligible at process/session start. It becomes eligible only in the established successful-completion callback after the live layer completes successfully.
+4. Failed, refused, malformed, stale, interrupted, crashed, or stopped-before-success ordinary attempts remain ineligible and must not restore an older success.
+5. Failed/refused saved-remix replay attempts clear eligibility consistently, but neither successful saved `plan` nor successful saved `play` creates eligibility.
+6. Status polling, source listing/search, stem listing, bed listing, analysis, separation, remix listing, remix loading, or merely viewing a stored plan must not create, refresh, or replace eligibility.
+7. Saving reads only the current server-owned eligible state. It never accepts a client plan, path, success flag, fingerprint, mask, resolved level, or hidden persistence field.
+8. Eligibility snapshots and clear/set operations must be safe under `ThreadingHTTPServer`.
+9. Do not mutate or expose any full-set mixing plan.
+
+Affected ordinary-layer call sites:
+
+1. `brain/api/api_stems.py::layer`
+   - Keep strict HTTP validation.
+   - Ensure every POST attempt clears prior eligibility before validation can return an error.
+   - Delegate authoritative planning/live operation to `PlaylistApp.start_stem_layer`.
+   - Preserve complete successful plans and narrow guidance translation.
+
+2. `PlaylistApp.start_stem_layer`
+   - Independently validate direct callers.
+   - Clear prior eligibility at attempt start.
+   - Resolve ordinary and synthetic IDs.
+   - Reject stale material before side effects.
+   - Preserve complete planning inputs and output.
+   - Mark a successful authoritative dry-run eligible only after complete output validation.
+   - Do not mark a live start eligible.
+
+3. Dry-run adapter calling `brain.stem_layer_plan.plan_layer`
+   - Return the complete plan without reduction.
+   - Provide the authoritative complete plan and required resolved fields to the application eligibility setter only after success.
+   - Never touch Mixxx or construct `StemLayerSession`.
+
+4. Live-start adapter calling `brain.stem_layer_plan.plan_layer`
+   - Preserve the same normalized values and complete plan.
+   - Pass immutable authoritative completion data to the session/completion callback.
+   - Do not create eligibility at start.
+
+5. `StemLayerSession` construction/start
+   - Receive and retain the complete plan.
+   - Do not mark eligibility merely because construction or startup succeeds.
+
+6. Successful `StemLayerSession` completion callback
+   - Atomically publish eligibility only after established successful live completion and cleanup.
+   - Publish the complete authoritative plan and finite resolved vocal level, not partial session state.
+
+7. `PlaylistApp.stop_stem_layer` and unsuccessful session cleanup
+   - Clear eligibility for stopped-before-success, interrupted, or failed sessions.
+   - Do not synthesize an eligible result from partial playback.
+
+8. `PlaylistApp.stem_layer_status`
+   - Remain read-only.
+   - Preserve complete active metadata.
+   - Never create or refresh eligibility.
+
+% Missing-separation and missing-analysis guidance
+
+Keep guidance categories distinct at the API/PlaylistApp boundary.
+
+Missing or stale stems use plain Make stems wording with:
+
+- `needs_stems: true`
+- `stems_action: "/api/stems/separate"`
+- preserved detail and relevant context
+- no CLI flags
+- no claim that separation completed
+
+Missing required tempo/analysis uses:
+
+- `needs_analysis: true`
+- `analyze_action: "/api/stems/analyze"`
+- preserved detail
+- plain Analyze-control wording
+- no CLI flags
+
+Do not classify full songs needing stems or stale generated files as analysis failures. Do not classify known BPM differences or movement warnings as either remedy. Successful warning-bearing plans remain unchanged and warning order is preserved.
+
+Do not place HTTP route knowledge in `brain.stem_layer_plan`, `brain.stem_separation`, `brain.stem_remixes`, or `hands.stem_layer`.
+
+% Saved remix GET contract
+
+Implement `GET /api/stems/remixes`.
+
+Call chain:
+
+1. `brain/api/api_stems.py::remixes`
+2. thin `PlaylistApp.stem_remix_list` or established equivalent
+3. `brain.stem_remixes.list_remixes`
+
+Return:
+
+```text
+{
+  remixes: [
+    {
+      remix_id,
+      name,
+      path,
+      created_at,
+      ...safe summary metadata
+    }
+  ]
+}
+```
+
+Requirements:
+
+- Preserve newest-first ordering from `brain.stem_remixes.list_remixes`.
+- Return only safe browser summary metadata.
+- Sanitize path according to local API conventions.
+- Do not expose full stored plans, full-set plans, sensitive absolute paths, cache internals, credentials, or implementation details.
+- Do not plan, validate replay sources, load a live session, connect to Mixxx, or play.
+- Do not create, clear, refresh, or replace save eligibility.
+- Remain read-only.
+
+% Saved remix POST action validation
+
+`POST /api/stems/remixes` is a strict action endpoint.
+
+The body must be a JSON object. Validate the action and exact action-specific key set before calling any PlaylistApp or persistence/replay adapter. Reject unknown actions and all unexpected keys before side effects.
+
+Accepted exact shapes:
+
+```text
+{action: "save", name}
+{action: "load", remix_id}
+{action: "plan", remix_id}
+{action: "play", remix_id, play_now: true}
+{action: "remove", remix_id, confirm: true}
+```
+
+Validation:
+
+- `action` must be a nonblank string and one of `save`, `load`, `plan`, `play`, or `remove`.
+- `name` and `remix_id`, where required, must be nonblank strings. Reject null, booleans, numbers, arrays, objects, blank, and whitespace-only strings.
+- `play_now` must be the JSON boolean `true`. Missing, false, null, strings, numbers, arrays, and objects return 400.
+- `confirm` must be the JSON boolean `true`. Missing, false, null, strings, numbers, arrays, and objects return 400.
+- Never ignore extra fields.
+- In particular, reject client-supplied `plan`, `path`, `success`, `fingerprint`, `mask`, resolved level, source state, playback metadata, or any other persistence/replay override.
+
+% Save action
+
+For `{action: "save", name}`:
+
+1. Accept only a user-edited nonblank display name.
+2. Read the current application-owned eligible authoritative state.
+3. Return structured 400 if no eligible successful ordinary layer plan exists.
+4. Verify internally that required fields exist and the resolved vocal level is finite and numeric; malformed internal eligibility must be cleared and return a sanitized 400 rather than persisting partial state.
+5. Delegate persistence to `brain.stem_remixes.save`.
+6. Let `brain.stem_remixes.save` uniquely allocate the remix ID and record path without overwriting collisions.
+7. Return the unique ID plus safe display-name/path summary.
+
+Call chain:
+
+1. `brain/api/api_stems.py::remixes` with `action == "save"`
+2. thin `PlaylistApp.save_stem_remix(name)`
+3. application-owned atomic eligibility snapshot
+4. `brain.stem_remixes.save`
+
+Saving must not play, stop, re-plan, measure, connect to Mixxx, alter the current layer, modify a full-set plan, mutate source tracks, overwrite a colliding remix, or accept client-controlled plan state.
+
+% Load action
+
+For `{action: "load", remix_id}`:
+
+1. Delegate through PlaylistApp to `brain.stem_remixes.load`.
+2. Return 404 for an unknown remix.
+3. Return stored:
+   - vocal and instrumental selections;
+   - vocal start;
+   - instrumental-only bars or established equivalent;
+   - count shift;
+   - ending;
+   - tempo mode;
+   - resolved finite numeric vocal level;
+   - complete stored plan or a safe authoritative representation sufficient for display;
+   - source-song, synthetic-stem, mute, warning, and provenance metadata needed by the product.
+4. Sanitize inappropriate internal paths and implementation details.
+
+Call chain:
+
+1. `brain/api/api_stems.py::remixes` with `action == "load"`
+2. thin `PlaylistApp.load_stem_remix(remix_id)`
+3. `brain.stem_remixes.load`
+
+Load must not re-plan, measure, validate current replay inputs, connect to Mixxx, play, mutate the record, alter playback, or create/clear/replace save eligibility.
+
+% Saved Plan action
+
+For `{action: "plan", remix_id}`:
+
+1. Load through `brain.stem_remixes.load`; unknown IDs return 404.
+2. Use the saved-remix replay dry-run path through `hands.stem_layer`.
+3. Use the stored plan unchanged. Do not call `brain.stem_layer_plan.plan_layer`, remeasure, recalculate, normalize over stored decisions, or reconstruct a reduced plan.
+4. Validate current ordinary sources and separated material before constructing any Mixxx client or live session.
+5. Return 422 for missing ordinary sources or missing/stale separated files.
+6. Preserve plain refusal details and stored-plan metadata.
+7. Never start playback.
+8. Never create save eligibility, even on success. A saved artifact cannot be duplicated through Plan without a future explicit product decision.
+9. A failed Plan also must not create eligibility.
+
+Call chain:
+
+1. `brain/api/api_stems.py::remixes` with `action == "plan"`
+2. thin `PlaylistApp.plan_saved_stem_remix(remix_id)`
+3. `brain.stem_remixes.load`
+4. saved-remix dry-run replay path in `hands.stem_layer`
+
+The PlaylistApp adapter may provide active source/index context and error adaptation. It must not duplicate persistence or replay validation.
+
+% Saved Play action
+
+For `{action: "play", remix_id, play_now: true}`:
+
+1. Require the exact boolean `true`; otherwise return 400 before loading or playback side effects.
+2. Apply ordinary live-layer active-operation checks and control-port precedence.
+3. Return 409 when a conflicting layer operation is active.
+4. Load through `brain.stem_remixes.load`; unknown IDs return 404.
+5. Invoke the saved-remix live replay path through `hands.stem_layer`.
+6. Use the stored plan unchanged. Do not call `brain.stem_layer_plan.plan_layer`, remeasure, or reconstruct a reduced plan.
+7. Validate ordinary and separated sources before Mixxx client/session construction.
+8. Return 422 for missing ordinary sources or missing/stale separated material.
+9. Preserve ordinary authorization, takeover, refusal, child-session, status, and cleanup behavior.
+10. Preserve the active control-port precedence used by ordinary layers and auditions.
+11. Do not create save eligibility at start, completion, or failure.
+12. Ensure a failed/refused saved playback attempt clears older eligibility consistently.
+
+Call chain:
+
+1. `brain/api/api_stems.py::remixes` with `action == "play"`
+2. thin `PlaylistApp.play_saved_stem_remix(remix_id)`
+3. `brain.stem_remixes.load`
+4. saved-remix live replay path in `hands.stem_layer`
+5. existing child-session/status/cleanup path
+
+Listing, selecting, loading, or planning a remix must never invoke Play automatically.
+
+% Remove action
+
+For `{action: "remove", remix_id, confirm: true}`:
+
+1. Require exact boolean `true`; otherwise return 400 before mutation.
+2. Delegate through PlaylistApp to `brain.stem_remixes.remove`.
+3. Return 404 for unknown remix IDs.
+4. Delete only the selected remix JSON record.
+5. Never delete source audio, generated stems, caches, external plans, full-set plans, or other remixes.
+6. Do not start or stop playback or alter save eligibility.
+
+Call chain:
+
+1. `brain/api/api_stems.py::remixes` with `action == "remove"`
+2. thin `PlaylistApp.remove_stem_remix(remix_id)`
+3. `brain.stem_remixes.remove`
+
+% Remix error translation
+
+At the API boundary return:
+
+- 400 for malformed action/payload, unexpected fields, save without eligible state, malformed internal eligible state, play without `play_now: true`, or remove without `confirm: true`;
+- 404 for unknown remix IDs;
+- 409 for an active conflicting layer operation;
+- 422 for replay inputs that are missing, gone, unavailable, or stale before Mixxx access.
+
+Preserve plain refusal detail where safe. Sanitize exceptions. Never expose stack traces, raw `KeyError`/`ValueError`, transport errors, credentials, sensitive paths, unnecessary cache paths, or worker internals.
+
+% Architecture requirements and explicit call sites
+
+1. `playlist_editor.make_handler`
+   - Register expanded `brain/api/api_stems.py::ROUTES`.
+   - Register GET and POST `/api/stems/remixes`.
+   - Preserve every existing route, including `/api/stems/songs`.
+
+2. `brain/api/api_stems.py::ROUTES`
+   - Retain all current entries.
+   - Add `("/api/stems/remixes", ("GET", "POST"), remixes)` using repository conventions.
+
+3. `brain/api/api_stems.py::remixes`
+   - Keep the exact declared signature.
+   - Perform strict boundary validation before side effects.
+   - Delegate persistence and replay through thin adapters.
+   - Apply the required 400/404/409/422 translations.
+   - Own no mutable remix or eligibility state.
+
+4. PlaylistApp remix adapters
+   - Remain thin.
+   - Retrieve/clear/set application-owned eligibility as required.
+   - Delegate list/load/save/remove to `brain.stem_remixes`.
+   - Delegate saved replay through `hands.stem_layer`.
+   - Preserve control-port precedence and active-operation checks.
+   - Do not create a second persistence layer or duplicate replay validation.
+
+5. `brain.stem_remixes`
+   - Own saved-remix record persistence, collision-safe allocation, newest-first listing, loading, and narrowly scoped removal.
+   - Do not own HTTP envelopes, route actions, Mixxx playback, or transient eligibility.
+
+6. `hands.stem_layer` saved replay
+   - Validate current inputs before Mixxx construction.
+   - Replay the unchanged stored plan.
+   - Support dry-run Plan and explicitly authorized live Play.
+   - Do not re-plan or remeasure.
+   - Preserve child-session and cleanup behavior.
+
+7. Ordinary `layer` and `PlaylistApp.start_stem_layer`
+   - Clear prior eligibility at each new attempt.
+   - Set eligibility only after successful dry-run or successful live completion.
+   - Preserve all existing layer behavior.
+
+8. `StemLayerSession`
+   - Retain complete authoritative plan metadata.
+   - Publish eligibility only through successful completion callback.
+   - Clear or leave cleared on failure, interruption, or stopped-before-success.
+
+9. Read-only status/list/load adapters
+   - Never create eligibility.
+   - Never turn a saved plan into an eligible unsaved plan.
+
+% Product constraints
+
+- Preserve exact public signatures in `<pdd-interface>`.
 - Target Python 3.13+.
-- Inspect the current implementation, its declared dependency modules, and the focused tests (`tests/test_stem_layer.py`, `tests/test_stems.py`) before changing code. This is a brownfield source prompt: working, tested behavior not contradicted here remains part of the contract.
+- Inspect current implementations and focused tests before changing code.
+- Use `brain.stem_separation` for separation.
+- Use `brain.stem_remixes` for remix persistence.
+- Use `hands.stem_layer` for saved replay.
+- Use thread-safe module/application-owned state, never route-global mutable state.
+- Preserve active collection/index semantics.
+- Preserve all behavior not contradicted here.
+- Do not remove `/api/stems/songs`.
+- Do not mutate source Tracks or global kind overrides for generated stems or remixes.
+- Do not expose stale output as usable.
+- Do not touch Mixxx during source listing, separation, remix listing, load, save, remove, or saved Plan.
+- Do not reject separation because unrelated workflows are active.
+- Do not place HTTP knowledge in planner, separation, persistence, or child-session modules.
+- Do not recommend CLI flags in browser errors.
+- Do not expose or mutate full-set plans.
+- Do not accept arbitrary client plans for persistence or replay.
 
-% Architecture detail
+% Normative decisions
 
-ROUTES registered by playlist_editor.make_handler: GET /api/stems (?kind=vocals|instrumentals&q=&refresh=1) -> PlaylistApp.stem_list (rows cached for a minute, cleared on an override); POST /api/stems/kind {track_id, kind} -> set_stem_kind (global note; the in-memory Track is updated so Curate's badge follows); GET /api/stems/beds?vocal_id= -> ranked beds; GET/POST /api/stems/layer -> status / start_stem_layer (only from a button press; refuses with 409 while a full mix or an audition plays, or for an odd count shift; dry_run plans without Mixxx); POST /api/stems/layer/stop. Uses the same control-port precedence as auditions.
+Preserve:
+
+- Pair analysis uses `brain.enrich_set.run_track_analysis`.
+- Pair analysis targets vocal, bed, and up to three full mixes from `find_siblings`.
+- Pair-analysis busy and repeated-POST behavior remains unchanged.
+- Missing tempo uses Analyze guidance.
+- Known tempo differences are allowed; movement strictly over 8% is warning-only.
+- Separation state belongs to `brain.stem_separation`.
+- Separation never touches Mixxx, analysis, planning, replay, or rendering.
+- Separation is blocked only by another separation or a tested concrete resource conflict.
+- Cache invalidation follows successful usable-output publication.
+- Current synthetic IDs are valid layer inputs; stale generated files fail before side effects.
+- Missing separation uses Make stems guidance distinct from Analyze guidance.
+- Remix eligibility is server-authoritative and transient.
+- Dry-run eligibility follows successful authoritative planning.
+- Live eligibility follows successful completion, never startup.
+- New failed/refused/malformed/stale attempts invalidate older eligibility.
+- Stored plans replay unchanged without replanning.
+- Saved Plan and Play never create save eligibility.
+
+% Verification
+
+Extend `tests/test_stems.py`, `tests/test_stem_layer.py`, and focused remix tests without weakening existing tests.
+
+Verify interface and registration:
+
+- `remixes` has the exact declared signature.
+- Existing interface signatures remain unchanged.
+- GET and POST `/api/stems/remixes` are registered.
+- `/api/stems/songs`, `/api/stems/layer`, `/api/stems/separate`, and every existing route remain registered.
+
+Verify GET remixes:
+
+- Delegates to `brain.stem_remixes.list_remixes`.
+- Preserves newest-first ordering.
+- Returns safe summaries.
+- Does not expose full plans, full-set plans, or sensitive paths.
+- Does not plan, validate replay, construct Mixxx, or play.
+- Does not alter eligibility.
+
+Verify strict POST validation:
+
+- Each action accepts only its exact key set.
+- Unknown actions and extra keys return 400 before side effects.
+- Blank/non-string names and IDs return 400.
+- Client `plan`, `path`, `success`, `fingerprint`, `mask`, and resolved-level fields are rejected.
+- `play_now` and `confirm` require exact JSON `true`.
+
+Verify eligibility lifecycle:
+
+- Successful ordinary dry-run creates eligibility only after complete planning.
+- Failed/refused/malformed/stale dry-run clears old eligibility.
+- Live start does not create eligibility.
+- Successful live completion creates eligibility.
+- Failed, interrupted, or stopped-before-success live operation leaves none.
+- A new failed attempt makes an older success unsaveable.
+- Eligibility contains complete plans and finite resolved levels.
+- Status, source listing, analysis, separation, remix listing, load, saved Plan, and saved Play do not create eligibility.
+- Eligibility access is thread-safe.
+- Direct PlaylistApp callers receive equivalent lifecycle behavior.
+
+Verify Save:
+
+- No eligible state returns 400.
+- Only the server-owned complete eligible state is saved.
+- User name is preserved according to display-name conventions.
+- Colliding names/IDs allocate unique records and never overwrite.
+- Response includes unique ID and safe summary.
+- Save does not play, stop, re-plan, modify layers, or expose full-set plans.
+
+Verify Load:
+
+- Unknown remix returns 404.
+- Stored selections, form decisions, ending, tempo mode, resolved level, and plan/display metadata are returned.
+- Load does not re-plan, validate playback, mutate the file, touch Mixxx, or alter eligibility.
+
+Verify Plan:
+
+- Unknown remix returns 404.
+- Stored plan reaches saved replay unchanged.
+- Planner and measurement functions are not called.
+- Current sources and separated material are validated before Mixxx construction.
+- Missing/stale replay inputs return 422.
+- Dry-run never plays or constructs a live child session.
+- Plain refusal details and stored metadata are preserved.
+- Success and failure do not create eligibility.
+
+Verify Play:
+
+- Missing, false, or malformed `play_now` returns 400 before side effects.
+- Unknown remix returns 404.
+- Active layer conflict returns 409.
+- Stored plan replays unchanged without planning or measuring.
+- Missing/stale replay inputs return 422 before Mixxx construction.
+- Authorization, takeover, control-port precedence, session, status, and cleanup behavior are preserved.
+- Listing, selection, loading, and planning never trigger playback.
+- Saved playback does not create eligibility.
+
+Verify Remove:
+
+- Missing, false, or malformed `confirm` returns 400 before deletion.
+- Unknown remix returns 404.
+- Only the selected remix JSON file is removed.
+- Audio, stems, caches, plans, and other remixes remain.
+- Removal does not touch playback or eligibility.
+
+Retain source/separation verification:
+
+- Source search delegates to `brain.stem_separation.list_sources`.
+- Full-song filtering, fields, classifications, ordering, path sanitization, and read-only behavior remain.
+- Separation GET remains read-only and thread-safe.
+- Separation POST strictly accepts `{track_id}`.
+- Validation precedes worker creation.
+- 400/404/409 mappings remain.
+- Separation does not touch Mixxx or unrelated workflows.
+- Successful publication precedes invalidation/completion.
+- Failed, partial, missing, and stale outputs remain excluded.
+- Ordinary records and global notes remain unchanged.
+
+Retain selected-pair analysis verification:
+
+- Exact `{vocal_id, bed_id}` payload.
+- ID validation before worker construction.
+- Correct sibling targets and missing-metadata workflow.
+- Muted BPM/key analysis and no audible playback.
+- Ordered progress, duplicate protection, busy rules, completion visibility, committed refresh/invalidation, sanitized failures, and active-collection-only writes.
+
+Retain ordinary layer verification:
+
+- All vocal-level, ending, and tempo-mode validation.
+- Validation before side effects.
+- Identical dry/live planning values.
+- Complete tempo, movement, warning, level, ending, source, separation, and mute metadata.
+- Movement over 8% remains warning-only.
+- Distinct analysis and separation guidance.
+- Dry runs do not touch Mixxx.
+- Existing mix/audition conflicts, odd count-shift refusal, button-only start, control-port precedence, status, and stop behavior remain.
+- The complete plan reaches `StemLayerSession`.
+- No adapter reconstructs a reduced plan.
+- All existing focused tests continue to pass.

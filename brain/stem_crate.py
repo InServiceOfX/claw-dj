@@ -101,8 +101,14 @@ def _row(record: dict, kind: dict, mixxx: dict | None) -> dict[str, Any]:
 
 
 def scan(index_path: Path | None = None, *, mixxx_db: Path | None = None,
-         with_mixxx: bool = True) -> list[dict[str, Any]]:
-    """Every available vocals-only / instrumental-only track (and overrides)."""
+         with_mixxx: bool = True, separated=None) -> list[dict[str, Any]]:
+    """Every available vocals-only / instrumental-only track (and overrides).
+
+    A full song with current separated stems (brain.stem_separation) adds two
+    read-only rows marked `separated`, each with its own id: its vocal among
+    the vocals and its instrumental among the instrumentals. `separated`
+    (() -> {track_id: record}) is injectable.
+    """
     clause = " OR ".join(
         "lower(title) LIKE ? OR lower(track_id) LIKE ? OR lower(dj_notes) LIKE ? OR lower(album) LIKE ?"
         for _ in _PREFILTER
@@ -123,8 +129,60 @@ def scan(index_path: Path | None = None, *, mixxx_db: Path | None = None,
         if kind["kind"] != "full_mix" or kind["source"] == "override":
             stems.append((record, kind))
     analysis = _mixxx_analysis([r["track_id"] for r, _ in stems], mixxx_db) if with_mixxx else {}
-    rows = [_row(record, kind, analysis.get(record["track_id"])) for record, kind in stems]
+    rows = [{**_row(record, kind, analysis.get(record["track_id"])), "separated": False} for record, kind in stems]
+    rows += _separated_rows(index_path, mixxx_db, with_mixxx, separated)
     rows.sort(key=lambda row: (row["artist"].strip().casefold(), row["title"].strip().casefold(), row["track_id"]))
+    return rows
+
+
+_COLUMNS = "track_id, title, artist, album, genre, duration_seconds, bpm, key, dj_notes"
+
+
+def _separated_rows(index_path: Path | None, mixxx_db: Path | None, with_mixxx: bool, records=None) -> list[dict[str, Any]]:
+    """Two read-only rows per song with current stems: its vocal and its instrumental.
+
+    Each has its own id (never the song's), names its source song and stem file,
+    and inherits BPM, key and length from the song: the parts are sample-aligned
+    with it, so nothing is analyzed again. `records` (() -> {track_id: record})
+    is injectable; by default it is the separation cache.
+    """
+    from brain import stem_separation
+
+    try:
+        made = (records or stem_separation.current_records)() or {}
+    except OSError:
+        return []
+    if not made:
+        return []
+    sources = []
+    with closing(library_index.connect(_index(index_path))) as db:
+        for track_id, record in made.items():
+            row = db.execute(f"SELECT {_COLUMNS} FROM tracks WHERE available = 1 AND track_id = ?", (track_id,)).fetchone()
+            if row is not None:
+                sources.append((dict(row), record))
+    analysis = _mixxx_analysis([source["track_id"] for source, _ in sources], mixxx_db) if with_mixxx else {}
+    rows = []
+    for source, record in sources:
+        loudness = record.get("loudness_db") or {}
+        for role in stem_separation.ROLES:
+            part = "vocals" if role == "vocal" else "instrumental"
+            kind = {"kind": stem_separation.ROLE_KINDS[role], "source": "separated",
+                    "evidence": f"{role} separated from the full song ({record.get('model') or 'separator'})"}
+            row = _row(source, kind, analysis.get(source["track_id"]))
+            rows.append({
+                **row,
+                "track_id": stem_separation.synthetic_id(source["track_id"], role, record["key"]),
+                "source_track_id": source["track_id"], "separated": True, "separated_role": role,
+                "role_label": "separated vocal" if role == "vocal" else "separated instrumental",
+                "stem_file": record["stem_file"], "stem_mask": stem_separation.stem_mask(role),
+                "source_fingerprint": record["source_fingerprint"], "cache_key": record["key"],
+                "separation_model": record.get("model"), "source_offset_seconds": 0,
+                "part_loudness_db": loudness.get(part), "instrumental_loudness_db": loudness.get("instrumental"),
+                "mix_loudness_db": loudness.get("mix"),
+                # inherited from the song, never measured on the part
+                "timing_source": "source_song", "beat_map_source": "source_song", "snare_source": "source_song",
+                "duration_source": "source_song",
+            })
     return rows
 
 
@@ -163,6 +221,10 @@ def set_track_kind(track_id: str, kind: str, index_path: Path | None = None) -> 
     `auto` removes the override so the name rules decide again. Other note
     text is preserved. Returns the new classification.
     """
+    from brain import stem_separation
+
+    if stem_separation.is_synthetic(track_id):      # before any database write
+        raise ValueError("a separated part has no track type of its own; set the type on the full song")
     kind = KIND_ALIASES.get(kind.lower(), kind.lower())
     if kind not in KINDS and kind != "auto":
         raise ValueError(f"kind must be one of {', '.join(KINDS)} or auto")
@@ -192,7 +254,9 @@ def suggest_beds(vocal: dict, rows: list[dict], *, limit: int = 10) -> list[dict
             continue
         bpm_score, bpm_reason = bpm_compatibility(vocal.get("bpm"), bed.get("bpm"))
         key_score, key_reason = key_compatibility(vocal.get("key"), bed.get("key"))
-        same_song = bool(vocal_core) and vocal_core == core_title(bed.get("title") or "")
+        source = vocal.get("source_track_id") or vocal["track_id"]
+        same_song = (source == (bed.get("source_track_id") or bed["track_id"])
+                     or (bool(vocal_core) and vocal_core == core_title(bed.get("title") or "")))
         score = bpm_score * 3.0 + key_score * 2.0 + (0.0 if same_song else 0.5)
         ranked.append({
             **bed,

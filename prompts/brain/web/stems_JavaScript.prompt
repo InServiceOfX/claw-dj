@@ -1,0 +1,923 @@
+<pdd-reason>The existing Stems page needs browser-owned analysis, tempo-matching, vocal-level and ending controls for the selected vocal and instrumental.</pdd-reason>
+<pdd-interface>
+{
+  "type": "component",
+  "component": {
+    "props": [
+      {
+        "name": "vocalId",
+        "type": "string",
+        "required": true
+      },
+      {
+        "name": "bedId",
+        "type": "string",
+        "required": true
+      }
+    ],
+    "emits": [
+      "separationstart",
+      "separationprogress",
+      "separationcomplete",
+      "analysisstart",
+      "analysisprogress",
+      "analysiscomplete",
+      "layerstart",
+      "layerstop",
+      "dryrun",
+      "remixsave",
+      "remixload",
+      "remixremove",
+      "remixplan",
+      "remixplay"
+    ],
+    "dataSources": [
+      {
+        "kind": "api",
+        "source": "/api/stems",
+        "method": "GET",
+        "description": "Vocal and instrumental lists including separated cache entries"
+      },
+      {
+        "kind": "api",
+        "source": "/api/stems/sources",
+        "method": "GET",
+        "description": "Search available full songs and report current or stale stems"
+      },
+      {
+        "kind": "api",
+        "source": "/api/stems/separate",
+        "method": "GET",
+        "description": "Single background separation status and ordered progress"
+      },
+      {
+        "kind": "api",
+        "source": "/api/stems/separate",
+        "method": "POST",
+        "description": "Make stems for an explicitly selected full song"
+      },
+      {
+        "kind": "api",
+        "source": "/api/stems/analyze",
+        "method": "GET",
+        "description": "Analysis status and ordered progress lines"
+      },
+      {
+        "kind": "api",
+        "source": "/api/stems/analyze",
+        "method": "POST",
+        "description": "Analyze and enrich the selected pair and related vocal-song full mixes"
+      },
+      {
+        "kind": "api",
+        "source": "/api/stems/layer",
+        "method": "GET"
+      },
+      {
+        "kind": "api",
+        "source": "/api/stems/layer",
+        "method": "POST"
+      },
+      {
+        "kind": "api",
+        "source": "/api/stems/layer/stop",
+        "method": "POST"
+      },
+      {
+        "kind": "api",
+        "source": "/api/stems/remixes",
+        "method": "GET",
+        "description": "Saved remixes newest first"
+      },
+      {
+        "kind": "api",
+        "source": "/api/stems/remixes",
+        "method": "POST",
+        "description": "Save the last successful layer or load, dry-run, explicitly play, or confirm removal of a saved remix"
+      }
+    ]
+  }
+}
+</pdd-interface>
+<pdd-dependency>brain/api/api_stems_Python.prompt</pdd-dependency>
+
+<include>prompts/brain/api/api_stems_Python.prompt</include>
+
+% You are implementing the Stems browser integration described by `brain/web/stems_JavaScript.prompt`.
+
+## Role
+
+Implement the Vanilla JavaScript ES-module helpers and the smallest necessary existing-page integration changes for the Stems page.
+
+Preserve all existing selected-pair analysis, analysis polling, source search, ahead-of-playback separation, separation polling, tempo policy, signed vocal level, ending, ordinary dry-run, explicit live-start, stop, planner result, warnings, error handling, refresh, accessibility, and playback-safety behavior.
+
+Add safe saving, listing, loading, planning, explicitly authorized playback, and removal of saved remixes. Saved remix actions must use backend-stored plans. Never reconstruct a saved plan from current form state, and never include saved full-set plans in the Saved remixes list.
+
+Use plain user-facing language. Do not expose subprocesses, implementation details, command-line commands or flags, internal cache paths, fingerprints, stack traces, transport dumps, raw responses, or advice such as `--vocal-bpm`.
+
+Never describe separation as real-time. Never describe generated stems as a mix, demo, recording, or finished render.
+
+## Inputs And Outputs
+
+Inputs:
+
+- `vocalId`: the stable identifier of the currently selected vocal track.
+- `bedId`: the stable identifier of the currently selected instrumental track.
+- Existing form state owned by the page, including vocal start, instrumental-only bars, count shift, vocal level, ending, tempo mode, selected source, analysis state, separation state, live-play authorization, and planner display.
+- Saved-remix records and action responses supplied by `/api/stems/remixes`.
+
+Outputs:
+
+- Updated accessible Stems-page controls and displays.
+- Existing analysis, separation, dry-run, layer, and stop events.
+- `remixsave`, `remixload`, `remixremove`, `remixplan`, and `remixplay` events emitted only after successful corresponding server actions.
+- No automatic playback, planning, analysis, separation, save, load, or removal from rendering, initialization, focus, selection, or list refresh.
+
+## Required Existing Architecture
+
+Preserve the repository's established architecture:
+
+- `brain/web/stems.js` remains a small module of pure helpers imported by the existing page script.
+- `brain/web/stem_crate.js` owns Stems-list loading, vocal and instrumental selections, source searching, selected full-source state, analysis polling, separation polling, saved-remix requests and state, request generations, event dispatch, dry-run, live-start, stop, list refresh, form restoration, and all interactions.
+- `brain/web/playlist.html` owns the concrete controls and accessible regions.
+- Make only the smallest necessary caller and markup changes.
+- Do not turn `brain/web/stems.js` into a component, persistence client, request client, polling owner, playback controller, saved-remix controller, or general page controller.
+- Pure helpers must not initiate fetches, mutate unrelated page state, persist remixes, dispatch events, start jobs, or start playback.
+- Keep the existing dependency and include arrangement exactly once.
+
+Existing helper contracts remain stable:
+
+- `layerChoices`
+- `parseLevel`
+- `rememberLevel`
+- `restoreLevel`
+- `resolvedSummary`
+- `needsAnalysis`
+- existing source-state, separation-line, song-action, and missing-stems helpers
+
+If a helper is extended or a new pure remix helper is introduced, explicitly update each named `stem_crate.js` consumer to use its documented return value. Do not move persistence, list ownership, request generations, event dispatch, form restoration, or playback into the helper module.
+
+## Concrete Controls
+
+Retain the existing controls:
+
+- `stem-vocal-level`
+- `stem-vocal-level-auto`
+- `stem-ending`
+- `stem-tempo-mode`
+- `stem-analyze`
+- established dry-run, explicit live-start, `Play in Mixxx now` confirmation, and stop controls
+- full-song search, selected-source, single Make stems action, and separation progress/error controls
+
+Add only the necessary concrete markup for:
+
+- one accessibly labeled editable remix-name field or prompt;
+- exactly one `Save this remix` action;
+- a labeled Saved remixes region;
+- per-remix `Play`, `Plan`, `Load`, and `Remove` controls;
+- a nonurgent polite saved-remix status/error region.
+
+Do not create duplicate Save, Make stems, Analyze, live authorization, or stop controls.
+
+## Event Contract
+
+Preserve the established purpose of:
+
+- `analysisstart`
+- `analysisprogress`
+- `analysiscomplete`
+- `separationstart`
+- `separationprogress`
+- `separationcomplete`
+- `layerstart`
+- `layerstop`
+- `dryrun`
+
+Add:
+
+- `remixsave`: emit only after the server successfully saves a remix; include the stable returned remix ID and collision-resolved returned name.
+- `remixload`: emit only after a successful load response has been fully restored into the form; include the stable remix ID and safe returned identity information.
+- `remixremove`: emit only after confirmed server removal succeeds; include the removed stable remix ID.
+- `remixplan`: emit only after a successful authoritative stored-plan dry run; include the stable remix ID and safe authoritative result information.
+- `remixplay`: emit only when the server accepts the explicitly authorized saved-remix live action according to existing live-start event semantics.
+
+Do not emit remix success events for cancellation, client validation failure, HTTP `400`, `409`, or `422`, transport failure, malformed response, stale response, superseded request, interrupted operation, or unsuccessful server result.
+
+## Saved Remix List
+
+Fetch:
+
+`GET /api/stems/remixes`
+
+during appropriate Stems-page initialization. This request is independent of analysis and separation initialization and must not start any operation.
+
+Requirements:
+
+- Preserve backend newest-first order exactly; do not resort in JavaScript.
+- Render only records the backend identifies as saved remixes.
+- Never include records identified by authoritative type/kind fields as saved full-set plans.
+- Do not infer record type from names, labels, paths, or free-form metadata.
+- Render names, source labels, and metadata with `textContent` or equivalent text-only APIs.
+- Rendering, replacing, focusing, or selecting a row must not automatically Play, Plan, Load, Remove, save, dry-run, analyze, separate, stop, or start playback.
+- Require explicit activation of each row action.
+- Preserve keyboard access and logical focus across refreshes.
+- After removal, move focus predictably to the next remaining row, previous row, or the Saved remixes region without activating anything.
+- Preserve the backend list if a newer list request fails; show a sanitized nonurgent error instead of clearing valid rows.
+- Refresh the list after successful save and successful removal.
+
+Use a remix-list-specific monotonically increasing generation or cancellation token:
+
+- Only the latest active generation may replace list state.
+- Ignore stale responses and stale errors.
+- A stale response must not modify rows, focus, form state, Save eligibility, planner output, playback status, controls, or events.
+- Invalidate the generation during teardown.
+- Do not automatically retry indefinitely.
+- On list failure, retain the last valid list, show a sanitized polite error, and wait for later initialization, a successful save/remove refresh, or an explicit refresh action.
+
+Saved-remix list updates must preserve:
+
+- current vocal and instrumental selections;
+- selected full source and source-search state;
+- tempo mode;
+- vocal-level field, including blank state;
+- remembered vocal level;
+- ending;
+- vocal start;
+- instrumental-only bars;
+- count shift;
+- analysis status and progress;
+- separation status and progress;
+- last valid planner display;
+- playback status;
+- current Save eligibility and edited remix name, except where a successful save deliberately updates the displayed saved identity.
+
+## Save Eligibility
+
+Maintain explicit client-side Save eligibility while treating the server as authoritative.
+
+Initially, Save is disabled.
+
+Enable Save only after:
+
+- the page's latest ordinary dry-run completes successfully; or
+- an explicitly initiated live layer completes successfully according to the established live lifecycle.
+
+Do not enable Save merely because:
+
+- the page initialized;
+- a prior planner display exists;
+- a saved remix was listed, loaded, planned, or played;
+- analysis or separation completed;
+- a request was submitted but has not succeeded;
+- a live operation was accepted but later failed or was interrupted;
+- current fields appear valid.
+
+Clear eligibility after:
+
+- an ordinary dry-run fails or is refused;
+- live-start fails or is refused;
+- an in-progress live operation is interrupted or ends unsuccessfully;
+- a corresponding response is malformed;
+- the latest qualifying operation is superseded or cancelled.
+
+A server `400` response to Save is authoritative even if the client believed Save was enabled. On `400`:
+
+- do not emit `remixsave`;
+- do not claim the remix was saved;
+- clear eligibility when the response indicates the qualifying success is unavailable;
+- show a sanitized plain-language polite error;
+- do not retry automatically or start another operation.
+
+Make the disabled reason understandable to keyboard and assistive-technology users.
+
+## Remix Name
+
+After a qualifying ordinary dry-run or completed live layer:
+
+- Propose `<vocal title> over <instrumental title>` using the currently resolved display titles.
+- Put the proposal in the editable name control.
+- Allow the user to replace or edit it before saving.
+- Treat backend titles as text, never HTML.
+- Do not overwrite an actively edited name due solely to list refresh, analysis progress, separation progress, source search, or unrelated rerender.
+- Validate only the public name requirements established by the API.
+- The server-returned name is authoritative after save, including any collision suffix.
+
+## Save Action
+
+On explicit activation of `Save this remix`:
+
+1. Verify client eligibility and a valid editable name.
+2. Guard against double submission while the save request is in flight.
+3. POST to `/api/stems/remixes` with exactly:
+
+```json
+{
+  "action": "save",
+  "name": "<edited remix name>"
+}
+```
+
+4. Never send plan data, current form values, vocal or bed IDs, masks, lane fields, fingerprints, cache paths, source paths, success flags, resolved metadata, analysis data, separation data, planner output, or playback state.
+5. Treat server eligibility and validation as authoritative.
+6. On success, render the unique returned ID and collision-resolved returned name as text.
+7. Emit `remixsave` only after successful response validation.
+8. Refresh the saved-remix list through the generation-guarded list path.
+
+Saving must not start playback, planning, dry-run, analysis, separation, stop, or audio rendering.
+
+## Load Action
+
+On explicit Load activation, POST to `/api/stems/remixes` with only:
+
+```json
+{
+  "action": "load",
+  "remix_id": "<stable saved remix identifier>"
+}
+```
+
+Do not include current form values or labels.
+
+After a successful authoritative response, restore exactly the backend values for:
+
+- vocal ID;
+- instrumental ID;
+- vocal start;
+- instrumental-only bars;
+- count shift;
+- ending;
+- tempo mode;
+- resolved numeric vocal level.
+
+Restoration requirements:
+
+- Use backend stable IDs rather than labels.
+- Preserve exact numeric zero, positive, and negative vocal levels.
+- Never convert missing, omitted, blank, or null vocal level to zero.
+- Missing/null level restores the field as blank and planner-selected.
+- Do not use truthiness checks for numeric fields where zero is valid.
+- Restore only supported ending and tempo values; malformed responses fail safely without partial silent substitution.
+- Do not silently select the first vocal or instrumental.
+- If a saved ID is unavailable in current lists, leave that selection absent and show an explicit missing-selection state naming the unavailable role safely.
+- Do not silently choose a replacement.
+- Load changes only fields explicitly returned for restoration.
+- Preserve selected full source, source search, analysis state, separation state, existing playback status, and unrelated page state.
+- Loading must not modify the saved file.
+- Loading must not automatically plan, dry-run, play, analyze, separate, stop, or render audio.
+- Emit `remixload` only after all valid returned values have been restored successfully.
+
+Editing fields after Load changes only current page state and must never mutate the saved remix unless a later explicit eligible Save succeeds.
+
+## Plan Saved Remix
+
+On explicit Plan activation, POST to `/api/stems/remixes` with exactly:
+
+```json
+{
+  "action": "plan",
+  "remix_id": "<stable saved remix identifier>"
+}
+```
+
+Requirements:
+
+- Treat this as a dry run of the unchanged backend-stored plan.
+- Do not send current vocal, instrumental, level, timing, ending, tempo, masks, lane state, or reconstructed plan data.
+- Render authoritative output through the existing planner-result presentation.
+- Do not copy current form values over the stored plan.
+- Do not mutate the saved remix.
+- Do not start playback.
+- Do not grant ordinary Save eligibility merely because stored-remix planning succeeded.
+- Show missing-source and stale-stems refusals plainly in the polite status region.
+- Preserve the last valid planner display when planning fails.
+- Use the planner-request generation guard so stale saved-plan responses cannot overwrite newer ordinary or saved planner output.
+- Emit `remixplan` only after a successful authoritative response is accepted and rendered.
+
+## Play Saved Remix
+
+Reuse the existing `Play in Mixxx now` checkbox and confirmation behavior. Do not add a weaker or separate saved-remix authorization.
+
+Without the checkbox selected:
+
+- send no request;
+- display exactly `Not started`;
+- preserve the existing outlined confirmation behavior;
+- start no playback;
+- emit no `remixplay`.
+
+With explicit authorization, POST to `/api/stems/remixes` with exactly:
+
+```json
+{
+  "action": "play",
+  "remix_id": "<stable saved remix identifier>",
+  "play_now": true
+}
+```
+
+Requirements:
+
+- Do not send current form values, labels, reconstructed plans, recomputed masks, lane fields, fingerprints, paths, planner output, or success flags.
+- The server-stored plan is authoritative.
+- Render an HTTP `409` operation conflict plainly and nonurgently.
+- Render an HTTP `422` missing-source or stale-stems replay refusal plainly and nonurgently.
+- Do not retry automatically after `409`, `422`, transport failure, or any refusal.
+- Do not automatically run analysis, separation, Plan, ordinary dry-run, stop, or another Play.
+- Emit `remixplay` only when the server accepts the explicitly authorized live action according to existing live-start event semantics.
+- A refused or interrupted replay must not become Save-eligible.
+
+## Remove Saved Remix
+
+On explicit Remove activation:
+
+1. Request explicit user confirmation naming the selected remix safely.
+2. If the user cancels, send no request and emit no event.
+3. If confirmed, POST exactly:
+
+```json
+{
+  "action": "remove",
+  "remix_id": "<stable saved remix identifier>",
+  "confirm": true
+}
+```
+
+4. Do not optimistically remove the row before server success.
+5. After success, remove the row safely or invoke the generation-guarded list refresh.
+6. Preserve current vocal and instrumental selections unless independently invalid for another reason.
+7. Preserve all unrelated page state and Save eligibility.
+8. Emit `remixremove` only after successful authoritative removal.
+
+Removal must not start playback, planning, dry-run, analysis, separation, stop, or audio rendering.
+
+## Existing Selected-Pair Analysis
+
+Retain the existing analysis workflow in full:
+
+- Render exactly one Analyze button for the selected vocal and instrumental.
+- Explain that Analyze fills missing analysis and may include related full mixes.
+- Enable Analyze only when both selections exist and neither a start request nor authoritative running analysis disables it.
+- POST exactly `{ vocal_id, bed_id }` to `/api/stems/analyze`.
+- Do not include tempo, vocal level, ending, source, separation, remix, Save eligibility, display, or unrelated fields.
+- Guard duplicate starts and emit `analysisstart` with the stable submitted pair.
+- Initialize with `GET /api/stems/analyze`.
+- Poll only while authoritative status is `running`, without overlapping requests.
+- Use an analysis-specific generation independent of separation, remix-list, and planner generations.
+- Reconcile ordered accumulated progress without globally deduplicating equal text.
+- Emit `analysisprogress` only when normalized status or ordered progress changes.
+- Retry transient status failures at most three consecutive times, resetting the count after every successful response.
+- After the third consecutive failure, stop, show a sanitized nonurgent error, and wait for later explicit action or initialization.
+- Emit `analysiscomplete` once per successful authoritative cycle.
+- Refresh both Stems lists through the established path after success and cache invalidation.
+- Never treat failed, malformed, stale, or superseded analysis as successful.
+- Analysis must not modify source selection, separation state, remix list, Save eligibility, remix name, tempo, level, ending, planner display, or playback.
+- Analysis completion must not trigger dry-run, live-start, save, remix actions, separation, or playback.
+
+## Full-Song Source Search And Selection
+
+Retain the full-song chooser using:
+
+`GET /api/stems/sources?q=<search text>`
+
+Requirements:
+
+- Search only from explicit source-search interaction.
+- Send only `q` and source-search-only parameters required by the API.
+- Render backend artist, title, state, and errors as text.
+- Distinguish authoritative `current`, `missing`, `stale`, and `running`.
+- Never infer state from display text.
+- Never silently select a result.
+- Require explicit source activation.
+- Preserve a selected source only while the same stable source remains valid.
+- Show an explicit missing-selection state when it becomes unavailable.
+- Use request generations so stale search responses cannot replace newer results.
+- Preserve vocal, bed, tempo, level, remembered level, ending, timing controls, analysis, separation, remix list, Save eligibility, edited remix name, planner display, and playback.
+- Search and selection must not start analysis, separation, remix actions, dry-run, live-start, stop, rendering, or playback.
+
+## Make Stems And Separation
+
+Retain exactly one `Make stems` action for an explicitly selected valid source. Explain that separation is ahead-of-playback processing and may take time.
+
+Enable it only when a valid source is explicitly selected, no separation POST is in flight, and authoritative separation is not running.
+
+POST exactly:
+
+```json
+{
+  "track_id": "<selected track identifier>"
+}
+```
+
+Do not include artist, title, state, vocal/bed IDs, tempo, level, ending, layer fields, analysis fields, remix fields, Save eligibility, or display state.
+
+Emit `separationstart` only after explicit activation. Never automatically separate from missing-stems guidance.
+
+Initialize independently with `GET /api/stems/separate`.
+
+Separation polling requirements:
+
+- Poll only while authoritative status is `running`.
+- Never overlap status GETs.
+- Schedule the next GET only after the prior request settles.
+- Use a separation-specific generation.
+- Ignore stale timers and responses.
+- Cancel timers and invalidate the generation on teardown.
+- Do not impose a maximum while successful responses continue reporting `running`.
+- Reconcile ordered accumulated progress snapshots by position/common prefix.
+- Preserve identical text at distinct positions.
+- Replace corrected or truncated snapshots.
+- Emit `separationprogress` only when normalized status or ordered progress changes.
+- Retry at most three consecutive transient failures.
+- Reset failure count after every successful status response.
+- After the third consecutive failure, stop and show a sanitized polite error; wait for later initialization or explicit action.
+- Emit `separationcomplete` once per successful authoritative cycle.
+- Refresh both Stems lists through the established path after successful completion and cache invalidation.
+- Never complete or refresh as successful for stale, failed, malformed, detached, or superseded cycles.
+
+Separation must preserve analysis, remix list, Save eligibility, remix name, controls, planner display, and playback, and must never trigger remix actions, dry-run, live-start, or playback.
+
+## List Refresh And Provenance
+
+Retain the established dual-list refresh path.
+
+During refresh:
+
+- Preserve vocal and bed IDs only if still available.
+- Leave unavailable selections absent; never choose replacements silently.
+- Preserve source selection when valid.
+- Preserve tempo, level including blank state, remembered level, ending, timing controls, analysis, separation, remix list, Save eligibility, edited remix name, planner display, and playback status.
+- Use the existing sanitized refresh-error path.
+- Do not claim stems are visible after refresh failure.
+- Do not submit another operation.
+
+Use authoritative provenance:
+
+- Generated rows show the exact label `separated`.
+- Distinguish studio acapellas from generated vocal parts.
+- Distinguish studio instrumentals from generated instrumental parts.
+- Do not rely only on color.
+- Use backend role and provenance fields, not inferred names, paths, extensions, or labels.
+- Render source-song information as text when supplied.
+
+## Missing-Stems And Missing-Analysis Guidance
+
+Keep the guidance paths separate.
+
+For structured missing-stems responses:
+
+- Explain that stems must be made before a full song can be used as the requested vocal part.
+- Identify or focus the existing single Make stems action.
+- Do not create a second button, auto-select a replacement source, or auto-start separation.
+- Do not retry dry-run, live-start, remix Plan, or remix Play automatically.
+
+For structured `analyze_action` responses:
+
+- Identify or focus the existing Analyze button.
+- Do not create another Analyze control.
+- Do not POST analysis automatically.
+- Do not retry dry-run or live-start automatically.
+
+Guidance must preserve all current state, including remix list, Save eligibility, and edited remix name, except that a failed/refused ordinary dry-run or live attempt clears Save eligibility as required.
+
+## Vocal Level, Tempo, Ending, And Layer Requests
+
+Retain signed vocal-relative-to-instrumental dB behavior:
+
+- Accept only finite numeric values when nonblank.
+- Preserve positive, negative, and exact zero.
+- Never convert blank, whitespace, missing, or null to zero.
+- Normalize blank to `vocal_level_db: null`.
+- Save only the last submitted finite numeric preference in localStorage.
+- Clearing removes the remembered value and clears the field without submitting zero.
+- Ordinary dry-run and live-start use the same parser and shared request builder.
+- Remix Save, List, Load, Plan, Play, and Remove must not use or spread the layer builder.
+
+Retain exactly three tempo choices:
+
+- `match_vocal`
+- `match_instrumental`
+- `compromise`
+
+Default to `match_vocal` only for initial or malformed state. Preserve a valid non-default selection across unrelated updates. Do not calculate authoritative tempo folding, midpoint, movement, warnings, or planner outcomes in JavaScript.
+
+Retain exactly two endings:
+
+- `fade_after_vocal`
+- `play_out`
+
+Default to `fade_after_vocal`. Preserve ending across unrelated updates.
+
+Ordinary dry-run and live-start must continue producing identical normalized `vocal_level_db`, `ending`, and `tempo_mode` for identical visible state.
+
+Analysis, source search, separation, saved-remix actions, list requests, list refreshes, and stop must not spread the layer request builder.
+
+## Authoritative Planner Presentation
+
+Retain rendering of backend-supplied:
+
+- selected/resolved tempo policy;
+- vocal and instrumental source BPMs;
+- playback BPMs;
+- signed movement percentages;
+- warnings;
+- resolved vocal level and source;
+- selected/resolved ending;
+- `separated` label where supplied;
+- source song;
+- vocal/instrumental role;
+- retained Mixxx lanes;
+- muted Mixxx lanes.
+
+Treat backend values as authoritative. Do not recalculate or infer masks, tempos, movement, warnings, policy, or source timing.
+
+Use text-only APIs. Keep movement warnings visible and nonblocking. Rendering must not claim quality or safety and must not start playback.
+
+Use a planner-request generation guard shared by ordinary planner-result ownership and saved-remix Plan display:
+
+- A newer ordinary dry-run, live-start plan, or saved-remix Plan supersedes older planner-display responses.
+- Stale responses cannot overwrite planner output or alter controls, selections, source state, Save eligibility, remix name/list, analysis, separation, events, or playback.
+- On planner failure, retain the last valid planner display.
+
+## Explicit Caller Adaptations
+
+Update these concrete `brain/web/stem_crate.js` call sites:
+
+1. Page initialization
+   - Start analysis-status GET.
+   - Independently start separation-status GET.
+   - Independently fetch the saved-remix list.
+   - Do not POST jobs or start playback.
+
+2. Ordinary dry-run request handler
+   - Continue using the shared layer builder.
+   - Preserve exact existing request fields and no-playback behavior.
+   - Do not call saved-remix endpoints.
+
+3. Ordinary dry-run success handler
+   - Render the authoritative plan.
+   - Mark Save eligible.
+   - Propose `<vocal title> over <instrumental title>`.
+   - Do not automatically save or play.
+
+4. Ordinary dry-run failure/refusal handler
+   - Clear Save eligibility.
+   - Preserve the last valid planner display.
+   - Continue distinguishing analysis from missing-stems guidance.
+   - Do not automatically start another operation.
+
+5. Live-start request handler
+   - Continue using the shared layer builder and explicit confirmation.
+   - Preserve existing live-start and playback path.
+   - Do not call saved-remix endpoints.
+
+6. Live completion handler
+   - Set Save eligibility only after successful live-layer completion.
+   - Propose the editable name.
+   - Do not automatically save.
+
+7. Live failure/refusal/interruption handler
+   - Clear Save eligibility.
+   - Preserve existing sanitized handling.
+   - Do not retry or start another operation.
+
+8. Remix-list request/success handler
+   - GET `/api/stems/remixes`.
+   - Verify the dedicated generation.
+   - Preserve backend order and exclude authoritative full-set records.
+   - Render text safely without activating actions.
+
+9. Remix-list failure handler
+   - Verify the generation.
+   - Retain the last valid list.
+   - Show a polite sanitized error.
+   - Do not retry automatically or alter unrelated state.
+
+10. Save handler
+    - Require eligibility and explicit activation.
+    - POST exactly `action` and `name`.
+    - Handle server `400` authoritatively.
+    - Render returned ID/name, emit `remixsave`, and refresh the list only after success.
+
+11. Load handler
+    - POST only `action` and `remix_id`.
+    - Restore every documented returned field exactly.
+    - Check numeric field presence explicitly so zero survives.
+    - Show missing vocal/bed selections without replacement.
+    - Emit `remixload` only after successful restoration.
+
+12. Saved-remix Plan handler
+    - POST only `action` and `remix_id`.
+    - Use the planner generation.
+    - Render the stored authoritative plan without playback.
+    - Emit `remixplan` only after success.
+
+13. Saved-remix Play handler
+    - Check the existing `Play in Mixxx now` authorization before requesting.
+    - Without it, send nothing, show `Not started`, and outline the confirmation box.
+    - With it, send only `action`, `remix_id`, and `play_now: true`.
+    - Render `409` and `422` safely without retry.
+    - Emit `remixplay` only after accepted explicit live action.
+
+14. Remove handler
+    - Request explicit confirmation.
+    - Send nothing on cancellation.
+    - Send only `action`, `remix_id`, and `confirm: true` after confirmation.
+    - Update or refresh the list and emit `remixremove` only after success.
+
+15. Planner response renderer
+    - Accept ordinary and saved-remix authoritative results through the existing display path.
+    - Never infer or reconstruct saved plans.
+    - Never start playback merely by rendering.
+
+16. Vocal-selection restoration caller
+    - Use the loaded backend vocal ID.
+    - Preserve it only if available.
+    - Otherwise render explicit missing-vocal state without replacement.
+
+17. Bed-selection restoration caller
+    - Use the loaded backend instrumental ID.
+    - Preserve it only if available.
+    - Otherwise render explicit missing-instrumental state without replacement.
+
+18. Timing, ending, tempo, and level restoration caller
+    - Restore vocal start, instrumental-only bars, count shift, ending, tempo mode, and resolved level from explicit returned fields.
+    - Preserve exact zero and negative values.
+    - Keep missing/null level blank.
+
+19. Analysis handlers
+    - Preserve exact existing payloads, generations, retries, events, and refresh behavior.
+    - Do not read or mutate saved-remix state or Save eligibility except ordinary attempt failures handled by their own callers.
+
+20. Separation handlers
+    - Preserve exact existing payloads, generations, retries, events, and refresh behavior.
+    - Do not read or mutate saved-remix state or Save eligibility.
+
+21. Stop handler
+    - Preserve existing request and event behavior.
+    - Do not condition stop on remix selection, Save eligibility, source, analysis, separation, or tempo.
+
+22. Teardown handler
+    - Invalidate analysis, separation, source-search, remix-list, mutation, and planner generations as applicable.
+    - Cancel existing timers.
+    - Ensure late responses cannot update detached UI or emit events.
+
+## Playback Safety
+
+Only these explicitly authorized paths may begin live playback:
+
+- the established ordinary live-start action after existing confirmation;
+- saved-remix Play after the same `Play in Mixxx now` authorization and server acceptance.
+
+The following must never start playback:
+
+- initialization;
+- list fetch or rendering;
+- remix row focus or selection;
+- Save, Load, Plan, or Remove;
+- removal confirmation cancellation;
+- source search or selection;
+- separation;
+- analysis;
+- ordinary dry-run;
+- planner rendering;
+- warnings;
+- errors;
+- control edits;
+- refresh;
+- stale responses.
+
+Saved-remix Plan is always non-playing. Load never implies Plan or Play. Saving never implies Play. Removal never stops or starts playback unless existing independent stop behavior is explicitly activated.
+
+## Accessibility And Sanitization
+
+- Label the remix-name field, Save action, Saved remixes region, every per-row action, and remix status region.
+- Expose disabled and busy Save state accessibly.
+- Use keyboard-operable native controls.
+- Preserve logical focus after list refresh and removal.
+- Focusing or selecting never activates an action.
+- Use a polite live region for successful saved names, replay refusals, conflicts, removal status, and sanitized recoverable errors.
+- Render names, metadata, source labels, errors, conflicts, and refusals with `textContent` or equivalent text-only APIs.
+- Never insert backend content as HTML.
+- Never expose internal paths, cache details, commands, flags, stack traces, sensitive URLs, raw response bodies, or transport internals.
+
+## Browser And Static Verification
+
+Add or update focused tests, primarily `tests/browser/stems_page.cjs`, with every request mocked.
+
+Retain all existing tests for analysis, separation, source search, exact payloads, retries, stale-response suppression, ordered progress, dual-list refresh, provenance, selection preservation, tempo modes, vocal-level parsing and storage, ending, shared ordinary layer requests, authoritative planner rendering, guidance, dry-run safety, explicit live-start gating, stop, and no playback from non-live paths.
+
+Add tests verifying:
+
+### Initialization And List
+
+- Initialization sends `GET /api/stems/remixes`.
+- Initialization does not start any operation.
+- Backend newest-first order is preserved.
+- Saved full-set plans are excluded using authoritative type fields.
+- Rendering and selection perform no automatic action.
+- Stale list responses cannot replace newer results.
+- A failed refresh retains the last valid list.
+- Backend names and metadata render as text, not HTML.
+
+### Save Eligibility And Save
+
+- Save is disabled before a qualifying success.
+- Successful ordinary dry-run enables Save.
+- Successful completed live play enables Save.
+- Failed, refused, interrupted, and unsuccessful attempts clear eligibility.
+- An accepted but incomplete live operation does not enable Save.
+- Proposed names use `<vocal title> over <instrumental title>`.
+- Names remain editable.
+- Save sends exactly `{ action: "save", name }`.
+- Save sends no plan, form values, masks, paths, fingerprints, success flags, or resolved metadata.
+- Server `400` is authoritative and emits no success event.
+- Collision-resolved returned names and IDs are displayed.
+- `remixsave` fires only after successful save.
+- Successful save refreshes the list.
+- Double activation while in flight sends one request.
+- Saving starts no playback, planning, analysis, or separation.
+
+### Load
+
+- Load sends exactly `{ action: "load", remix_id }`.
+- Load restores vocal ID, instrumental ID, vocal start, instrumental-only bars, count shift, ending, tempo mode, and resolved vocal level.
+- Exact zero, positive, and negative numeric values survive.
+- Missing/null level remains blank and never becomes zero.
+- Backend IDs, not labels, select tracks.
+- Unavailable vocal or bed selections show explicit missing states.
+- No replacement row is silently selected.
+- Load changes only restored fields.
+- Editing after Load does not mutate the saved remix.
+- `remixload` fires only after successful restoration.
+- Load starts no Plan, dry-run, Play, analysis, or separation.
+
+### Plan
+
+- Plan sends exactly `{ action: "plan", remix_id }`.
+- No current form data or reconstructed plan is sent.
+- Authoritative stored-plan output uses the existing planner display.
+- Missing-source and stale-stems refusals render plainly.
+- Plan does not grant ordinary Save eligibility.
+- Plan starts no playback.
+- Stale Plan responses cannot overwrite newer planner output.
+- `remixplan` fires only after authoritative success.
+
+### Play
+
+- Without `Play in Mixxx now`, Play sends no request.
+- Without authorization it displays `Not started` and outlines the existing confirmation box.
+- With authorization it sends exactly `{ action: "play", remix_id, play_now: true }`.
+- It sends no current form values, masks, or reconstructed plans.
+- `409` conflicts render plainly and are not retried.
+- `422` missing/stale refusals render plainly and are not retried.
+- Refusal emits no `remixplay`.
+- `remixplay` fires only after accepted explicit live action.
+
+### Remove
+
+- Cancellation sends no request.
+- Confirmation sends exactly `{ action: "remove", remix_id, confirm: true }`.
+- The row is not removed before server success.
+- Successful removal refreshes or updates the list.
+- Current vocal and bed selections remain unchanged.
+- Focus remains logical after removal.
+- `remixremove` fires only after successful removal.
+- Removal starts no playback, planning, analysis, separation, or dry-run.
+
+### State Preservation And Events
+
+- List updates preserve vocal, bed, source search/selection, tempo, level, remembered level, ending, timing controls, analysis, separation, planner display, Save eligibility, and playback status.
+- Load changes only explicitly restored fields.
+- Save, Load, Plan, Remove, and list refresh do not trigger analysis or separation.
+- Save, List, Load, and Remove do not trigger dry-run or playback.
+- Each remix event fires exactly once and only after its successful action.
+- Failed, refused, stale, malformed, superseded, or cancelled actions emit no success event.
+- Stale responses cannot update rows, forms, planner output, events, controls, or playback.
+- Backend text is always rendered safely.
+
+### Static Checks
+
+Verify:
+
+- `node --check brain/web/stems.js` succeeds.
+- `node --check brain/web/stem_crate.js` succeeds, or use actual generated module paths.
+- `brain/web/stems.js` remains a small pure-helper module.
+- Requests, persistence, generations, saved-remix state, events, polling, lists, and playback remain in `brain/web/stem_crate.js`.
+- Concrete controls remain in `brain/web/playlist.html`.
+- The dependency and include appear exactly once.
+- Existing focused frontend tests continue to pass.
+
+% Decisions recorded 2026-11-29 and extended for saved remixes; these take precedence over conflicting wording above
+
+- `brain/web/stems.js` remains a small pure-helper module.
+- `brain/web/stem_crate.js` owns all requests, saved-remix state, request generations, form restoration, event dispatch, and interactions.
+- `brain/web/playlist.html` owns all concrete controls.
+- Saved remix persistence never moves into `stems.js`.
+- Save is available only after the latest qualifying ordinary dry-run or successfully completed live layer, subject to server authority.
+- Saved-remix List, Load, Plan, Play, and Remove use stable backend IDs.
+- Plan and Play always use the unchanged stored plan rather than current edited fields.
+- Saved full-set plans never appear in Saved remixes.
+- No list render, selection, focus, Save, Load, Plan, or Remove starts playback.
+- Saved-remix Play uses the existing `Play in Mixxx now` authorization without weakening it.
+- Only established explicitly authorized live paths may start playback.
+- `tests/browser/stems_page.cjs` exercises the page end to end with every request mocked.

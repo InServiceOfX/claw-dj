@@ -105,6 +105,8 @@ class PlaylistApp:
         self.stem_layer = StemLayerSession()
         self._stem_rows: list[dict] | None = None
         self._stem_rows_at = 0.0
+        self.stem_analysis_thread = None
+        self.stem_analysis = {"running": False, "phase": "idle", "log": [], "error": None, "report": None}
         self.mix_state: dict = {
             "building": 0,
             "running": 0,
@@ -1541,7 +1543,11 @@ class PlaylistApp:
         """Every stem in the active collection (cached for a minute)."""
         from brain import stem_crate
 
-        if refresh or self._stem_rows is None or time.time() - self._stem_rows_at > 60:
+        from brain import stem_separation
+
+        # A song separated since the last read now has two rows of its own.
+        made = float(stem_separation.status().get("finished_at") or 0) > getattr(self, "_stem_rows_at", 0.0)
+        if refresh or made or self._stem_rows is None or time.time() - self._stem_rows_at > 60:
             self._stem_rows = stem_crate.scan(self._stem_index_path())
             self._stem_rows_at = time.time()
         return self._stem_rows
@@ -1569,13 +1575,139 @@ class PlaylistApp:
         from brain import stem_crate
 
         rows = self.stem_rows()
-        vocal = next((row for row in rows if row["track_id"] == vocal_id), None)
-        if vocal is None or vocal["kind"] != "vocals_only":
+        # A separated song is listed as a vocal and as an instrumental: take its vocal row.
+        vocal = next((row for row in rows if row["track_id"] == vocal_id and row["kind"] == "vocals_only"), None)
+        if vocal is None:
             raise ValueError("choose a vocals-only track")
         return {"vocal": vocal, "beds": stem_crate.suggest_beds(vocal, rows, limit=limit)}
 
     def stem_layer_status(self) -> dict:
         return self.stem_layer.status()
+
+    def stem_analysis_status(self) -> dict:
+        """Read-only. `progress_lines` are in the order they happened; `completed` is true
+        only after every write is committed, and is never true alongside an error."""
+        state = getattr(self, "stem_analysis", None) or {"running": False, "phase": "idle", "log": [], "error": None}
+        lines = list(state.get("log") or [])
+        return {**state, "log": lines, "progress_lines": lines,
+                "completed": state.get("phase") == "finished" and not state.get("error")}
+
+    def stem_analysis_targets(self, vocal_id: str = "", bed_id: str = "") -> tuple[list[dict], set[str]]:
+        """The picked tracks plus up to three full mixes of the vocal's song: the layer
+        reads the vocal's tempo from a full mix, so those need a BPM too. Also returns
+        which of them can have lyrics (everything but the instrumental)."""
+        from brain import stem_layer_plan
+
+        from brain import stem_separation
+
+        def source(track_id: str) -> tuple[str, bool]:      # a separated part is analyzed as its song
+            parsed = stem_separation.parse_synthetic_id(track_id)
+            return (parsed["source_track_id"], True) if parsed else (track_id, False)
+
+        index = self._stem_index_path()
+        tracks, lyric_ids = [], set()
+        if vocal_id:
+            vocal_id, separated = source(vocal_id)
+            vocal = stem_layer_plan.library_row(vocal_id, index)
+            tracks.append(vocal)
+            lyric_ids.add(vocal_id)
+            # A separated vocal takes its timing from its own song, not from another mix of it.
+            for sibling in ([] if separated else stem_layer_plan.find_siblings(vocal, index)[:3]):
+                tracks.append(sibling)
+                lyric_ids.add(sibling["track_id"])
+        if bed_id:
+            bed_id, _ = source(bed_id)
+            if bed_id not in {t["track_id"] for t in tracks}:
+                tracks.append(stem_layer_plan.library_row(bed_id, index))
+        return tracks, lyric_ids
+
+    def start_stem_analysis(self, body: dict) -> dict:
+        """Analyze the picked vocal and instrumental. Only from an explicit button press;
+        it uses Mixxx's muted analysis deck and never starts playback."""
+        vocal_id, bed_id = str(body.get("vocal_id") or ""), str(body.get("bed_id") or "")
+        if not vocal_id or not bed_id:
+            raise ValueError("choose one vocal and one instrumental to analyze")
+        if self.stem_analysis_thread and self.stem_analysis_thread.is_alive():
+            return self.stem_analysis_status()          # never a second job alongside the first
+        if self.enrich_thread and self.enrich_thread.is_alive():
+            raise ValueError("Analyze & enrich is already running on the current set; wait for it to finish")
+        if (self.mix_run_thread and self.mix_run_thread.is_alive()) or self.mix_state.get("running"):
+            raise ValueError("a full mix is playing in Mixxx; stop it before analyzing")
+        layer = self.stem_layer.status()
+        if layer.get("playing") and not layer.get("dry_run"):
+            raise ValueError("a layer is playing in Mixxx; stop it before analyzing")
+        try:
+            tracks, lyric_ids = self.stem_analysis_targets(vocal_id, bed_id)
+        except ValueError as error:           # not an available library track
+            raise KeyError(str(error)) from error
+        port = int(self.control_port_override if self.control_port_override is not None
+                   else self.mix_state["mixxx_control_port"])
+        state = {"running": True, "phase": "analyzing", "error": None, "report": None, "started_at": time.time(),
+                 "vocal_id": vocal_id, "bed_id": bed_id, "track_count": len(tracks),
+                 "log": [f"analyzing {len(tracks)} tracks: " + "; ".join(t["title"] for t in tracks)]}
+        self.stem_analysis = state
+
+        def work() -> None:
+            def progress(line: str) -> None:
+                state["log"] = (state["log"] + [line])[-60:]
+
+            try:
+                from brain.enrich_set import run_track_analysis
+                from hands.mixxx_control import MixxxControl
+
+                try:
+                    with MixxxControl(port=port, timeout_s=2.0) as mixxx:
+                        if not mixxx.ping():
+                            raise RuntimeError("no answer")
+                except Exception as error:
+                    raise ValueError(f"Mixxx is not reachable on control port {port} ({error}); it does the "
+                                     "BPM and key analysis, so start Mixxx and press Analyze again") from error
+                report = run_track_analysis(tracks, port=port, lyric_ids=lyric_ids, progress=progress)
+                # Everything is committed by now: show the new BPM and key in Curate's list too.
+                from dataclasses import replace
+
+                for row in report["tracks"]:
+                    track = self.by_id.get(row["track_id"]) if row.get("bpm") else None
+                    if track is not None:
+                        fresh = replace(track, bpm=row["bpm"], key=row.get("key") or track.key)
+                        self.by_id[track.track_id] = fresh
+                        self.tracks = [fresh if t.track_id == track.track_id else t for t in self.tracks]
+                self._stem_rows = None          # the Stems lists re-read BPM and key
+                state["report"] = report
+                state["phase"] = "finished"
+            except ValueError as error:         # our own plain-words refusals
+                state.update(phase="failed", error=str(error))
+                progress(f"analysis failed: {error}")
+            except Exception as error:
+                state.update(phase="failed", error="the analysis stopped before it finished "
+                                                   f"({type(error).__name__}); nothing was marked as analyzed that was not")
+                progress(f"analysis failed: {type(error).__name__}")
+            finally:
+                state["running"] = False
+
+        self.stem_analysis_thread = threading.Thread(target=work, daemon=True)
+        self.stem_analysis_thread.start()
+        return self.stem_analysis_status()
+
+    def stem_sources(self, query: str, limit: int = 40) -> list[dict]:
+        """Full songs to make stems from (read-only)."""
+        from brain import stem_separation
+
+        return stem_separation.list_sources(search=query, index_path=self._stem_index_path(), limit=limit)
+
+    def stem_separation_status(self) -> dict:
+        """Read-only: the one separation job, with its progress lines in order."""
+        from brain import stem_separation
+
+        return stem_separation.status()
+
+    def start_stem_separation(self, body: dict) -> dict:
+        """Split one full song into stems. Only from an explicit button press. It never
+        touches Mixxx or the original file, so a mix or a layer that is playing is no
+        reason to refuse: the worker runs at low priority."""
+        from brain import stem_separation
+
+        return stem_separation.start(str(body.get("track_id") or ""), index_path=self._stem_index_path())
 
     def start_stem_layer(self, body: dict) -> dict:
         """Only from an explicit button press. Refuses a running mix or audition."""
@@ -1595,19 +1727,95 @@ class PlaylistApp:
                 options[key] = cast(body[key])
         if options.get("count_shift_beats", 0) % 2:
             raise ValueError("the count A/B moves a whole snare cycle (2 beats), never 1")
+        # A missing or null level is left to the planner; it is never turned into 0 dB.
+        if body.get("vocal_level_db") is not None:
+            options["vocal_level_db"] = float(body["vocal_level_db"])
+        # Defaults apply only when the field is absent; api_stems has refused anything else.
+        options["ending"] = body["ending"] if "ending" in body else "fade_after_vocal"
+        options["tempo_mode"] = body["tempo_mode"] if "tempo_mode" in body else "match_vocal"
         options["take_over"] = bool(body.get("take_over"))
         options["dry_run"] = dry_run
         port = int(self.control_port_override if self.control_port_override is not None
                    else self.mix_state["mixxx_control_port"])
-        info = {}
+        info = {"ending": options["ending"], "tempo_mode": options["tempo_mode"], "warnings": [],
+                "resolved_vocal_level_db": options.get("vocal_level_db"),
+                "vocal_level_source": "explicit" if "vocal_level_db" in options else "calculated"}
+        from brain import stem_separation
+
         for key, track_id in (("vocal_label", vocal_id), ("bed_label", bed_id)):
-            track = self.by_id.get(track_id)
-            info[key] = f"{track.artist} — {track.title}" if track else track_id
+            parsed = stem_separation.parse_synthetic_id(track_id)
+            track = self.by_id.get(parsed["source_track_id"] if parsed else track_id)
+            label = f"{track.artist} — {track.title}" if track else (parsed or {}).get("source_track_id", track_id)
+            info[key] = f"{label} (separated {parsed['role']})" if parsed else label
         return self.stem_layer.start(vocal_id=vocal_id, bed_id=bed_id, port=port, options=options,
                                      index_path=self._stem_index_path(), info=info)
 
     def stop_stem_layer(self) -> dict:
         return self.stem_layer.stop()
+
+    # Saved remixes: thin adapters. brain.stem_remixes owns the files; hands.stem_layer replays them.
+
+    def clear_stem_remix_eligibility(self) -> None:
+        self.stem_layer.clear_saveable()
+
+    def stem_remix_list(self) -> list[dict]:
+        from brain import stem_remixes
+
+        return stem_remixes.list_remixes()
+
+    def save_stem_remix(self, name: str) -> dict:
+        """Save the session's own copy of the last successful layer. Never touches Mixxx."""
+        from brain import stem_remixes
+
+        plan = self.stem_layer.saveable()
+        if not isinstance(plan, dict):
+            raise ValueError("there is nothing to save yet: plan a pair, or play it to its end, then save")
+        try:
+            return stem_remixes.save(name, plan, completed_at=(plan.get("result") or {}).get("completed_at"))
+        except ValueError:
+            self.stem_layer.clear_saveable()      # a damaged copy is not kept around
+            raise
+
+    def load_stem_remix(self, remix_id: str) -> dict:
+        from brain import stem_remixes
+
+        return stem_remixes.load(remix_id)
+
+    def remove_stem_remix(self, remix_id: str) -> None:
+        from brain import stem_remixes
+
+        stem_remixes.remove(remix_id)
+
+    def _replay_stem_remix(self, remix_id: str, *, dry_run: bool) -> dict:
+        from brain import stem_remixes
+        from hands.stem_layer import SavedRemixRefused
+
+        record = stem_remixes.load(remix_id)
+        self.stem_layer.clear_saveable()
+        if not dry_run:
+            if (self.mix_run_thread and self.mix_run_thread.is_alive()) or self.mix_state.get("running"):
+                raise RuntimeError("a full mix is playing in Mixxx; stop it before playing a saved remix")
+            if self.audition.is_playing():
+                raise RuntimeError("a transition audition is playing; stop it first")
+        check = stem_remixes.validate_replay(record)      # before any process or Mixxx call
+        if not check["ok"]:
+            raise SavedRemixRefused("; ".join(check["errors"]))
+        port = int(self.control_port_override if self.control_port_override is not None
+                   else self.mix_state["mixxx_control_port"])
+        info = {"remix_id": record["remix_id"], "remix_name": record["name"],
+                "vocal_label": (record.get("vocal") or {}).get("label"),
+                "bed_label": (record.get("instrumental") or {}).get("label"),
+                "ending": record.get("ending"), "tempo_mode": record.get("tempo_mode"), "warnings": [],
+                "resolved_vocal_level_db": record.get("vocal_level_db"),
+                "vocal_level_source": record.get("vocal_level_source")}
+        return self.stem_layer.start(port=port, options={"dry_run": dry_run, "take_over": False},
+                                     info=info, saved_remix=record["path"])
+
+    def plan_saved_stem_remix(self, remix_id: str) -> dict:
+        return self._replay_stem_remix(remix_id, dry_run=True)
+
+    def play_saved_stem_remix(self, remix_id: str) -> dict:
+        return self._replay_stem_remix(remix_id, dry_run=False)
 
 
 def make_handler(app: PlaylistApp) -> type[BaseHTTPRequestHandler]:

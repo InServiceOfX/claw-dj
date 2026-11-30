@@ -29,22 +29,182 @@
 }
 </pdd-interface>
 <pdd-dependency>brain/library_index_Python.prompt</pdd-dependency>
+<pdd-dependency>brain/stem_separation_Python.prompt</pdd-dependency>
 
 % Goal
 
-Implement and maintain `brain/stem_crate.py`. The stem crate. scan(index_path, *, mixxx_db=None, with_mixxx=True) reads available tracks from the library index through a cheap SQL prefilter (title/path/album/dj_notes containing inst, cap, apel, vocal, karaoke or track_kind=), classifies each with brain.stems.classify_track (hand override, then title tag, then filename, then an instrumentals album: the album tag or the file's own folder, e.g. 'Meteora Instrumentals', never a parent category folder like 'Compilations & Instrumentals'; then an exact `instrumental` folder), and keeps vocals-only and instrumental-only rows plus every hand override. BPM, key and length come from Mixxx's own library database (read-only, shared.mixxx_db) when analyzed, else from tags, else None (Mixxx analyzes on load); each row records bpm_source, kind_source, kind_evidence and a clean/radio flag. list_stems(kind=None, *, search='', ...) returns {'vocals_only': [...], 'instrumental_only': [...], 'counts'}; kind accepts vocals/instrumentals aliases; search matches every word of artist/title/album/genre ignoring apostrophes. set_track_kind(track_id, kind, index_path) stores the hand override as `track_kind=<kind>` in the GLOBAL tracks.dj_notes (so rescans and plan overlays keep it; brain.plan_notes carries it), preserving other note text; `auto` removes it. suggest_beds(vocal, rows, *, limit) ranks instrumentals for one vocal: tempo compatibility x3 (half/double allowed), key x2, +0.5 for a different song (a vocal on its own instrumental is just the original record, legal but not preferred). CLI `python -m brain.stem_crate list|set-kind|beds` with --json.
+Implement and maintain `brain/stem_crate.py`, the stem crate.
 
-Human story: `user_stories/story__when_i_pick_a_vocal_and_an_instrumental_mixxx_plays_them_together_live.md`; it extends `user_stories/story__when_i_add_vocals_only_and_instrumental_only_tracks_i_layer_them_i_do_not_play_the_acapella_in_full.md`, whose rules (never a dry acapella, the bed stays live, Get Up over Outta Control is the canonical layer) still hold.
+`scan(index_path, *, mixxx_db=None, with_mixxx=True)` must combine two sources of usable rows:
+
+1. Ordinary library tracks:
+   - Preserve the existing cheap SQL prefilter over title, path/track ID, album, and `dj_notes` containing `inst`, `cap`, `apel`, `vocal`, `karaoke`, or `track_kind=`.
+   - Classify each ordinary candidate with `brain.stems.classify_track`.
+   - Preserve the classification precedence: hand override, title tag, filename, an instrumentals album from the album tag or the file's own folder, and then an exact `instrumental` folder.
+   - An album such as `Meteora Instrumentals` may classify a track, but a parent category folder such as `Compilations & Instrumentals` must not.
+   - Keep ordinary vocals-only and instrumental-only rows plus every ordinary hand override.
+   - Preserve all existing ordinary-track behavior not contradicted by this prompt.
+
+2. Current completed generated separations:
+   - Hydrate every current completed separation record exposed by `brain.stem_separation`.
+   - Use the reviewed public architecture and current-record semantics of `brain.stem_separation`; do not duplicate or invent an independent separation-state database.
+   - Each valid current completed separation produces exactly two synthetic selectable rows:
+     - one `vocals_only` row for the generated vocal role;
+     - one `instrumental_only` row for the generated combined-instrumental role.
+   - Do not expose either row unless the record is current, completed, structurally valid, and has all required usable files and metadata for both roles.
+   - Stale, superseded, failed, pending, partial, missing-file, or malformed records must never count or appear as usable crate rows.
+   - Hydration is read-only. No crate operation may start, resume, retry, repair, or delete a separation, and no crate operation may start playback.
+
+BPM, key, and length for ordinary rows continue to come from Mixxx's own read-only library database through `shared.mixxx_db` when analyzed, otherwise from tags, otherwise `None`. Each ordinary row continues to record `bpm_source`, `kind_source`, `kind_evidence`, and clean/radio metadata.
+
+Generated separation streams are sample-aligned with their full source. Synthetic rows therefore inherit source BPM, key, duration, beat-map identity or equivalent timing provenance, and snare provenance from the full source. They must not be independently shifted or reanalyzed by this module.
+
+`list_stems(kind=None, *, search='', ...)` retains the exact response shape:
+
+```
+{
+    "vocals_only": [...],
+    "instrumental_only": [...],
+    "counts": {
+        "vocals_only": int,
+        "instrumental_only": int
+    }
+}
+```
+
+Generated rows must appear in the corresponding arrays and counts. `kind` continues to accept the existing vocals and instrumentals aliases. Search continues to match every query word across artist, title, album, and genre while ignoring straight and curly apostrophes. Generated labels and source-song context must remain visible and searchable without discarding the original source metadata.
+
+`set_track_kind(track_id, kind, index_path)` continues to operate only on ordinary library tracks. It stores `track_kind=<kind>` in the GLOBAL `tracks.dj_notes`, preserving unrelated note text; `auto` removes the token. It must identify and reject synthetic generated IDs before any database update. It must never write a synthetic ID, generated role, generated path, or other generated-row data into global `tracks.dj_notes` or create a synthetic row in the library database.
+
+`suggest_beds(vocal, rows, *, limit)` accepts ordinary or generated vocals and ranks ordinary or generated instrumentals. Preserve the existing score:
+- tempo compatibility multiplied by 3, including half/double compatibility;
+- key compatibility multiplied by 2;
+- `+0.5` for a different source song.
+
+A vocal layered on its own song's instrumental remains legal but is not preferred. Same-song detection must use stable source-song context, including `source_track_id` where available, rather than relying only on a generated display title. Two synthetic rows from one separation share `source_track_id` but have different deterministic synthetic IDs and remain separately selectable roles.
+
+CLI behavior remains:
+
+```
+python -m brain.stem_crate list|set-kind|beds
+```
+
+with the existing `--json` behavior. CLI and GUI consumers must be able to distinguish studio acapellas and studio instrumentals from generated separation rows.
+
+Human story: `user_stories/story__when_i_pick_a_vocal_and_an_instrumental_mixxx_plays_them_together_live.md`; it extends `user_stories/story__when_i_add_vocals_only_and_instrumental_only_tracks_i_layer_them_i_do_not_play_the_acapella_in_full.md`, whose rules still hold:
+- never play a dry acapella in full;
+- the bed stays live;
+- Get Up over Outta Control is the canonical layer.
+
+% Synthetic row metadata contract
+
+Every generated row must preserve the ordinary row fields needed by existing crate consumers and must provide at least the following stable metadata:
+
+- `track_id`: A deterministic, collision-safe synthetic ID derived from the current source identity/fingerprint and desired generated role. The same current source and role must produce the same ID on every scan. Vocal and instrumental roles must produce different IDs. A synthetic ID must never equal or be confusable with the ordinary source track ID. Use an explicit generated namespace or equivalent unambiguous encoding.
+- `source_track_id`: The immutable ordinary full-source track ID. Both generated roles from one separation share this value.
+- `artist`, `title`, `album`, and `genre`: Source metadata retained in fields compatible with existing consumers.
+- Source-title context and a visible generated-role label so users can identify the source song and distinguish generated vocals or generated instrumentals from studio acapellas or studio instrumentals.
+- `clean` and any existing clean/radio metadata inherited from the source.
+- `kind`: `vocals_only` or `instrumental_only` according to the synthetic role.
+- `separated`: A visible truthy indicator that the row is generated rather than an ordinary studio track.
+- `kind_source`: A generated-separation-specific source value, distinct from ordinary classification sources such as filename, album, or hand override.
+- `kind_evidence`: Generated-separation-specific evidence identifying the completed separation and selected role.
+- `stem_file`: The usable generated file for this role.
+- The source fingerprint or equivalent immutable source-version identity used to establish that the separation is current.
+- Source beat-map identity or equivalent timing provenance.
+- Source snare provenance where available.
+- Desired stem role or mask, sufficient for planning and playback to distinguish generated vocals from generated combined instrumentals.
+- `source_offset_seconds`: Exactly `0`.
+- Measured part loudness for the selected generated role.
+- Measured combined instrumental loudness for the instrumental role where applicable.
+- Cache identity, model identity/version, separation provenance, and any other provenance required by planning and playback.
+- `bpm`, `key`, and `duration_seconds` inherited from the full source.
+- Source/provenance indicators for inherited BPM, key, duration, beat map, and snare data so consumers do not mistake them for independently analyzed generated files.
+
+Field naming should follow the reviewed contracts exposed by `brain.stem_separation` and existing planning/playback consumers where those contracts already define names. Preserve compatible aliases only where needed for brownfield callers. Do not silently omit required provenance.
+
+Ordinary rows must remain distinguishable from generated rows. Existing studio acapellas and studio instrumentals continue to use ordinary classification metadata and must not be relabeled as generated separations.
 
 % Product contract
 
 - Preserve the exact public interface declared in `<pdd-interface>`.
-- Treat the reviewed architecture description in this prompt as normative behavior.
-- Preserve compatible behavior outside this module's stated responsibility; do not redesign unrelated mixing or playback logic.
-- Nothing in this module renders audio; Mixxx plays the original files live.
+- Treat the reviewed architecture descriptions in this prompt and the declared dependency prompts as normative behavior.
+- Preserve compatible ordinary-track behavior outside this module's expanded separation-hydration responsibility.
+- Do not redesign unrelated separation, mixing, planning, or playback logic.
+- Nothing in this module renders audio. Mixxx plays original or generated files live through the existing playback architecture.
+- No crate operation may start separation or playback.
+- Generated crate rows are read-only synthetic views. They must never be inserted into the ordinary library index or written into global track notes.
 - Target Python 3.13+.
-- Inspect the current implementation, its declared dependency modules, and the focused tests (`tests/test_stem_layer.py`, `tests/test_stems.py`) before changing code. This is a brownfield source prompt: working, tested behavior not contradicted here remains part of the contract.
+- Inspect the current implementation, both declared dependencies, the focused tests `tests/test_stem_layer.py` and `tests/test_stems.py`, and relevant stem-separation tests before changing code.
+- Search for and inspect existing consumers of `scan`, `list_stems`, `set_track_kind`, and `suggest_beds` before implementation. This is a brownfield source prompt: working, tested behavior not contradicted here remains part of the contract.
 
 % Architecture detail
 
-The stem crate. scan(index_path, *, mixxx_db=None, with_mixxx=True) reads available tracks from the library index through a cheap SQL prefilter (title/path/album/dj_notes containing inst, cap, apel, vocal, karaoke or track_kind=), classifies each with brain.stems.classify_track (hand override, then title tag, then filename, then an instrumentals album: the album tag or the file's own folder, e.g. 'Meteora Instrumentals', never a parent category folder like 'Compilations & Instrumentals'; then an exact `instrumental` folder), and keeps vocals-only and instrumental-only rows plus every hand override. BPM, key and length come from Mixxx's own library database (read-only, shared.mixxx_db) when analyzed, else from tags, else None (Mixxx analyzes on load); each row records bpm_source, kind_source, kind_evidence and a clean/radio flag. list_stems(kind=None, *, search='', ...) returns {'vocals_only': [...], 'instrumental_only': [...], 'counts'}; kind accepts vocals/instrumentals aliases; search matches every word of artist/title/album/genre ignoring apostrophes. set_track_kind(track_id, kind, index_path) stores the hand override as `track_kind=<kind>` in the GLOBAL tracks.dj_notes (so rescans and plan overlays keep it; brain.plan_notes carries it), preserving other note text; `auto` removes it. suggest_beds(vocal, rows, *, limit) ranks instrumentals for one vocal: tempo compatibility x3 (half/double allowed), key x2, +0.5 for a different song (a vocal on its own instrumental is just the original record, legal but not preferred). CLI `python -m brain.stem_crate list|set-kind|beds` with --json.
+`scan` has two read-only phases.
+
+Phase 1: ordinary tracks
+
+1. Resolve the current library index as before.
+2. Run the existing cheap SQL prefilter against available ordinary tracks.
+3. Classify candidates through `brain.stems.classify_track`.
+4. Keep ordinary vocals-only and instrumental-only rows plus every hand override.
+5. Hydrate Mixxx analysis read-only when `with_mixxx=True`, preserving the existing fallback to tags and then `None`.
+6. Preserve ordinary `kind_source`, `kind_evidence`, clean/radio flags, and sorting behavior.
+
+Phase 2: generated separations
+
+1. Query the public read API exposed by `brain.stem_separation` for current completed records.
+2. Validate each record using stem-separation's current/completed contract and required source fingerprint, files, metadata, role/mask, loudness, timing, cache, and model provenance.
+3. Confirm referenced required stem files are usable according to the dependency contract.
+4. Exclude stale, superseded, failed, pending, partial, missing, and malformed records.
+5. Treat the pair atomically for crate visibility: if the required vocal or combined-instrumental row cannot be constructed safely, expose neither row.
+6. Construct one deterministic synthetic vocals-only row and one deterministic synthetic instrumental-only row.
+7. Inherit source BPM, key, duration, beat-map identity, and snare provenance with `source_offset_seconds=0`.
+8. Do not invoke any separation or playback operation.
+
+The combined scan result must preserve deterministic sorting. If display labels are added to generated titles, preserve explicit original source title/context fields so same-song ranking, search, planning, and playback do not depend on parsing decorated display text.
+
+`list_stems` filters the combined ordinary-plus-generated rows while preserving its current response shape. Search must continue across artist, title, album, and genre, ignoring apostrophes and requiring every query word. Ensure generated role labels and source-song context are searchable while preserving source fields.
+
+`set_track_kind` must validate the requested ID before opening a write transaction or issuing an `UPDATE`. Synthetic IDs are not ordinary library IDs and must be rejected with a clear exception. An attempted synthetic override must leave `tracks.dj_notes` and every other library row unchanged. Existing ordinary-track note preservation and `auto` behavior remain unchanged.
+
+`suggest_beds` must accept generated rows without changing its return shape or score formula. Prefer `source_track_id` for same-song identity when present; for ordinary rows, use the ordinary `track_id` and existing normalized core-title behavior as compatible fallbacks. Do not exclude a generated instrumental merely because it shares a source with the vocal; retain it as legal but without the different-song bonus.
+
+% Affected call sites
+
+Preserve these exact caller contracts and adapt each explicitly:
+
+- `list_stems` calls `scan(index_path, mixxx_db=mixxx_db)` when its `rows` argument is `None`. It must consume the combined ordinary-plus-generated list and place each row into the existing `vocals_only` or `instrumental_only` arrays. It must not unpack or expect a new return type.
+- `main` in the `beds` command calls `scan(args.index)`. Its lookup by `vocal_track_id` must accept either an ordinary vocals-only ID or a synthetic vocals-only ID.
+- `main` in the `beds` command passes the selected row and combined scan rows to `suggest_beds(vocal, rows, limit=args.limit)`. It must continue to consume the returned list directly and must display or serialize generated bed metadata without changing the JSON/list contract.
+- `main` in the `list` command calls `list_stems(...)`. Its text and JSON output must include generated rows and counts. It must not change the response shape.
+- `main` in the `set-kind` command calls `set_track_kind(...)`. A synthetic ID must produce a clear rejection and no database mutation; do not redirect the override to `source_track_id`.
+- `format_table` consumes rows returned by both `list_stems` and `suggest_beds`. It must preserve ordinary formatting while visibly distinguishing separated rows from studio rows.
+- Existing external GUI consumers of `scan` or `list_stems` must continue to receive dictionaries and the established list response shape. Add metadata fields rather than replacing established fields.
+
+% Verification
+
+Add or update focused tests for all of the following:
+
+1. Ordinary-track SQL-prefilter and `brain.stems.classify_track` behavior do not regress.
+2. Hand override, title, filename, album/folder, and exact-folder classification precedence remains unchanged.
+3. Every valid current completed separation hydrates into exactly one synthetic vocals-only row and one synthetic instrumental-only row.
+4. Failed, stale, superseded, pending, partial, missing-file, and malformed records produce no usable rows and do not affect counts.
+5. Synthetic IDs are deterministic across repeated scans of the same current source and role.
+6. Vocal and instrumental synthetic IDs differ from each other and from the ordinary source ID.
+7. Both generated roles share the immutable `source_track_id`.
+8. Source artist, title, album, genre, clean/radio metadata, BPM, key, duration, beat-map identity, and snare provenance are inherited correctly.
+9. Generated rows have `source_offset_seconds == 0` and preserve required role/mask, stem file, loudness, source fingerprint, cache, model, and timing provenance.
+10. Studio acapellas and studio instrumentals remain visibly distinguishable from generated rows.
+11. `list_stems` counts include generated rows in the proper buckets without changing its response shape.
+12. Search continues to require every word, ignores apostrophes, and finds generated rows through source metadata, generated labels, and source-song context.
+13. `set_track_kind` continues to work for ordinary tracks.
+14. Synthetic kind overrides are rejected or otherwise guaranteed not to apply, and no attempted synthetic override changes any global `tracks.dj_notes` row.
+15. No generated row or synthetic ID is inserted into the ordinary library database.
+16. `suggest_beds` accepts generated vocals and generated instrumentals while preserving tempo, half/double, key, and different-song ranking.
+17. A generated vocal and generated instrumental from the same source remain legal candidates but receive no different-song bonus.
+18. Two synthetic roles from one source remain separately selectable.
+19. `scan`, `list_stems`, `set_track_kind`, `suggest_beds`, and CLI commands never start separation or playback.
+20. CLI text and JSON output preserve existing behavior and visibly label separated rows.
+
+Use dependency-compatible fakes or fixtures for separation records and files. Keep tests deterministic and ensure they verify database state before and after synthetic override attempts.
