@@ -1,0 +1,49 @@
+<pdd-reason>A built mix plan's acapella-over-instrumental pairs must be planned with the same measured layer the Stems page uses, without the mix builder, the layer planner or the live runner taking on each other's work.</pdd-reason>
+<pdd-interface>
+{
+  "type": "module",
+  "module": {
+    "functions": [
+      {
+        "name": "layer_options",
+        "signature": "(note: str) -> dict",
+        "returns": "the pair's choices from the vocal's DJ note: vocal_level_db, tempo_mode, alone_bars, count_shift_beats, vocal_from_seconds, vocal_to_seconds; a missing one is None"
+      },
+      {
+        "name": "attach",
+        "signature": "(plan: dict, notes: dict[str, str] | None = None, *, plan_layer=None, exists=os.path.exists) -> list[dict]",
+        "returns": "the plan's stem_layers summary, one row per vocal_over_bed transition",
+        "sideEffects": "mutates the given plan dict only; reads audio through brain.stem_layer_plan (cached); never touches Mixxx or writes audio"
+      }
+    ]
+  }
+}
+</pdd-interface>
+<pdd-dependency>brain/stem_layer_plan_Python.prompt</pdd-dependency>
+<pdd-dependency>hands/stem_layer_Python.prompt</pdd-dependency>
+
+% Role
+
+You are maintaining `brain/mix_stem_layers.py` in claw-dj. It gives each
+`vocal_over_bed` transition of a built mix plan the measured vocal-over-
+instrumental layer that the Stems page plays, so `hands.run_mix_plan` can
+perform it with `hands.stem_layer.run_layer_in_mix`.
+
+Story: `user_stories/story__when_a_mix_has_an_acapella_over_an_instrumental_it_plays_as_on_the_stems_page.md`.
+Request: `docs/intents/request__stem_layers_inside_a_mix_plan.md`.
+
+% Requirements
+
+1. `attach` finds every transition whose technique is `vocal_over_bed` (or whose moves include it). A plan with none loses any old `stem_layers` key and gets `[]`.
+2. A pair keeps the older beatsync layer, with a plain `reason` in its summary row and its events untouched, when: its moves include `bed_loop` (a looped part of a full song); either file is not on this machine (`exists`); or `plan_layer` raises `ValueError` (which includes `LayerPlanError`) or `OSError`. `attach` never raises for a pair.
+3. Choices come from the vocal's effective DJ note (`notes[vocal_id]`, else the plan track's `dj_notes`): `layer_level_db=<dB>`, `layer_tempo=match_vocal|match_instrumental|compromise`, `layer_alone_bars=<int>` (default 8, at least 1), `layer_count_shift=<even int>`, `layer_vocal_from=<s>`, `layer_vocal_to=<s>`. Only the first `layer_tempo=` in a note counts, so prose must not spell another one out.
+4. The instrumental is "alone from" its mix cue (the cue of its last `load` or `preload_after_transition` before the layer), plus the length of the blend into it (the previous transition's beats at the outgoing song's plan BPM; 0 when the mix opens with it or another vocal just rode it), plus its own short ride. `plan_layer` is called with `bed_cue_seconds` = that time and `lead_bars` = the alone bars, so the vocal's count 1 falls that many bars after the first kick beat from there. The layer records `in_mix = {bed_mix_cue_seconds, alone_from_seconds, alone_bars}`.
+5. The instrumental's `play_body` just before the layer becomes a ride of `BODY_GRID_BEATS` (4) of its own grid beats, loses its `phase_anchor` (the layer times itself off the deck's clock), gains `stem_layer_lead: true`, and, when the layer's backbeat is measured, shows `backbeat.status = "matched"` with a reason that names the measured layer and the guessed count 1.
+6. The transition gains `stem_layer` (the whole layer plan, plain JSON), `stem_layer_reserve_beats` (the next blend's length in the instrumental's own beats plus 16), the move `stem_layer`, a `transition_beats` counted on the instrumental's Mixxx grid (which can be double-time) from where the instrumental is alone to the end of the vocal, rounded to a bar (at least 16), so an audition of the next seam can find the instrumental's place, and a note in plain words. It loses `pitch_adjust_semitones`, `pitch_adjust_target` and `pitch_adjust_compatibility`: the measured layer holds each record's own pitch.
+7. When the instrumental ends before the vocal and the reserved blend are done, the layer's `warnings` say by about how many beats and that the vocal will fade early.
+8. The summary row of a measured pair has: vocal, instrumental, measured, tempo_mode, playback_bpm, both tempo movements in percent, vocal_level_db and its source, backbeat, count1, alone_bars, vocal_enters_at_instrumental_seconds, layer_seconds, warnings. The matching segment (by `from_track_id`/`to_track_id`) gains a short `stem_layer` object and the layer's beats, and loses the pitch fields.
+9. Nothing here connects to Mixxx, plays, renders or records. The Stems page's own layer, its saved remixes, and the pairing rules of `brain.stems` are unchanged.
+
+% Tests
+
+`tests/test_mix_stem_layers.py`: attachment with an injected planner, the three fallbacks, note options, the runner's own checks on an attached plan.

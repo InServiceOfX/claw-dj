@@ -70,6 +70,12 @@ FOLLOW_GAIN = 0.4          # speed correction per beat of error: ~2 s time const
 FOLLOW_INTERVAL_S = 0.05
 HOLD_AVERAGE_S = 8.0       # the held tempo is the average the instrumental ran at over this long
 PLAY_OUT_TAIL_S = 0.3      # stop this close to the end of the instrumental's recording
+# Inside a running mix the instrumental is already sounding, so nothing about it may jump.
+IN_MIX_SETUP_BEATS = 2.0   # the vocal deck is ready at least this long before its first beat
+IN_MIX_SLEW_PER_S = 0.01   # a sounding instrumental moves towards the layer's tempo 1% a second
+IN_MIX_RETURN_PER_S = 0.005  # and back to its own tempo afterwards at half that
+IN_MIX_LEVEL_SECONDS = 4.0 # its gain and mids move over this long, both ways
+IN_MIX_RESERVE_BEATS = 48  # instrumental kept back for the blend into the next song
 
 
 def _maps(plan: dict):
@@ -213,11 +219,46 @@ class _Speed:
             mixxx.set(group, "playposition", cue)
         self.current = 1.0
 
+    @classmethod
+    def taking_over(cls, mixxx, group: str, sleep, needed_range: float) -> "_Speed":
+        """A deck that is already sounding: its speed is read, never auditioned.
+
+        The slider's direction comes from the deck's own rate and BPM when it is off
+        zero, else from a 2% nudge of the slider (about 0.2% of tempo for 80 ms). The
+        range is only ever widened, with the slider moved in the same instant so the
+        speed does not step.
+        """
+        self = cls.__new__(cls)
+        self.mixxx, self.group = mixxx, group
+        self.range = float(mixxx.get(group, "rateRange")) or RATE_RANGE
+        rate = float(mixxx.get(group, "rate"))
+        file_bpm, bpm = float(mixxx.get(group, "file_bpm")), float(mixxx.get(group, "bpm"))
+        if abs(rate) > 0.02 and file_bpm > 0 and abs(bpm / file_bpm - 1.0) > 1e-4:
+            self.sign = 1.0 if (bpm / file_bpm - 1.0) * rate > 0 else -1.0
+        else:
+            probe = max(-1.0, min(1.0, rate + (0.02 if rate <= 0.9 else -0.02)))
+            mixxx.set(group, "rate", probe)
+            sleep(0.08)
+            moved = float(mixxx.get(group, "bpm")) - bpm
+            mixxx.set(group, "rate", rate)
+            self.sign = 1.0 if moved * (probe - rate) >= 0 else -1.0
+        self.current = 1.0 + self.sign * rate * self.range
+        self.original_range = self.range
+        if needed_range > self.range:
+            self.range = needed_range
+            mixxx.set(group, "rateRange", self.range)
+            mixxx.set(group, "rate", max(-1.0, min(1.0, (self.current - 1.0) / (self.sign * self.range))))
+        return self
+
     def set(self, speed: float) -> None:
         slider = max(-1.0, min(1.0, (speed - 1.0) / (self.sign * self.range)))
         if abs(speed - self.current) >= 0.0002:
             self.mixxx.set(self.group, "rate", slider)
             self.current = speed
+
+    def step_towards(self, speed: float, most: float) -> None:
+        """Move at most `most` (a fraction of tempo) towards `speed`."""
+        self.set(self.current + max(-most, min(most, speed - self.current)))
 
 
 def _range_for(speed: float, headroom: float) -> float:
@@ -407,6 +448,268 @@ def run_layer(plan: dict, *, port: int = DEFAULT_PORT, dry_run: bool = False, ta
             report["stopped"] = True
         finally:
             _restore(mixxx, keylock, stems_before)
+    return report
+
+
+def playing_grid_origin(mixxx, group: str, sleep, samples: int = 15) -> float | None:
+    """Mixxx's grid origin (source seconds of some beat) for a deck that is playing.
+
+    beat_distance is exact; the position slider updates 15 times a second and so
+    always reads a little old. Every sample therefore gives the origin minus its
+    own lag, and the freshest sample (the latest origin) is the one to keep.
+    """
+    grid_bpm = float(mixxx.get(group, "file_bpm"))
+    duration = float(mixxx.get(group, "duration"))
+    if grid_bpm <= 0 or duration <= 0:
+        return None
+    period = 60.0 / grid_bpm
+    found = []
+    for _ in range(samples):
+        position = float(mixxx.get(group, "playposition")) * duration
+        found.append(position - float(mixxx.get(group, "beat_distance")) * period)
+        sleep(0.023)
+    first = found[0]
+    return first + max(((value - first + period / 2) % period) - period / 2 for value in found)
+
+
+def stopped_grid_origin(mixxx, group: str) -> float | None:
+    """The same origin read from a loaded, stopped deck, where the position is exact."""
+    grid_bpm = float(mixxx.get(group, "file_bpm"))
+    duration = float(mixxx.get(group, "duration"))
+    if grid_bpm <= 0 or duration <= 0:
+        return None
+    return _calibrate_origin(mixxx, group, float(mixxx.get(group, "playposition")) * duration, grid_bpm)
+
+
+def in_mix_entry(plan: dict, bed_index_now: float) -> int:
+    """The instrumental beat the vocal's count 1 lands on: the planned one, or whole
+    bars later when the mix reaches the layer after it has already gone by."""
+    _, vocal_map = _maps(plan)
+    preroll = plan["vocal"]["anchor_index"] - vocal_map.index_at(plan["vocal"]["cue_seconds"])
+    entry = int(plan["bed"]["entry_index"])
+    while entry - preroll < bed_index_now + IN_MIX_SETUP_BEATS:
+        entry += 4
+    return entry
+
+
+def _ramp(mixxx, moves: list[tuple[str, str, float, float]], seconds: float, sleep, clock, tick=None) -> None:
+    """Move several controls together from one value to another, steadily."""
+    moves = [move for move in moves if abs(move[3] - move[2]) > 1e-6]
+    if not moves and tick is None:
+        return
+    started = clock()
+    while True:
+        progress = min(1.0, (clock() - started) / max(seconds, 1e-6))
+        for group, key, start, end in moves:
+            mixxx.set(group, key, start + (end - start) * progress)
+        if tick is not None:
+            tick()
+        if progress >= 1.0:
+            return
+        sleep(FOLLOW_INTERVAL_S)
+
+
+def run_layer_in_mix(mixxx, plan: dict, *, bed_deck: int, vocal_deck: int, bed_origin: float | None = None,
+                     reserve_beats: float = IN_MIX_RESERVE_BEATS, clock=time.monotonic, sleep=time.sleep,
+                     validate=None) -> dict:
+    """The Stems layer inside a running mix (hands.run_mix_plan's vocal_over_bed).
+
+    The instrumental is already sounding on `bed_deck`, wherever the mix has
+    brought it, and keeps sounding afterwards for the blend into the next song.
+    So, unlike `run_layer`, nothing is reset and neither deck is stopped at the
+    end except the vocal's. The vocal is loaded on `vocal_deck` at the plan's
+    cue, starts off the instrumental's audio-callback clock one bar before its
+    first word, and the instrumental's tempo slider is then ridden beat by beat
+    from both beat maps exactly as on the Stems page. Whatever the instrumental
+    has to change while it is sounding changes gently: its tempo 1% a second,
+    its gain and mids over four seconds. After the last word the vocal deck
+    stops, the instrumental returns to its own tempo, level and EQ, and the
+    crossfader goes back to its side.
+    """
+    from brain.stem_layer_plan import describe
+    from hands.run_mix_plan import crossfader_target, deck_group, eq_group, load_deck
+
+    plan = copy.deepcopy(plan)
+    validate = validate or _validate_separated
+    for side in (plan["bed"], plan["vocal"]):
+        validate(side)
+    bed_map, vocal_map = _maps(plan)
+    bed_g, vocal_g = deck_group(bed_deck), deck_group(vocal_deck)
+    timing = schedule(plan)
+    vocal_rate = timing["vocal_rate"]
+    first_word = float(plan["vocal"].get("first_word_seconds", plan["vocal"]["cue_seconds"]))
+    last_word = float(plan["vocal"].get("last_word_seconds", vocal_map.time_at(plan["vocal"]["end_index"])))
+    levels = plan["levels"]
+    report: dict = {"errors_ms": [], "held_snares_within": None, "in_mix": True,
+                    "resolved_vocal_level_db": timing["resolved_vocal_level_db"],
+                    "tempo_mode": timing["tempo_mode"], "playback_bpm": timing["playback_bpm"]}
+    for line in describe(plan)[:4] + describe(plan)[7:]:
+        print("  " + line)
+    vocal_keylock = mixxx.get(vocal_g, "keylock")
+    bed_before = {"pregain": float(mixxx.get(bed_g, "pregain")),
+                  **{band: float(mixxx.get(eq_group(bed_deck), key)) for band, key in EQ_KEYS.items()}}
+    crossfader_before = float(mixxx.get("[Master]", "crossfader"))
+    stems_before = {vocal_deck: _stem_snapshot(mixxx, vocal_deck)} if plan["vocal"].get("separated") else {}
+    speed = None
+    try:
+        print("  [layer] loading the vocal")
+        load_deck(mixxx, vocal_deck, plan["vocal"].get("stem_file") or plan["vocal"]["track_id"],
+                  cue_seconds=plan["vocal"]["cue_seconds"])
+        _apply_stem_mask(mixxx, vocal_deck, plan["vocal"], sleep)
+        for group in (bed_g, vocal_g):
+            mixxx.set(group, "keylock", 1)
+            mixxx.set(group, "quantize", 0)        # no snapping to Mixxx's acapella grid
+            mixxx.set(group, "sync_enabled", 0)
+        mixxx.set(vocal_g, "rate", 0.0)
+        if abs(vocal_rate - 1.0) > 1e-6:
+            _Speed(mixxx, vocal_g, sleep, _range_for(vocal_rate, 0.0)).set(vocal_rate)
+        mixxx.set(vocal_g, "pregain", float(levels["vocal_pregain"]))
+        mixxx.set(vocal_g, "volume", 1.0)
+        speed = _Speed.taking_over(mixxx, bed_g, sleep, _range_for(timing["bed_rate"], MAX_CORRECTION))
+        # The clock: Mixxx's own grid for the instrumental, read each audio callback.
+        bed_clock = _Clock.__new__(_Clock)
+        bed_clock.mixxx, bed_clock.group, bed_clock.clock = mixxx, bed_g, clock
+        bed_clock.duration = mixxx.get(bed_g, "duration")
+        bed_clock.grid_bpm = mixxx.get(bed_g, "file_bpm")
+        bed_clock.origin = bed_origin if bed_origin is not None else playing_grid_origin(mixxx, bed_g, sleep)
+        vocal_clock = _Clock(mixxx, vocal_g, plan["vocal"]["cue_seconds"], clock)
+
+        bed_s, _ = bed_clock.read()
+        entry = in_mix_entry(plan, bed_map.index_at(bed_s))
+        if entry != plan["bed"]["entry_index"]:
+            print(f"  [layer] the vocal comes in {(entry - plan['bed']['entry_index']) // 4} bar(s) later than planned: "
+                  "the mix reached the layer after its planned start")
+        plan["bed"]["entry_index"] = entry
+        cue_index = vocal_map.index_at(plan["vocal"]["cue_seconds"])
+        start_index = entry - (plan["vocal"]["anchor_index"] - cue_index)
+        last_bed_index = len(bed_map.beats) - 1 - float(reserve_beats)
+        print(f"  [layer] the vocal's count 1 lands on the instrumental's {bed_map.time_at(entry):.2f}s")
+
+        # Levels and the crossfader move while the instrumental is still alone.
+        level_moves = [(bed_g, "pregain", bed_before["pregain"], float(levels["bed_pregain"])),
+                       ("[Master]", "crossfader", crossfader_before, 0.0),
+                       *[(eq_group(bed_deck), EQ_KEYS[band], bed_before[band], float(value))
+                         for band, value in levels["bed_eq"].items()]]
+        level_started = clock()
+        last_tick = clock()
+        vocal_on = False
+        vocal_started = None
+        fading_from = None
+        last_print = -1
+        recent: deque = deque()
+        held = None
+        follow_until = last_word if plan["vocal"].get("to_seconds") is None else vocal_clock.duration - 0.5
+        follow_seconds = (follow_until - plan["vocal"]["cue_seconds"]) / vocal_rate
+        vocal_index = plan["vocal"]["anchor_index"]
+
+        def move_levels() -> None:
+            progress = min(1.0, (clock() - level_started) / IN_MIX_LEVEL_SECONDS)
+            for group, key, start, end in level_moves:
+                if abs(end - start) > 1e-6:
+                    mixxx.set(group, key, start + (end - start) * progress)
+
+        while True:
+            bed_s, bed_at = bed_clock.read()
+            bed_index = bed_map.index_at(bed_s)
+            now = clock()
+            if not vocal_on:
+                move_levels()
+                beats_left = start_index - bed_index
+                seconds_left = beats_left * bed_map.period_at(bed_index) / max(speed.current, 1e-6) - (clock() - bed_at)
+                if seconds_left <= 0.004:
+                    mixxx.set(vocal_g, "play", 1)
+                    vocal_on = True
+                    vocal_started = clock()
+                    print("  [layer] phase: vocal")
+                    continue
+                speed.step_towards(follow_speed(plan, bed_map, vocal_map, bed_index, None),
+                                   IN_MIX_SLEW_PER_S * max(0.0, now - last_tick))
+                last_tick = now
+                sleep(min(FOLLOW_INTERVAL_S, max(0.0, seconds_left - 0.004)))
+                continue
+            move_levels()
+            if held is None:
+                vocal_s, vocal_at = vocal_clock.read()
+                common = max(bed_at, vocal_at)
+                bed_index = bed_map.index_at(bed_s + (common - bed_at) * speed.current)
+                vocal_now = vocal_s + (common - vocal_at) * vocal_rate
+                if vocal_now >= follow_until or now - vocal_started >= follow_seconds + 0.25:
+                    held = _held_speed(recent, now) or speed.current
+                    speed.set(held)
+                    print("  [layer] the vocal has ended: the instrumental holds its tempo")
+                else:
+                    vocal_index = vocal_map.index_at(vocal_now)
+                    error = lock_error_beats(plan, bed_index, vocal_index)
+                    error_ms = error * vocal_map.period_at(vocal_index) * 1000 / vocal_rate
+                    if first_word <= vocal_now <= last_word:
+                        report["errors_ms"].append(round(error_ms, 1))
+                    bar = int((vocal_index - plan["vocal"]["anchor_index"]) // 4)
+                    if bar != last_print and bar >= 0 and bar % 8 == 0 and vocal_now <= last_word:
+                        print(f"    bar {bar + 1}: instrumental {error_ms:+.0f} ms against the vocal")
+                        last_print = bar
+                    wanted = follow_speed(plan, bed_map, vocal_map, bed_index, vocal_index)
+                    speed.set(wanted)
+                    recent.append((now, wanted))
+                    while len(recent) > 1 and recent[1][0] <= now - HOLD_AVERAGE_S:
+                        recent.popleft()
+            if fading_from is None and (held is not None or vocal_index >= plan["vocal"]["end_index"]
+                                        or bed_index >= last_bed_index):
+                if held is None and bed_index >= last_bed_index:
+                    print("  [layer] the instrumental is near its end: the vocal fades here")
+                fading_from = clock()
+                # A vocal cut short while still sounding gets the gentle 16-beat fade; one
+                # already past its last word has nothing left to fade.
+                fade_seconds = 1.0 if held is not None else timing["fade_seconds"]
+            if fading_from is not None:
+                level = max(0.0, 1.0 - (clock() - fading_from) / fade_seconds)
+                mixxx.set(vocal_g, "volume", level)
+                if level <= 0.0:
+                    break
+            sleep(FOLLOW_INTERVAL_S)
+        settled = report["errors_ms"][int(4 / FOLLOW_INTERVAL_S):] or report["errors_ms"]
+        if settled:
+            worst = sorted(abs(e) for e in settled)[int(0.95 * (len(settled) - 1))]
+            report["held_within_ms"] = report["held_snares_within"] = round(worst, 1)
+            print(f"  held the snares within {worst:.0f} ms (95% of the time the vocal was sounding)")
+        mixxx.set(vocal_g, "play", 0)
+        # The instrumental carries on alone: back to its own level, EQ and tempo, gently.
+        back = [(bed_g, "pregain", float(levels["bed_pregain"]), bed_before["pregain"]),
+                ("[Master]", "crossfader", 0.0, crossfader_target(bed_deck)),
+                *[(eq_group(bed_deck), EQ_KEYS[band], float(value), bed_before[band])
+                  for band, value in levels["bed_eq"].items()]]
+        last = [clock()]
+
+        def ease_tempo() -> None:
+            now = clock()
+            speed.step_towards(1.0, IN_MIX_RETURN_PER_S * max(0.0, now - last[0]))
+            last[0] = now
+
+        _ramp(mixxx, back, IN_MIX_LEVEL_SECONDS, sleep, clock, tick=ease_tempo)
+        while abs(speed.current - 1.0) >= 0.0002:
+            ease_tempo()
+            sleep(FOLLOW_INTERVAL_S)
+        mixxx.set(bed_g, "rate", 0.0)
+        if speed.range != speed.original_range:      # at rate 0 the range can go back unheard
+            mixxx.set(bed_g, "rateRange", speed.original_range)
+        report["completed"] = True
+        print(f"  [layer] finished; the instrumental plays on (deck {bed_deck})")
+    finally:
+        restore = [(vocal_g, "volume", 1.0), (vocal_g, "pregain", 1.0), (vocal_g, "rate", 0.0),
+                   (vocal_g, "quantize", 1), (vocal_g, "keylock", vocal_keylock), (bed_g, "quantize", 1)]
+        if not report.get("completed"):      # stopped or failed part-way: leave nothing half-moved
+            restore += [(vocal_g, "play", 0), (bed_g, "pregain", bed_before["pregain"]),
+                        *[(eq_group(bed_deck), EQ_KEYS[band], bed_before[band]) for band in EQ_KEYS]]
+        for group, key, value in restore:
+            try:
+                mixxx.set(group, key, value)
+            except Exception:
+                pass
+        for lane, values in (stems_before.get(vocal_deck) or {}).items():
+            for key, value in values.items():
+                try:
+                    mixxx.set(stem_group(vocal_deck, lane), key, value)
+                except Exception:
+                    pass
     return report
 
 

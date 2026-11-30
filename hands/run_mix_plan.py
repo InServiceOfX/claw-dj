@@ -1625,6 +1625,18 @@ def perform_transition(mixxx: MixxxControl, event: dict, *, port: int) -> None:
     moves = list(event.get("moves") or [])
     measured_start = backbeat_options(event)
     technique = event.get("technique", "standard_blend")
+    if event.get("stem_layer") and (technique == "vocal_over_bed" or "vocal_over_bed" in moves):
+        # A measured vocal-over-instrumental layer (brain.mix_stem_layers): performed
+        # as on the Stems page, on the mix's own decks, with the bed left playing.
+        from hands.stem_layer import run_layer_in_mix
+
+        run_layer_in_mix(
+            mixxx, event["stem_layer"], bed_deck=from_deck, vocal_deck=to_deck,
+            bed_origin=event.get("_bed_grid_origin"),
+            reserve_beats=float(event.get("stem_layer_reserve_beats") or 48),
+        )
+        print(f"  vocal-over-bed (measured layer); bed deck {from_deck} still live")
+        return
     if is_gentle_blend(event) and beats < GENTLE_BLEND_BEATS:
         raise ValueError(f"{beats}-beat blend is too fast; blends take at least {GENTLE_BLEND_BEATS} counts")
     out_g, in_g = deck_group(from_deck), deck_group(to_deck)
@@ -2186,8 +2198,30 @@ def _run_events(mixxx: MixxxControl, events: list[dict], expected_bpms: dict, *,
         _run_events_impl(mixxx, events, expected_bpms, port=port)
 
 
+def _note_layer_bed(mixxx: MixxxControl, deck: int, track_id: str, beds: set, origins: dict) -> None:
+    """Remember Mixxx's grid origin for a deck just loaded with a measured layer's bed.
+
+    Read while the deck is stopped at its cue, where the position is exact; the
+    layer then times the vocal off this deck's audio-callback beat phase.
+    """
+    if track_id not in beds:
+        origins.pop(deck, None)
+        return
+    try:
+        from hands.stem_layer import stopped_grid_origin
+
+        origins[deck] = (track_id, stopped_grid_origin(mixxx, deck_group(deck)))
+    except Exception:
+        origins.pop(deck, None)
+
+
 def _run_events_impl(mixxx: MixxxControl, events: list[dict], expected_bpms: dict, *, port: int) -> None:
     pending_preload: dict | None = None
+    layer_beds = {
+        ((event.get("stem_layer") or {}).get("bed") or {}).get("track_id")
+        for event in events if event.get("stem_layer")
+    } - {None}
+    layer_origins: dict[int, tuple[str, float | None]] = {}
     for i, event in enumerate(events, 1):
         op = event["op"]
         print(f"\n[{i}/{len(events)}] {op}")
@@ -2214,6 +2248,7 @@ def _run_events_impl(mixxx: MixxxControl, events: list[dict], expected_bpms: dic
                 expected_bpms.get(event["track_id"]),
                 **cue_options(event),
             )
+            _note_layer_bed(mixxx, int(event["deck"]), event["track_id"], layer_beds, layer_origins)
         elif op == "start":
             deck = event["deck"]
             bpm_target = event.get("bpm_target")
@@ -2423,6 +2458,10 @@ def _run_events_impl(mixxx: MixxxControl, events: list[dict], expected_bpms: dic
                 "filter_open_in",
             }
             apply_moves(mixxx, from_deck, to_deck, [move for move in moves if move in preview_moves])
+            if event.get("stem_layer"):
+                noted = layer_origins.get(from_deck)
+                if noted and noted[0] == event["stem_layer"]["bed"].get("track_id") and noted[1] is not None:
+                    event = {**event, "_bed_grid_origin": noted[1]}
             perform_transition(mixxx, event, port=port)
             # restore EQ/filter after land
             apply_moves(mixxx, from_deck, to_deck, ["eq_restore", "filter_reset"])
@@ -2463,6 +2502,7 @@ def _run_events_impl(mixxx: MixxxControl, events: list[dict], expected_bpms: dic
                     expected_bpms.get(pending_preload["track_id"]),
                     **cue_options(pending_preload),
                 )
+                _note_layer_bed(mixxx, freed_deck, pending_preload["track_id"], layer_beds, layer_origins)
                 pending_preload = None
         elif op == "finale":
             beats = event.get("beats")

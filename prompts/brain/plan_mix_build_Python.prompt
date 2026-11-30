@@ -251,3 +251,13 @@ so the fade tail crossed window_end. The first start still refuses a blend
 outside that window. The one silent relaunch may extend the fade by at most
 one real backbeat cycle past window_end. A larger slip still stops the mix.
 No automatic live playback.
+
+Measured acapella layers and bunch ordering (2026-11-29). Request:
+`docs/intents/request__stem_layers_inside_a_mix_plan.md`. No automatic live
+playback.
+
+- MIX-LAYER-1. After vocals-only validation and transition overrides, and before `advanced_mix.upgrade`, `build` calls `brain.mix_stem_layers.attach(plan, notes)` and prints one `[stems]` line per pair saying "measured layer" or "beatsync layer (<reason>)". A pair that cannot be measured never fails the build.
+- MIX-LAYER-2. `transition_overrides` beats for the pair (instrumental, next song) still set the blend out of the instrumental after a layer.
+- MIX-BUNCH-1. In `compose_mix_plan`, an ordered bunch is one unit to the order optimizer: its first member that is not vocals-only is the node, carrying `_bunch_exit` (its last member that is not vocals-only) when that differs; the other members are kept out of the optimizer's pool and put back directly after the node, in bunch order. Before this, members were ordered one by one and gathered afterwards, which left the joins around the bunch, and wherever each member had been, unplanned. A vocals-only member never seats a bunch: its BPM and key are read off a drumless file. `_bunch_exit` never reaches the built plan.
+- MIX-BUNCH-2. `brain.mix_order_brief.apply_note_endpoints` also honours two bare DJ-note flags: `mix_opener` (this song, or the bunch it leads, opens the mix; wins over `opener_style`) and `mix_closer` (it closes the mix, without `full_track`'s "play it whole"). The closer is appended after the body is ordered, as `full_track` always was, so the blend into it is not optimized; a bunch that should end the mix is usually better left unpinned.
+- MIX-BUNCH-3. Rebuilding an older plan that has active bunches can therefore give a different order from its last build. Its built artifact is untouched until someone rebuilds it.

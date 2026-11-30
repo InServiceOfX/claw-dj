@@ -111,6 +111,12 @@ def build(slug: str, *, profile=None, dj_format=None, seconds_per_track=None, ba
                 # event field aligned and refuse silent drift.
                 event["transition_beats"] = override.beats
             event["author"] = override.author.value if override.author else None
+        # Every acapella-over-instrumental pair gets the measured Stems-page layer
+        # (snare timing from the vocal's full mix, a ridden tempo, a set level).
+        from brain import mix_stem_layers
+        for layer in mix_stem_layers.attach(plan, notes):
+            state = "measured layer" if layer["measured"] else f"beatsync layer ({layer.get('reason')})"
+            print(f"  [stems] {layer['vocal']} over {layer['instrumental']}: {state}")
         plan = upgrade(plan, paths.root / "advanced_mix.json", slug=slug)
         inputs_after = plan_rev(paths)
         if inputs_after.token != inputs_before.token:

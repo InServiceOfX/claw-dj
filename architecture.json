@@ -4079,5 +4079,33 @@
       "persistence"
     ],
     "priority": 71
+  },
+  {
+    "filename": "brain/mix_stem_layers_Python.prompt",
+    "filepath": "brain/mix_stem_layers.py",
+    "reason": "A built mix plan's acapella-over-instrumental pairs must be planned with the same measured layer the Stems page uses, without the mix builder, the layer planner or the live runner taking on each other's work.",
+    "description": "Gives each vocal_over_bed transition of a built mix plan a measured layer from brain.stem_layer_plan.plan_layer, stored on the transition as stem_layer, with the instrumental's ride before it shortened so the vocal enters a chosen number of bars after the blend into the instrumental. Per-pair choices (level, tempo mode, bars alone, count shift, vocal section) come from the vocal's DJ note. A pair that cannot be measured keeps the older beatsync layer and the plan's stem_layers list says why. Mutates only the plan dict it is given; never touches Mixxx and never renders audio.",
+    "dependencies": [
+      "brain/stem_layer_plan_Python.prompt",
+      "hands/stem_layer_Python.prompt"
+    ],
+    "interface": {
+      "type": "module",
+      "module": {
+        "functions": [
+          {
+            "name": "layer_options",
+            "signature": "(note: str) -> dict",
+            "returns": "the pair's choices from the vocal's DJ note; a missing one is None"
+          },
+          {
+            "name": "attach",
+            "signature": "(plan: dict, notes: dict[str, str] | None = None, *, plan_layer=None, exists=os.path.exists) -> list[dict]",
+            "returns": "the plan's stem_layers summary",
+            "sideEffects": "mutates the given plan dict only"
+          }
+        ]
+      }
+    }
   }
 ]
