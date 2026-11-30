@@ -1,5 +1,334 @@
 # Handoff / continuation notes
 
+## 2026-11-29 — Live JSON auditions using the USB322FD originals
+
+Ernest requires demos as JSON for native Mixxx playback. Demo runners must
+never start audio or video capture. The [two audition plans](LIVE_MINI_EXPERIMENTS.md#tiktok-tempo-ramp-and-scratch-out-demos)
+are in `Data/Public/Audio/claw-dj-transition-demos/`. They use
+Chris Brown → Aaliyah instrumentals for the 88 → 93.02 BPM ramp and
+“Unbelievable” → “One More Chance / Stay With Me” instrumentals for the
+four-bar blend and scratches. Plan dry runs verify SHA-256 source identity
+and show the cues. Both plans completed in the isolated Mixxx instance
+with the recorder off and its output directory unchanged. The accepted
+launch offsets were −18.2 ms (ramp, after one muted retry) and −25.9 ms
+(scratch). The decks were left empty. The playback command now discovers
+the active control API and starts the patched Mac app when closed.
+The regular app answered at port 9995. 73 focused tests passed.
+
+**Listening results, same day.** Three more demo plans cover the strict 8-bar
+recipes. They are two-song `mix_plan.json` files built by the existing strict
+planner and played with `hands.audition_transition`, in
+`Data/Public/Audio/claw-dj-transition-demos/8bar-*/` (rebuild one with the
+`build_recipe_demo.py` beside them). Ernest liked **chorus → intro** (Maxwell
+*Sumthin' Sumthin'* 3:06.70 → *Dancewitme* 0:22.13) and the **a cappella hook
+swap** (Majid Jordan *Tea & Coffee* 3:17.94 → Donell Jones *This Luv* 0:00),
+the second mostly as a move from a soft song into a boom-bap groove. Both are
+in the songs' library notes as prose. **Intro loop under entry** (Janet *Go
+Deep* → SWV *I'm So Into You*) was off by one count: the two snares sit on
+opposite grid parities and the strict path withheld the jump because count 1
+was unresolved. It is rebuilt with the incoming `snare_align` ear override. On the re-listen the snare-aligned pass was better ("this transition and back beat
+matching is better now"). The tempo-ramp/scratch runner now refuses only a
+playing deck and replaces a stopped track left by an earlier audition. Known
+gap: the two kinds of demo need two different commands. Ernest also heard and liked the
+tempo ramp and the scratch-out (launch offsets +6.1 ms and +20.5 ms), so all
+five demos are ear-approved as single seams. None is in the mix builder's
+ordinary choices yet.
+
+**Next demos and the builder change.** The same runner gained a third plan
+kind, a hook swap (`hook-swap-maxwell.json`, unheard): the incoming song
+comes up under the outgoing build and its hook lands where the outgoing hook
+would. Ernest approved making these transitions selectable by the model and
+by hand, with a Transitions page; the request is recorded as intent
+`choose-transitions-by-model-or-by-hand-with-a-tr-a5b9978e`. The first apply
+stopped at its model step because the only configured API provider (xAI) was
+out of credit; PDD's direct model calls can instead use the existing
+`codex login` subscription with `PDD_MODEL_DEFAULT=chatgpt/gpt-5.5` and
+`PDD_ALLOW_INTERACTIVE=1`. That route answered (`chatgpt/gpt-5.6-sol`), and the
+apply then stopped for review: the older Product Intent entry “Can you make
+it so the button Build mix plans allow for more turns?” does not say what
+“turns” means. Commit `d0bf1d4` settled it as a one-answer review, but the
+entry was never clarified; Ernest has to confirm before the apply can go on.
+The hook swap's first live run stopped with “Mixxx clock stalled”: the launch
+wait had a fixed 8 s limit and the lead-in was 16 counts (9.8 s). The limit now
+covers the lead-in. Ernest then heard and liked the hook swap, mostly for
+the backbeat match; that run's launch was retried, so the hook landed one bar
+late. A hook-swap retry now enters one bar into the intro and keeps the
+planned landing (unheard). A second new plan, `scratch-out-preview-redrop.json`, adds the
+preview, spin-back and re-drop before the liked scratch-out; Ernest heard and
+liked it. About half of today's launches needed the one-bar retry (offsets
+−55 to +20 ms against a 30 ms gate), which is worth a look. A third new plan, `catch-and-drop-this-luv.json` (baby-scratch
+tease, silent run-up, drop on the one), was heard and liked. An unheard batch
+followed: a faders-only long blend, a gradual bass swap, an 88 → 100 ramp with
+rhythmic cuts, and one-beat vocal loop chops, plus first listens of the live
+vocal-over-instrumental layer and tone play. `play_demos.sh new` in the demo
+folder plays them back to back. The first batch run played two of seven; the
+failures and fixes are in the experiment log. The launch now aligns the silent
+incoming deck by a brief tempo bend (unproven live). `core-rust/target/release/clawdj`
+was rebuilt from this checkout because the September binary lacked `pitch-play`.
+
+**The live vocal-over-instrumental layer was heard for the first time and is
+the favourite.** UGK/OutKast's *Int'l Players Anthem* a cappella over Wham!'s
+*Careless Whisper* instrumental: liked at the planner's level, then liked more
+with the vocal 7 dB under the instrumental, "like a remix of the 2 songs" that
+"can stand on its own". He asked for a full-length version, the whole vocal
+then the instrumental to its end, as its own mix. That exists as a demo
+(`remix-players-anthem-careless-whisper`) built around the unchanged
+performer. He played it at −7, −6 ("the last verse is slightly too soft") and
+−4, kept −4 as the default ("it's sounding great") and asked for a WAV.
+`RECORD=1` in front of the command has Mixxx's own recorder capture the live
+performance: `~/Music/Mixxx/Recordings/2026-11-29_09h33m27s.wav` (300 s, peak
+−2.2 dBFS; he has not played the file back). The first take
+(`2026-11-29_09h25m52s.wav`) exposed a fault he had been hearing without
+remarking on it: **when the vocal track reaches its end before the layer
+does, `hands/stem_layer.py` keeps steering the instrumental at a stopped
+vocal deck and pulls it 3% slow** (77.9 → 74.4 BPM measured in the take; the
+performer's "held the snares within 2159 ms" line is the same thing). In a
+normal layer that covers the last bar and the whole fade. Not fixed in the
+product (prompt-owned). The demo holds the instrumental's tempo from the
+vocal's last word at its eight-second average; the second take plays out at
+the record's own tempo (deck speed x1.00, measured), which itself eases from
+about 78 to 76 BPM over its last 20 seconds.
+
+**Saved remixes, 2026-11-29 (late): a layer he likes can be saved and replayed
+exactly.** Ernest: "As a user if I like something I'd like to save it ... just
+the .json or whatever needed for mixxx to replay it, with the options i chose."
+Uncommitted; the running editor must be restarted to get the routes and the
+Save button. Replay has been dry-run from the files and through a second
+editor; **no saved remix has been replayed live yet.**
+
+- *Two are saved:* `brain/data/remixes/criminology-over-99-problems.json` and
+  `criminology-over-that-s-the-way-love-goes.json` (Raekwon "Criminology"
+  a cappella; both at the instrumental's tempo, fade after the vocal, level
+  +1.9 dB as calculated). He played both live to the end from the page. I made
+  the files from a re-plan with his options, which printed the same lines he
+  pasted; the running editor could not save them itself.
+- *What a file is.* `brain/stem_remixes.py`: one readable JSON per remix
+  (gitignored with the other human decisions): name, both tracks, vocal start,
+  bars of instrumental alone, count shift, ending, tempo mode, the vocal level
+  as a number (a calculated level is kept as what was heard), and the complete
+  layer plan with both beat maps. Never audio. A name in use gets " 2", " 3";
+  nothing is overwritten; only Remove deletes a file.
+- *Replay.* `hands.stem_layer.run_saved_remix` and
+  `python -m hands.stem_layer --saved-remix FILE [--dry-run]` play the stored
+  plan unchanged: no planning, no measuring. Before Mixxx is touched it checks
+  that each track's file is there and that a separated part's stems still
+  match its song. `--saved-remix` cannot be combined with any planning option.
+- *What can be saved.* Only the last ordinary layer that was planned (dry run)
+  or played to its end without failing. The page's layer session keeps its own
+  copy (the child process hands its plan back through `--save-plan` to a
+  temporary file); a client can never send a plan. A play stopped early, a
+  failed or refused attempt, and a replayed saved remix are not saveable. Every
+  new attempt clears the previous copy.
+- *Page.* A name field (suggested "<vocal title> over <instrumental title>")
+  and one **Save this remix** button under the layer buttons; a **Saved
+  remixes** list, newest first, each with Play (needs the same "Play in Mixxx
+  now" tick), Plan, Load (puts the pair and choices back in the form) and
+  Remove (asks first). Routes: `GET /api/stems/remixes`, and
+  `POST /api/stems/remixes` with exactly one of `{action: save, name}`,
+  `{load|plan, remix_id}`, `{play, remix_id, play_now: true}`,
+  `{remove, remix_id, confirm: true}`; 400, 404, 409 and 422 as the prompt lists.
+- *A false "mix running" refusal, fixed.* `running_mix_processes` matched any
+  process whose command line contained a runner's name, so my PDD job (its
+  `--text` quotes `python -m hands.stem_layer`) blocked his Play. It now looks
+  only at the program a process actually runs. Regression test added;
+  `AUDITION-PROC-1` in the audition prompt.
+- *PDD.* Intent `stems-save-a-remix-and-replay-it-65f1e7ba` planned and
+  applied first (about 17 minutes); the code was written afterwards, to the
+  prompts. Decisions recorded at the end of `prompts/brain/stem_remixes_Python.prompt`.
+- *Tests.* `tests.test_stem_layer` 67, `tests.test_plan_frontend` 13, story
+  tests 10, `tests/browser/stems_page.cjs`, `tests.test_audition_transition`
+  29. Full suite 882 run, the same 10 unrelated failures.
+
+**Stem separation, 2026-11-29 (evening): any full song can be split into stems
+and layered live.** Ernest: "I'd like to be able to do live stem separation, or
+at least have a mix plan that can do so. If this is feasible let's do it,
+modify the mixxx code if necessary." All uncommitted; unheard in Mixxx. The
+running editor must be restarted (`./scripts/start.sh`) to get the new routes.
+
+- *What is and is not possible (measured).* Mixxx has no real-time separation,
+  and Demucs cannot run sample by sample, so nothing separates inside the audio
+  engine. The installed fork already plays Native Instruments stem files: a deck
+  that loads a `.stem.mp4` reports `stem_count` 4 and exposes
+  `[ChannelN_Stem1..4]` `volume` and `mute` (drums, bass, other, vocals) through
+  the control API. **No Mixxx source change was needed.** Mixxx only treats the
+  file as stems when it carries the `moov/udta/stem` manifest atom; five stereo
+  streams alone load as an ordinary track.
+- *Speed and quality.* Demucs `htdemucs` on the CPU: 60 to 80 seconds for a
+  5-minute song; the four parts add back up to the song about 29 dB below it.
+  The Apple GPU (PyTorch MPS) is 3 to 4 times faster and returns **wrong audio**
+  (parts only 3 dB below the song apart), so the worker is CPU-only and refuses
+  to write a file whose parts do not add up. `demucs-mlx` exists on PyPI and is
+  untried.
+- *Where things live.* `brain/stem_separate_worker.py` is a standalone uv script
+  (`uv run --script`, its own environment: PyTorch and Demucs are not in
+  `pyproject.toml`; 4 threads, `nice 10`). `brain/stem_separation.py` (the
+  name the PDD apply chose) runs it as the one background job (`start`,
+  `status`), finds full songs (`list_sources`) and keeps the cache in
+  `~/Music/claw-dj/stems` (`CLAWDJ_STEMS_DIR`): one lossless ALAC
+  `Artist - Title [key].stem.mp4` (about 140 MB) plus `<key>.json` per song,
+  keyed by the source's path, size and modified time. The original is never
+  modified. `python -m brain.stem_separation make TRACK_ID | list | id ROLE TRACK_ID`.
+- *Two parts, two ids.* A song with current stems adds two read-only rows:
+  `separated:vocal:<key>:<song path>` and `separated:instrumental:<key>:<song path>`.
+  The layer planner, the performer and the page select a part by that id. A
+  full song given by its ordinary path as the instrumental is still the old
+  full-mix bed (mids dipped, nothing muted).
+- *Timing.* ffmpeg's decode, librosa's decode and the stem file agree to the
+  sample (0 samples of lag, measured), so a separated part uses its song's own
+  beat map and snare with offset 0. No cross-correlation.
+- *Levels.* A separated part is quieter than its song and Mixxx levels the song.
+  The stem file gets a ReplayGain tag (-18 LUFS reference, from ffmpeg's
+  `ebur128`); Mixxx reads it on first load (checked: the deck's `replaygain`
+  control showed the tag's value). `_separated_levels` in the planner works out
+  how loud each side really plays. With no level set the vocal sits about 2 dB
+  over the instrumental, as a studio acapella would. `load_part_mono` averages
+  left and right itself: ffmpeg's own mono downmix reads 3 dB hotter than
+  librosa's.
+- *Stems page.* "Make stems from a full song": search full songs
+  (`GET /api/stems/sources?q=`), choose one, press the single Make stems button
+  (`POST /api/stems/separate {track_id}`, `GET` for progress). One job at a
+  time; another song meanwhile is 409. A mix or a layer that is playing is
+  **not** a reason to refuse (the PDD decision STEMS-SEP-3): the worker runs
+  at low priority instead. Whether Mixxx's audio stays clean while a song
+  separates is untested. The song's separated vocal and separated
+  instrumental then appear in the two lists. Picking the vocal loads the stem
+  file on deck 2 with drums, bass and other muted; the instrumental, on deck 1
+  with the vocal muted. Each deck's stem mutes and volumes are snapshotted
+  before the load and put back afterwards. The performer checks the stem file
+  against the song's file before touching Mixxx and again just before the
+  first play. A full song picked as the vocal before it has stems fails with a
+  plain message naming Make stems, and `needs_stems` / `stems_action`. The page
+  dispatches `separationstart`, `separationprogress` and `separationcomplete`
+  on `#page-stems`.
+- *Compromise tempo.* Now the plain average of the two tempos, as the prompt
+  and story always said; the code had used the geometric mean (0.08 BPM apart
+  for 100.9 and 93.0).
+- *Not built, on purpose.* No saved mix plan and no full-mix planner behaviour
+  changed. Using stems inside a set's transitions (dropping the outgoing vocal
+  under a blend, an instrumental bridge) waits for his verdict on separated
+  layers.
+- *Known gaps.* Separation quality is the model's: a sax or a guitar lead can
+  leak into the vocal part (Careless Whisper's sax does). An instrumental that
+  Mixxx has never analyzed plays without ReplayGain the first time; the plan
+  assumes that, and a second play may differ by the gain Mixxx then applies.
+  Reading each deck's `replaygain` control just before play would settle it.
+  The row hint still says "No BPM yet" for a separated song although planning
+  works without it. Librosa's unaided tempo was wrong for "A Milli" (99.8, real
+  about 76) and "ATLiens" (97.0, real about 78): analyze such a pair in Mixxx
+  before planning.
+- *Pairings to hear.* Nine a cappella-over-instrumental pairs are in the demo
+  folder's `play_demos.sh` (`pairs`, or one `pair-...` name each; listed in its
+  `README.md`). Each was checked with a real dry-run plan. They play through
+  `hands.stem_layer` itself at -4 dB, so they are also the first live listen of
+  the product's level, ending and hold-tempo code. The last one,
+  `pair-players-anthem-separated-careless-whisper`, is the stems test.
+- *PDD.* Intent `stems-separate-any-full-song-into-stems-and-laye-13971a6b`
+  planned and applied (prompt work only, about 16 minutes). It added
+  `prompts/brain/stem_separation_Python.prompt`, a story, a contract and a
+  story test, and rewrote the crate, plan, layer, API and page prompts. I had
+  written the code while the apply ran, in a different shape, and then
+  reshaped it to the prompts: module name and functions, `/api/stems/sources`,
+  ids for the parts, plan field names, one Make stems button, no refusal
+  during live play. Decisions the prompts could not know are recorded at the
+  end of the separation and plan prompts (`STEMS-CACHE-1..8`,
+  `STEMS-PLAN-SEP-1..5`); the main one is that count 1 stays "guessed".
+- *Tests.* `tests.test_stem_layer` 54, `tests.test_plan_frontend` 11, story
+  tests 8, `tests/browser/stems_page.cjs`. Full suite 864 run, the same 10
+  unrelated failures. Real checks: the 7'' "Careless Whisper" separated
+  through the CLI; the background job run end to end on a 14-second excerpt
+  in a scratch folder (real separator, manifest and tag present, source
+  untouched); the routes and dry-run plans through a second editor on port
+  8799. One silent run in real Mixxx (master gain 0, both decks from the stem
+  file, right lanes muted, snares within 10 ms, state restored) was done with
+  the code **before** the reshape; a repeat afterwards was not possible
+  because a deck was playing.
+
+**Stems page, 2026-11-29 (later the same day): opens from its button, and the
+live layer gained four things Ernest asked for.** All uncommitted; the running
+editor must be restarted (`./scripts/start.sh`) before the server side works.
+
+- *The button.* `nav-stems` had no click handler since the page shipped
+  (efcb7cf); it opened only from a `#stems` link. Fixed in
+  `brain/web/playlist.html`.
+- *Vocal level.* `plan_layer(vocal_level_db=...)`, `--vocal-level-db`, and a
+  dB field on the page. Blank or null leaves the balance to the planner and is
+  never read as 0. The louder side is turned down, never boosted. The page
+  remembers the last number in the browser. His numbers for UGK over
+  *Careless Whisper*: −4 for the whole song, −7 for a short excerpt; they are
+  that pair's numbers, not defaults.
+- *Ending.* `ending="fade_after_vocal"` (default) or `"play_out"`: the
+  instrumental plays to the end of its recording at the same level, no fade.
+- *The slowdown.* The performer steered the instrumental at a vocal deck that
+  had stopped at the end of its file, dragging it about 3% slow. It now holds
+  the instrumental's tempo (its average over the last eight seconds) from the
+  last word of a whole vocal track; a chosen section is followed until its
+  file runs out. The "held the snares" figure counts only the time the vocal
+  was sounding. `StoppingMixxx` in `tests/test_stem_layer.py` is a fake deck
+  that stops at its track end; the old performer fails on it (0.993 against
+  1.030), the new one holds.
+- *Tempo choice.* `tempo_mode="match_vocal"` (default, the voice is not
+  stretched), `"match_instrumental"` or `"compromise"`. No tempo difference is
+  refused any more: the plan warns in plain words which deck is moved past 8%.
+  A deck's `rateRange` is widened only when needed.
+  Example he gave: *Back To Life* a cappella at 100.9 over *Outta Control* at
+  93.0 plans at 100.9, 93.0 or 96.9 BPM.
+- *Analyze this pair.* `POST /api/stems/analyze {vocal_id, bed_id}` analyzes
+  the pair plus up to three full mixes of the vocal's song (the layer reads
+  the vocal's tempo from a full mix). `brain.enrich_set.run_track_analysis`
+  runs the same steps as Curate's job **without** `export_phrases` or
+  `rewrite_similarity`: `run_enrich` writes `phrase_analysis.json` and
+  `chroma_similarity.json` for whatever tracks it is given, so pointing it at a
+  Stems pair would overwrite the active plan's files. A plan or play that
+  fails for want of a tempo carries `analyze_action` and plain words, never a
+  command-line flag.
+- *Scale of the gap.* Only 8 of 489 vocals and 39 of 2,830 instrumentals had a
+  BPM, so "Best instrumentals for this vocal" ranks a tiny pool. Analyzing the
+  rows shown by a search, or all stems as a long background job, is not built.
+- *The tick.* Play without "Play in Mixxx now" ticked sends nothing; the page
+  now says "Not started" and outlines the box.
+
+**Not heard yet:** none of the new performer code has played in Mixxx. The
+play-out and the held tempo were heard only through the demo wrapper; the
+tempo-match modes (a stretched vocal deck, a widened range) have never played.
+
+**PDD:** three `pdd intent apply --no-sync` runs on the Codex subscription
+updated the Stems prompts, `architecture.json` and Product Intent, and added
+`prompts/brain/web/stems_JavaScript.prompt`, two stories, two contracts and two
+story tests (adapted to this repo's pytest-free lane like the existing one).
+Each of the three Stems prompts ends with a "Decisions recorded 2026-11-29"
+section holding what the code does where the generated wording was vaguer or
+wrong (no set-file export, the eight-second held tempo, the follower). The code
+was written by hand to those prompts, not regenerated: the layer prompt does
+not describe the beat-by-beat follower in enough detail to regenerate
+`hands/stem_layer.py` safely. An unrelated rewrite of the pop-up prompt in the
+first run was reverted.
+
+**Tests:** `tests.test_stem_layer` 36, `tests.test_plan_frontend` 9, and
+`tests/browser/stems_page.cjs` (Playwright, mocked server). Full suite: 842
+run; the only failures are `test_obs_control` (real sockets, sandbox) and
+`test_plan_integration`'s CLI list (`clip` is missing from its expected set),
+neither touched here. Wanted in the product, not built: a vocal level the user sets, and
+an ending where the instrumental plays out. The demo folder's `README.md` is
+Ernest's cheat sheet of commands. `chatgpt/gpt-5.5` is not served on this ChatGPT plan; use
+`PDD_MODEL_DEFAULT=chatgpt/gpt-5.6-sol`.
+
+**The PDD apply finished and was shelved.** Ernest confirmed the October
+“more turns” request is settled, and that is recorded in Product Intent. The
+transitions apply then ran from his one-line question: it produced a story and
+page prompt for the label-only behaviour, rewrote ten existing prompts and
+`architecture.json` (about 2,100 lines added), and stopped before a 65-module
+global sync on its own budget limit. No code was generated. Everything it wrote
+is kept unapplied in [sessions/2026-11-29-transition-demos/](sessions/2026-11-29-transition-demos/README.md)
+with the plan Ernest actually approved. How to build that plan is undecided. Remaining research demos, in order: scratch-out
+with preview and re-drop, catch-and-drop entry, crossfader rhythm on a
+one-beat loop, a larger ramp with cuts, and first listens of the existing
+tone play and live vocal-over-instrumental layer.
+
+[Liora's track-digging tutorial](research/tiktok-dj-transitions/itslioramusic-7707375157072973087/README.md) adds a local MP4 source archive,
+timestamped ASR, 14 screenshots, and a candidate shortlisting workflow.
+Discovery metadata guides selection. The exact local edit, musical cue and
+backbeat still need verification.
+
 ## 2026-11-28 — BPM ramp and scratch-out TikTok research
 
 The [transition research index](research/tiktok-dj-transitions/README.md) adds Lilian Bilotta's measured
