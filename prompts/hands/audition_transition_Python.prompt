@@ -138,3 +138,7 @@ so the fade tail crossed window_end. The first start still refuses a blend
 outside that window. The one silent relaunch may extend the fade by at most
 one real backbeat cycle past window_end. A larger slip still stops the mix.
 No automatic live playback.
+
+% Decision recorded 2026-11-29
+
+- AUDITION-PROC-1. `running_mix_processes` counts a process only when the program it actually runs is a live runner: the module after `python -m`, or the script path (optionally behind `uv run`). A runner name that merely appears in another program's arguments does not count. Ernest's layer was refused as `mix_running` because a PDD job's `--text` argument quoted `python -m hands.stem_layer --save-plan FILE`. Dry runs, listings and the caller's own launchers are still excluded.

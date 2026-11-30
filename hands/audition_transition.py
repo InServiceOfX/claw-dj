@@ -643,11 +643,30 @@ def _process_table(ps_output: str | None) -> list[tuple[int, int, str]]:
     return rows
 
 
+def _launched_program(args: str) -> str | None:
+    """The module or script a Python command line runs: the token after ``-m``, or the
+    script path. Everything later is that program's own arguments and is not looked at,
+    so a runner's name quoted inside another command's text is never mistaken for it.
+    """
+    tokens = args.split()
+    start = next((i for i, token in enumerate(tokens[:8]) if Path(token).name.lower().startswith("python")), None)
+    if start is None or (start > 0 and Path(tokens[0]).name != "uv"):
+        return None
+    at = start + 1
+    while at < len(tokens) and tokens[at].startswith("-") and tokens[at] != "-m":
+        at += 1                      # interpreter options such as -u
+    if at < len(tokens) and tokens[at] == "-m":
+        at += 1
+    return tokens[at] if at < len(tokens) else None
+
+
 def running_mix_processes(*, ps_output: str | None = None, own_pid: int | None = None) -> list[str]:
     """Command lines of live runners (or other auditions) already driving Mixxx.
 
     Dry runs and listings do not count, nor does this process or its own
-    launchers (``uv run ...`` carries the same module name).
+    launchers (``uv run ...`` carries the same module name). Only the program
+    a command actually runs counts: a runner's name appearing in another
+    program's arguments (a note, a search, a prompt) does not.
     """
     rows = _process_table(ps_output)
     parents = {pid: ppid for pid, ppid, _ in rows}
@@ -661,9 +680,8 @@ def running_mix_processes(*, ps_output: str | None = None, own_pid: int | None =
     for pid, _, args in rows:
         if pid in lineage:
             continue
-        if not any(marker in args for marker in LIVE_RUNNER_MARKERS):
-            continue
-        if "python" not in args.lower() and "uv run" not in args:
+        program = _launched_program(args)
+        if not program or not any(program == marker or program.endswith(marker) for marker in LIVE_RUNNER_MARKERS):
             continue
         if "--dry-run" in args or "--list" in args:
             continue

@@ -429,6 +429,21 @@ class RunningProcessTests(TestCase):
         self.assertEqual(len(found), 1)
         self.assertIn("pid 80", found[0])
 
+    def test_a_runner_named_inside_another_programs_text_is_not_a_live_mix(self) -> None:
+        # Ernest, 2026-11-29: a layer was refused as "mix_running" because a PDD job's --text
+        # argument quoted `python -m hands.stem_layer --save-plan FILE`.
+        ps = "\n".join([
+            "  93024 1 /tools/pdd-cli/bin/python /Users/e/.local/bin/pdd intent apply --no-sync --text Facts: "
+            "`python -m hands.stem_layer --save-plan FILE` already writes the plan; hands/run_mix_plan.py too",
+            "  93030 1 /bin/zsh -c grep -rn hands.audition_transition . # python -m hands.run_mix_plan",
+            "  93040 1 /venv/bin/python -m pytest tests/test_x.py -k hands.stem_layer",
+            "  93050 1 /opt/Python.app/Contents/MacOS/Python -u -m hands.stem_layer --vocal a.mp3 --bed b.mp3",
+            "  93060 1 uv run python -m hands.run_mix_plan --plan x",
+            "  93070 1 /opt/Python.app/Contents/MacOS/Python -u -m hands.stem_layer --vocal a.mp3 --bed b.mp3 --dry-run",
+        ])
+        found = running_mix_processes(ps_output=ps, own_pid=1)
+        self.assertEqual([line.split(":")[0] for line in found], ["pid 93050", "pid 93060"])
+
 
 class FakeProcess:
     def __init__(self, lines, *, returncode=0, hang=False) -> None:
