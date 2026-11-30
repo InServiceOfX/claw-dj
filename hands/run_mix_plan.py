@@ -1415,6 +1415,138 @@ def echo_out_exit(mixxx: MixxxControl, deck: int, *, to_deck: int | None = None)
 _echo_missing_noted = False
 
 
+SEGUE_LIMITS = {
+    "outgoing_end_seconds": (1.0, 3600.0),
+    "from_seconds": (0.0, 3600.0),
+    "feed_until_seconds": (0.0, 3600.0),
+    "delay_beats": (0.125, 2.0),       # Mixxx Echo's own range, in the deck's grid beats
+    "feedback": (0.0, 0.8),            # above this the repeats stop decaying in a few seconds
+    "send": (0.0, 1.0),
+    "wet": (0.0, 0.7),
+    "tail_seconds": (0.5, 12.0),
+}
+
+
+def album_segue(event: dict) -> dict | None:
+    """The `album_segue` entry of a transition's effects, checked, or None.
+
+    An album segue plays the outgoing record to the end of its music, as an
+    album runs one track into the next, and starts the incoming one from its
+    cue at that moment. Nothing is cut or faded: past its end the outgoing deck
+    is silent. An optional `echo` feeds the outgoing deck's last words, and only
+    those, into the reserved Echo; the repeats ring on over the incoming start.
+    Ernest, 2026-11-29: "play the intro all the way ... echo the last part where
+    Nas says verbally 'It was Written'".
+    """
+    effects = event.get("effects")
+    if not isinstance(effects, dict) or "album_segue" not in effects:
+        return None
+    segue = effects["album_segue"]
+    if not isinstance(segue, dict):
+        raise ValueError("album_segue must be an object")
+
+    def number(source: dict, key: str, default=None) -> float:
+        value = source.get(key, default)
+        low, high = SEGUE_LIMITS[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
+                or not low <= float(value) <= high:
+            raise ValueError(f"album_segue {key} must be a number from {low:g} to {high:g}")
+        return float(value)
+
+    checked = {"outgoing_end_seconds": number(segue, "outgoing_end_seconds"), "echo": None}
+    echo = segue.get("echo")
+    if echo is not None:
+        if not isinstance(echo, dict):
+            raise ValueError("album_segue echo must be an object")
+        checked["echo"] = {
+            "from_seconds": number(echo, "from_seconds"),
+            "feed_until_seconds": number(echo, "feed_until_seconds"),
+            "delay_beats": number(echo, "delay_beats", 1.0),
+            "feedback": number(echo, "feedback", 0.55),
+            "send": number(echo, "send", ECHO_SEND),
+            "wet": number(echo, "wet", ECHO_WET_MIX),
+            "tail_seconds": number(echo, "tail_seconds", 6.0),
+        }
+        e = checked["echo"]
+        if not e["from_seconds"] < e["feed_until_seconds"] <= checked["outgoing_end_seconds"]:
+            raise ValueError("album_segue echo must feed from before feed_until_seconds, which is at "
+                             "or before the outgoing end")
+    if event.get("op") != "transition":
+        raise ValueError("album_segue is only valid on a transition")
+    return checked
+
+
+def _source_seconds(mixxx: MixxxControl, group: str, duration: float) -> float:
+    return mixxx.get(group, "playposition") * duration
+
+
+def perform_album_segue(mixxx: MixxxControl, event: dict, *, clock=time.monotonic, sleep=time.sleep) -> None:
+    """Play the outgoing deck to the end of its music, echo its last words, start the next record."""
+    segue = album_segue(event)
+    from_deck, to_deck = int(event["from_deck"]), int(event["to_deck"])
+    out_g, in_g = deck_group(from_deck), deck_group(to_deck)
+    duration = mixxx.get(out_g, "duration")
+    if duration <= 0:
+        raise RuntimeError(f"{out_g} reports no duration for the album segue")
+    end = min(segue["outgoing_end_seconds"], duration)
+    if event.get("incoming_bpm_target") is not None:
+        set_bpm_target(mixxx, to_deck, float(event["incoming_bpm_target"]))
+    else:
+        mixxx.set(in_g, "rate", 0.0)
+    mixxx.set(in_g, "volume", 1.0)
+
+    def wait_until(seconds: float) -> None:
+        deadline = clock() + max(0.0, seconds - _source_seconds(mixxx, out_g, duration)) + 5.0
+        while _source_seconds(mixxx, out_g, duration) < seconds and mixxx.get(out_g, "play") >= 0.5:
+            if clock() > deadline:
+                raise CueVerificationError(f"{out_g} did not reach {seconds:.2f}s for the album segue")
+            sleep(0.01)
+
+    echo = segue["echo"]
+    routed = False
+    route_key = f"group_{out_g}_enable"
+    if echo and not echo_ready(mixxx):
+        print(f"  (Echo not loaded into {ECHO_SLOT}: the album segue plays without its echo)")
+        echo = None
+    try:
+        if echo:
+            wait_until(echo["from_seconds"])
+            mixxx.set(ECHO_SLOT, "parameter1", echo["delay_beats"])
+            mixxx.set(ECHO_SLOT, "parameter2", echo["feedback"])
+            mixxx.set(ECHO_SLOT, "parameter3", 0.0)
+            mixxx.set(ECHO_SLOT, "parameter4", echo["send"])
+            mixxx.set(ECHO_SLOT, "button_parameter1", 1)
+            mixxx.set(ECHO_SLOT, "button_parameter2", 0)
+            mixxx.set(ECHO_SLOT, "enabled", 1)
+            mixxx.set(ECHO_UNIT, route_key, 1)
+            mixxx.set(ECHO_UNIT, "mix", echo["wet"])
+            routed = True
+            print(f"  echo on deck {from_deck} from {echo['from_seconds']:.2f}s")
+            wait_until(echo["feed_until_seconds"])
+            mixxx.set(ECHO_SLOT, "parameter4", 0.0)      # nothing more goes in; the repeats ring on
+            print(f"  echo feed closed at {echo['feed_until_seconds']:.2f}s; repeats continue")
+        wait_until(end)
+        # The outgoing record's music has ended: the next one starts from its cue, as on the
+        # album. The crossfader goes to centre first so the repeats are heard whatever the
+        # effect routing, and only to the incoming side once they have died away.
+        mixxx.set(in_g, "play", 1)
+        mixxx.set("[Master]", "crossfader", 0.0)
+        print(f"  album segue at {end:.2f}s -> deck {to_deck} from its cue")
+        if echo:
+            sleep(max(0.0, echo["tail_seconds"] - 1.5))
+            steps = 30
+            for step in range(1, steps + 1):          # the last repeats go down over 1.5 s
+                mixxx.set(ECHO_UNIT, "mix", echo["wet"] * (1 - step / steps))
+                sleep(1.5 / steps)
+    finally:
+        if routed:
+            mixxx.set(ECHO_UNIT, route_key, 0)
+            mixxx.set(ECHO_UNIT, "mix", 0.0)
+    mixxx.set("[Master]", "crossfader", crossfader_target(to_deck))
+    mixxx.set(out_g, "play", 0)
+    mixxx.set(out_g, "volume", 1.0)
+
+
 def perform_juggle_intro(mixxx: MixxxControl, event: dict) -> None:
     """Beat-juggle the opener cue between two copies of the same track.
 
@@ -1625,6 +1757,9 @@ def perform_transition(mixxx: MixxxControl, event: dict, *, port: int) -> None:
     moves = list(event.get("moves") or [])
     measured_start = backbeat_options(event)
     technique = event.get("technique", "standard_blend")
+    if album_segue(event) is not None:
+        perform_album_segue(mixxx, event)
+        return
     if event.get("stem_layer") and (technique == "vocal_over_bed" or "vocal_over_bed" in moves):
         # A measured vocal-over-instrumental layer (brain.mix_stem_layers): performed
         # as on the Stems page, on the mix's own decks, with the bed left playing.
@@ -2141,6 +2276,7 @@ def run_plan(
     check_gentle_blends(events)
     check_no_abrupt_exits(events)
     for event in events:
+        album_segue(event)  # a bad segue refuses the plan before anything plays
         cue_options(event)  # validate explicit tolerances before connecting/playing
         backbeat_options(event)
         source_clock_anchor(event)
