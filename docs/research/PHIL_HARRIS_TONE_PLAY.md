@@ -2,14 +2,14 @@
 
 Source: https://www.tiktok.com/@djphilharris/video/7694719261549317379
 
-The six-video research batch in public repository `InServiceOfX/claw-work`,
-merged at `61aeedf`, contains the original notes and cleaned auto-captions under
-`research/tiktok-skill-research-2026-11-05/`. Its four selected screenshots now
-live here in [screenshots/djphilharris/](screenshots/djphilharris/README.md),
-with the source, capture timecodes and preservation hashes. They were moved,
-not re-encoded; the screenshot copies were removed from claw-work's current tree.
-This note is a portable synthesis; no other checkout or media download is
-required to understand the implementation handoff.
+The original 2026-11-05 note and its cleaned auto-captions now live here:
+[phil-harris-tonal-play/06-djphilharris-tonal-play.md](phil-harris-tonal-play/06-djphilharris-tonal-play.md).
+They moved out of claw-work `research/tiktok-skill-research-2026-11-05/` on
+2026-12-21. The four selected screenshots are in
+[screenshots/djphilharris/](screenshots/djphilharris/README.md), with the source,
+capture timecodes and preservation hashes. This file is the synthesis. The
+moved note keeps the video's two methods and marks the old hot-cue and
+multi-sampler workarounds as historical.
 
 ## What was shown
 

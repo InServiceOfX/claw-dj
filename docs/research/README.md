@@ -18,6 +18,7 @@ implementation or human-approved mixing changes.
 | File | Contents |
 |---|---|
 | [`PHIL_HARRIS_TONE_PLAY.md`](PHIL_HARRIS_TONE_PLAY.md) | Tone-play / pitch-sequence reference from @djphilharris |
+| [`phil-harris-tonal-play/`](phil-harris-tonal-play/06-djphilharris-tonal-play.md) | Original 2026-11-05 Phil Harris note and auto-captions, moved from claw-work |
 | [`SHORTFORM_VIDEO_NOTES.md`](SHORTFORM_VIDEO_NOTES.md) | Promotion format and tooling from @itstundealao audit (2026-11-07) |
 
 ## Integration boundary

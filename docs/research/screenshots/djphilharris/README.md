@@ -8,8 +8,8 @@ stills, not generated promotional assets, licensed music, a complete video,
 or a verified note transcription. The source creator retains their rights.
 
 See [the research synthesis](../../PHIL_HARRIS_TONE_PLAY.md) and
-[the original notes and cleaned auto-captions](https://github.com/InServiceOfX/claw-work/tree/master/research/tiktok-skill-research-2026-11-05).
-Only the screenshot folder moved; notes and transcripts remain in claw-work.
+[the original note and cleaned auto-captions](../../phil-harris-tonal-play/06-djphilharris-tonal-play.md).
+The note and transcript moved here from claw-work on 2026-12-21.
 
 ## Frames
 
