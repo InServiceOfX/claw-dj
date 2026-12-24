@@ -402,3 +402,79 @@ class RunLogTest(TestCase):
             log.write({"kind": "landing"})
         self.assertIsNone(log.path)
 
+
+class ComboFailureTest(TestCase):
+    """A refused or failed FX handoff no longer ends a long set."""
+
+    EVENT = {"op": "transition", "from_deck": 1, "to_deck": 2, "transition_beats": 16,
+             "technique": "fx_combo", "moves": [], "fx_combo": {"recipe": "echo_high_pass"},
+             "from_track": "A", "to_track": "B"}
+
+    def decks(self, *, out_playing, in_playing):
+        from tests.test_mix_runner import FakeMixxx
+
+        mixxx = FakeMixxx()
+        mixxx.values[("[Channel1]", "play")] = 1.0 if out_playing else 0.0
+        mixxx.values[("[Channel2]", "play")] = 1.0 if in_playing else 0.0
+        mixxx.values[("[Channel1]", "bpm")] = 90.0
+        return mixxx
+
+    def perform(self, mixxx, error, mode="continue"):
+        out = io.StringIO()
+        context = {"combo_failure": mode} if mode else None
+        with patch("hands.fx_handoff.perform", side_effect=error), \
+                patch("hands.run_mix_plan.wait_for_next_beat"), patch("hands.run_mix_plan.time.sleep"), \
+                patch("hands.run_mix_plan.time.monotonic", side_effect=[0.0, 0.0, 30.0, 30.0]), \
+                redirect_stdout(out):
+            runner.perform_transition(mixxx, dict(self.EVENT), port=9995, context=context)
+        return out.getvalue()
+
+    def test_a_handoff_refused_before_it_touched_anything_becomes_a_plain_gentle_blend(self):
+        mixxx = self.decks(out_playing=True, in_playing=False)
+        text = self.perform(mixxx, ValueError("Incoming cue changed; no guessed repair"))
+        self.assertIn("FX handoff not performed", text)
+        self.assertIn("plain 16-count blend instead", text)
+        self.assertIn(("[Channel2]", "play", 1), mixxx.writes)
+        self.assertIn(("[Channel2]", "beatsync", 1), mixxx.writes)
+        self.assertIn(("[Channel1]", "play", 0), mixxx.writes)   # the outgoing song is faded out, then stopped
+        self.assertEqual(mixxx.values[("[Master]", "crossfader")], 1.0)
+
+    def test_a_handoff_that_stopped_both_decks_restarts_the_incoming_song(self):
+        mixxx = self.decks(out_playing=False, in_playing=False)
+        text = self.perform(mixxx, RuntimeError("late handoff acknowledgement"))
+        self.assertIn("both decks had been stopped; started deck 2", text)
+        self.assertEqual(mixxx.writes[-1], ("[Channel2]", "play", 1))
+        self.assertIn(("[Channel2]", "mute", 0), mixxx.writes)
+        self.assertEqual(mixxx.values[("[Master]", "crossfader")], 1.0)
+        self.assertNotIn(("[Channel2]", "beatsync", 1), mixxx.writes)  # no effect retried, no guessed timing
+
+    def test_an_incoming_song_already_playing_is_left_to_play(self):
+        mixxx = self.decks(out_playing=False, in_playing=True)
+        text = self.perform(mixxx, RuntimeError("Handoff transport completion unverified"))
+        self.assertIn("already playing", text)
+        self.assertNotIn(("[Channel2]", "play", 1), mixxx.writes)
+
+    def test_an_audition_or_any_direct_call_still_stops_on_a_failed_combo(self):
+        # Only the full-mix command asks to carry on; a failure must not hide behind a blend.
+        mixxx = self.decks(out_playing=True, in_playing=False)
+        with self.assertRaises(ValueError):
+            self.perform(mixxx, ValueError("refused"), mode=None)
+        self.assertEqual(mixxx.writes, [])
+        self.assertEqual(runner.combo_failure_mode(), "stop")
+        self.assertEqual(runner.combo_failure_mode("continue"), "continue")
+        self.assertEqual(runner.combo_failure_mode("whatever"), "stop")
+
+    def test_a_recovery_that_fails_raises_the_original_error(self):
+        class Dead:
+            def get(self, group, key):
+                raise OSError("control connection lost")
+
+            def set(self, *args):
+                raise OSError("control connection lost")
+
+        out = io.StringIO()
+        with patch("hands.fx_handoff.perform", side_effect=RuntimeError("combo failed")), redirect_stdout(out):
+            with self.assertRaises(RuntimeError) as raised:
+                runner.perform_transition(Dead(), dict(self.EVENT), port=9995, context={"combo_failure": "continue"})
+        self.assertIn("combo failed", str(raised.exception))
+        self.assertIn("could not carry on", out.getvalue())

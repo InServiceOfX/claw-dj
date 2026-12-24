@@ -1935,6 +1935,76 @@ def perform_opener_effect(mixxx: MixxxControl, event: dict, *, port: int) -> Non
     print("  opener rewound; clean drop armed")
 
 
+def combo_failure_mode(value: str | None = None) -> str:
+    """What a failed FX handoff does to the run: ``stop`` or ``continue``.
+
+    ``stop`` is the rule everywhere this is not asked for: an audition, a test
+    or any direct call must show a failed combo as a failure, not hide it
+    behind a blend. Only the full-mix command asks for ``continue``, because a
+    seven-hour stream should not end over one effect.
+    """
+    import os
+
+    chosen = (value or os.environ.get("CLAWDJ_COMBO_FAILURE") or "stop").strip().lower()
+    return chosen if chosen in {"continue", "stop"} else "stop"
+
+
+def carry_on_after_failed_combo(
+    mixxx: MixxxControl, event: dict, error: Exception, *, port: int, context: dict | None = None
+) -> None:
+    """Keep the set going when an FX handoff refuses or fails.
+
+    The handoff is strict on purpose: it will not perform its effect on a late
+    beat or with anything unverified, and it cleans up after itself. Until
+    2026-12-23 that refusal also ended the whole run, so a combo could not be
+    trusted inside a long set. The combo is still abandoned, never retried and
+    never performed at a guessed time. Only the mix carries on:
+
+    * nothing was touched yet (outgoing still playing, incoming still parked):
+      an ordinary gentle synced blend, at least 16 counts;
+    * the handoff had already stopped both decks: the incoming song starts
+      from where it is parked, so the gap is as short as it can be.
+
+    If this fails too, the original error is raised and the run stops as before.
+    """
+    from_deck, to_deck = int(event["from_deck"]), int(event["to_deck"])
+    out_g, in_g = deck_group(from_deck), deck_group(to_deck)
+    print(f"  WARNING: FX handoff not performed ({error}). Carrying on without the effect")
+    try:
+        out_playing = mixxx.get(out_g, "play") >= 0.5
+        in_playing = mixxx.get(in_g, "play") >= 0.5
+        if out_playing and not in_playing:
+            plain = {k: v for k, v in event.items() if k != "fx_combo"}
+            plain.update(
+                technique="standard_blend",
+                moves=["sync", "crossfade"],
+                transition_beats=max(GENTLE_BLEND_BEATS, int(event.get("transition_beats", GENTLE_BLEND_BEATS))),
+            )
+            for key in ("backbeat_start", "incoming_bpm_target", "incoming_nudge_ms"):
+                plain.pop(key, None)
+            print(f"  plain {plain['transition_beats']}-count blend instead")
+            perform_transition(mixxx, plain, port=port, context=context)
+            return
+        if in_playing:
+            # The handoff got as far as starting the incoming song: let it run.
+            mixxx.set("[Master]", "crossfader", crossfader_target(to_deck))
+            mixxx.set(in_g, "mute", 0)
+            mixxx.set(in_g, "volume", 1.0)
+            if out_playing:
+                mixxx.set(out_g, "play", 0)
+            print(f"  deck {to_deck} is already playing; the mix continues on it")
+            return
+        for group in (out_g, in_g):
+            mixxx.set(group, "mute", 0)
+        mixxx.set(in_g, "volume", 1.0)
+        mixxx.set("[Master]", "crossfader", crossfader_target(to_deck))
+        mixxx.set(in_g, "play", 1)
+        print(f"  both decks had been stopped; started deck {to_deck} so the mix continues")
+    except Exception as second:
+        print(f"  could not carry on after the failed handoff ({second}); stopping the run")
+        raise error from second
+
+
 # Flourishes that play out extra beats before the fade anchor: after one of
 # these the planned anchor beat no longer says where the blend starts.
 ANCHOR_SHIFTING_MOVES = frozenset({"stutter_fill", "censor_fill"})
@@ -2057,7 +2127,13 @@ def perform_transition(mixxx: MixxxControl, event: dict, *, port: int, context: 
     """
     if "fx_combo" in event:
         from hands.fx_handoff import perform as perform_fx_handoff
-        return perform_fx_handoff(mixxx, event, port)
+
+        try:
+            return perform_fx_handoff(mixxx, event, port)
+        except Exception as error:
+            if combo_failure_mode((context or {}).get("combo_failure")) == "stop":
+                raise
+            return carry_on_after_failed_combo(mixxx, event, error, port=port, context=context)
     from_deck = int(event["from_deck"])
     to_deck = int(event["to_deck"])
     beats = int(event.get("transition_beats", 16))
@@ -2586,6 +2662,7 @@ def stop_failed_run(mixxx: MixxxControl) -> None:
 def run_plan(
     plan: dict, *, port: int, dry_run: bool, max_events: int | None, record: bool = False,
     source_map: dict | None = None, start_at: int | None = None, run_log=None,
+    combo_failure: str | None = None,
 ) -> None:
     if start_at is not None and (plan.get("execution_mode") == "live_source_tracks" or plan.get("performance")):
         raise ValueError("--start-at works on generated mix plans, not explicit performances")
@@ -2640,7 +2717,7 @@ def run_plan(
         try:
             _run_events(
                 mixxx, events, expected_bpms, port=port, run_log=run_log,
-                first_transition=start_at or 1,
+                first_transition=start_at or 1, combo_failure=combo_failure,
             )
         except Exception:
             # Any failed live event (including a callout) must not strand an
@@ -2664,7 +2741,7 @@ def run_plan(
 
 def _run_events(
     mixxx: MixxxControl, events: list[dict], expected_bpms: dict, *, port: int,
-    run_log=None, first_transition: int = 1,
+    run_log=None, first_transition: int = 1, combo_failure: str | None = None,
 ) -> None:
     from hands.callout_overlay import validate_plan as validate_callout_plan
     validate_callout_plan({"events": events})
@@ -2672,6 +2749,7 @@ def _run_events(
     with session_for_events(mixxx, events, port):
         _run_events_impl(
             mixxx, events, expected_bpms, port=port, run_log=run_log, first_transition=first_transition,
+            combo_failure=combo_failure,
         )
 
 
@@ -2694,7 +2772,7 @@ def _note_layer_bed(mixxx: MixxxControl, deck: int, track_id: str, beds: set, or
 
 def _run_events_impl(
     mixxx: MixxxControl, events: list[dict], expected_bpms: dict, *, port: int,
-    run_log=None, first_transition: int = 1,
+    run_log=None, first_transition: int = 1, combo_failure: str | None = None,
 ) -> None:
     pending_preload: dict | None = None
     # The last ride on each deck, for the landing check of the blend out of it:
@@ -2960,7 +3038,8 @@ def _run_events_impl(
             transition_number += 1
             perform_transition(
                 mixxx, event, port=port,
-                context={"ride": last_ride.get(from_deck), "number": transition_number, "log": run_log},
+                context={"ride": last_ride.get(from_deck), "number": transition_number, "log": run_log,
+                         "combo_failure": combo_failure},
             )
             # restore EQ/filter after land
             apply_moves(mixxx, from_deck, to_deck, ["eq_restore", "filter_reset"])
@@ -3066,6 +3145,11 @@ def main() -> None:
              "that was already running.",
     )
     parser.add_argument(
+        "--combo-failure", choices=("continue", "stop"), default=None,
+        help="when an FX handoff refuses or fails in this full run: continue (default) with a "
+             "plain blend, or stop the run as before 2026-12-23. An audition always stops.",
+    )
+    parser.add_argument(
         "--landing", choices=("fix", "check", "off"), default=None,
         help="after each synced start, read back which beat the incoming deck came in on. "
              "fix (default): jump it back onto the planned beat before the fade. "
@@ -3096,6 +3180,8 @@ def main() -> None:
         from hands.run_log import open_run_log
 
         options['run_log'] = open_run_log(plan)
+        # A whole mix carries on past a failed combo; anything shorter stops on it.
+        options['combo_failure'] = args.combo_failure or "continue"
     try:
         run_plan(
             plan, port=port, dry_run=args.dry_run, max_events=args.max_events, record=args.record,
