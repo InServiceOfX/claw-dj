@@ -150,7 +150,7 @@ implemented techniques.
 | Video technique   | claw-dj today                          | Gap / action |
 | ----------------- | -------------------------------------- | ------------ |
 | Long blend        | standard/smooth_blend (+EQ seasoning)  | add a true volume-only `plain_blend` |
-| Bass swap         | `bass_swap` move (instant, midpoint)   | make it a gradual ramp |
+| Bass swap         | gradual low-EQ handover in every blend | done; mid and high trades still missing (2026-12-23 audit) |
 | Drop mix          | `entry_style=beat_drop`                | "drop-to-drop" variant: exit at build end, enter at drop |
 | Echo out          | `echo_out_exit` (built)                | only on Ernest's request with `abrupt_reason`; never for tempo gaps (2026-10-17) |
 | Crossfader cut    | `transformer_cut` flourish             | none — sparingly rule already enforced |
@@ -163,3 +163,12 @@ mix-directives prompt (`brain.mix_directives.build_prompt()`) so any
 engine — Claude, NemoClaw, H-agent — constrains its transition choices to
 these five patterns plus the style guide's genre notes, instead of
 inventing flashier ideas the hardware executes badly.
+
+## 8. Audit and wider research (2026-12-23)
+
+What a full mix can really do today, what is only a label, and what to adopt
+next (intro loop on the incoming, outro loop, real EQ blending, filter fade,
+combo 1 as a phrase-end accent) is in
+[`TRANSITION_TECHNIQUES_AUDIT_2026-12-23.md`](TRANSITION_TECHNIQUES_AUDIT_2026-12-23.md).
+The research behind it:
+[`research/HIPHOP_TRANSITION_TECHNIQUES_WEB_2026-12-23.md`](research/HIPHOP_TRANSITION_TECHNIQUES_WEB_2026-12-23.md).

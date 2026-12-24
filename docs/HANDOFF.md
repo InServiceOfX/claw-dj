@@ -1,5 +1,65 @@
 # Handoff / continuation notes
 
+## 2026-12-23 (evening) — Why a blend was sometimes one count off; landing check; plan checker; combo audit
+
+Branches, stacked on `master` (`45817a5`), local, not merged:
+`fix/pending-mix-fixes-2026-12-23` (the four commits of work found in the tree)
+then `fix/land-on-the-planned-beat`. **Nothing here was heard.** Mixxx was used
+silently (both channel faders at zero) with Ernest's permission.
+
+- **Root cause of the occasional one-count miss.** The start sequence is exact
+  (112 of 112 silent starts). About one load in forty left the incoming song
+  parked exactly one grid beat before its cue: Mixxx re-seeks a fresh deck to
+  its own beat-snapped intro marker, and the runner accepted anything within a
+  second as "verified". The log even said `cue 0.60s verified at -0.06s`. A
+  third of the anthology's songs have a first beat far enough in for that to
+  be a whole beat. Detail: `docs/requirements/backbeat-start-safety.md`,
+  2026-12-23 follow-up.
+- **Fix 1.** `cue_deck` parks a cue within 12 ms and puts it back until it
+  holds. Never raises, never touches quantize.
+- **Fix 2.** `hands/landing.py`: after every ordinary synced start, before the
+  fade, the runner reads which beat the incoming deck came in on and jumps it
+  back if it is a clean beat off. Every blend now prints a `landing:` line.
+  `--landing fix|check|off`. One line per blend also goes to
+  `brain/data/runs/mix-<time>-<slug>.jsonl` (`hands/run_log.py`).
+- **When Ernest reports a blend off by a count, read its `landing:` line
+  first.** "came in on its planned beat" means the plan is wrong (use the
+  checker). A repair or a warning means the run slipped.
+- **The 0.6 s pause before the one-beat jump is gone.** It changed nothing in
+  48 silent starts; it was treating a parked-early song, which cancels the jump.
+- **Plan checker.** `uv run python -m brain.backbeat_check --plan <slug>`
+  measures every blend of a built plan with two reads: the planner's drum read
+  and a snare lattice from Beat This! frames (`brain/snare_lattice.py`,
+  `brain/downbeat_frames.py`). `--write` toggles the one-beat jump only where
+  both reads say one beat apart. Frames:
+  `uv run --with beat-this --with soundfile python -m brain.downbeat_frames --plan <slug>`.
+  Frames for both hip-hop plans (276 songs) are stored beside the library index.
+- **State of the two hip-hop plans:** no blend is called one beat apart by
+  both reads. Anthology: 74 together, 34 likely together, 1 disputed (121
+  Follow The Leader → Juice), 1 likely apart (119 Hardcore → Terrordome), 8
+  unknown (43, 88, 89, 91, 92, 108, 109, 113). Sunday: 95 together, 39 likely,
+  1 disputed (85), 4 likely apart by the new read alone (61, 126, 154, 155),
+  one half a beat out (129), 17 unknown. These are the ones to audition.
+- **R&B finding.** Many slow jams are gridded at twice their tempo (60 BPM at
+  120). The planner's odd/even snare question does not apply to them; that is
+  most of what it got wrong on vol. 2. The lattice read handles it. Build does
+  not use the lattice yet.
+- **Combos.** A failed FX handoff no longer ends a full mix (`--combo-failure`,
+  default `continue`; an audition still stops). A censor fill is padded to a
+  whole bar (it was three beats, an odd count). **Combo 1 cannot run on the
+  installed Mixxx at all:** it needs the rebuilt app with the dedicated control
+  worker. Audit and what to adopt: `docs/TRANSITION_TECHNIQUES_AUDIT_2026-12-23.md`.
+- **Left for Ernest:** Say I (Clean) in R&B vol. 2 and 3 asks for 0:00. The
+  start he approved on 2026-10-22 was the rare parking at 0.3686 s (2 loads in
+  30). It now always starts from 0:00. Pinning the cue to 0.368617 s would
+  play the approved start every time.
+- **Branches cleaned up.** Nine stale local branches deleted after a bundle
+  backup: `Data/claw-dj-backups/branch-archive-2026-12-23/`. Kept:
+  `feat/snare-align-blends`, `wip/snare-align-blends-rebase`.
+- Tests: 1,081, with the same three failures as on `master`
+  (`test_audition_starts_only_on_press_and_steps_by_number`, two in
+  `test_plan_integration`). Rust: 78 pass.
+
 ## 2026-12-23 — Hip-Hop Anthology vol. 1: one-beat seams corrected, Heaven & Hell moved late
 
 Ernest: "some of the transitions are beautiful ... some transitions for
