@@ -3,8 +3,10 @@
 Received: 2026-12-24. Action: add (two handoff controls, one audition flag, one
 readout). Affected accepted intent: the 2026-11-17 separated combo 1 exit,
 which stays the saved recipe.
-Status: implemented on branch `feat/combo1-overlap-keeps-level`; verified
-silently; **unheard**. The saved plan is unchanged. Ernest's ear decides.
+Status: implemented and merged to `master` on 2026-12-24 at Ernest's word
+(from `feat/combo1-overlap-keeps-level`); verified silently. He began
+auditioning the same morning; **no verdict is recorded yet**. The saved plan is
+unchanged. Ernest's ear decides.
 
 ## Original intent (exact)
 

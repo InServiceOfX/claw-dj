@@ -4,8 +4,10 @@
 
 Asked by Ernest after auditioning the Say I experiment's transition 3 on the
 rebuilt Mixxx: he likes the Echo exit, but the level falls to silence between
-the songs. Branch `feat/combo1-overlap-keeps-level`, local, not merged.
-**Nobody has heard an overlapped version.** The saved plan is unchanged.
+the songs. Merged to `master` by fast-forward on 2026-12-24 at Ernest's word
+(from `feat/combo1-overlap-keeps-level`); not pushed. Ernest began auditioning
+the overlapped versions the same morning; **no verdict is recorded yet.** The
+saved plan is unchanged.
 
 - **Try it.** Same audition command plus `--incoming-lead-beats 16` (deck 2
   rises as deck 1 falls) or `--incoming-lead-beats 24` (deck 2 comes in two
