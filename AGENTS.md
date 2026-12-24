@@ -86,6 +86,12 @@ mandatory cue or an excluded opening. Audio before 43s remains allowed. The
 separate mandatory skip inside the recording stays in force.
 
 If a live blend is "on beat but off the backbeat / off by one count," first
+read that blend's `landing:` line in the run output (also one JSON line per
+blend in `brain/data/runs/`). "came in on its planned beat" means the run did
+what the plan said, so the plan is wrong: check it with
+`python -m brain.backbeat_check --plan <slug>`. A repair or a warning means the
+run slipped (2026-12-23: a song parked one beat before its cue; see
+`docs/requirements/backbeat-start-safety.md`). Then
 check the exact recording, actual cue, current grid, real musical cadence and
 blend-window snare timing. Do not infer a one-beat jump from that description.
 The shared measured `backbeat_start` / `source_clock_anchor` path preserves
