@@ -478,3 +478,27 @@ class ComboFailureTest(TestCase):
                 runner.perform_transition(Dead(), dict(self.EVENT), port=9995, context={"combo_failure": "continue"})
         self.assertIn("combo failed", str(raised.exception))
         self.assertIn("could not carry on", out.getvalue())
+
+
+class FillKeepsTheBarTest(TestCase):
+    def beats_waited(self, moves):
+        from tests.test_mix_runner import FakeMixxx
+
+        mixxx = FakeMixxx()
+        with patch("hands.run_mix_plan.rust_gesture", return_value=True), \
+                patch("hands.run_mix_plan.wait_for_next_beat") as wait, patch("hands.run_mix_plan.time.sleep"), \
+                patch("hands.run_mix_plan.time.monotonic", side_effect=[0.0, 0.0, 30.0, 30.0]), \
+                redirect_stdout(io.StringIO()):
+            runner.perform_transition(mixxx, {"from_deck": 1, "to_deck": 2, "transition_beats": 16,
+                                              "technique": "smooth_blend", "moves": list(moves)}, port=9995)
+        return wait.call_count
+
+    def test_a_censor_fill_is_padded_to_a_whole_bar_before_the_anchor(self):
+        # gesture: 1 beat + 2 reversed. Plus the padding beat and the anchor: 4 past the plan, not 3.
+        self.assertEqual(self.beats_waited(("sync", "censor_fill", "crossfade")), 2)
+
+    def test_a_stutter_fill_already_takes_a_whole_bar(self):
+        self.assertEqual(self.beats_waited(("sync", "stutter_fill", "crossfade")), 1)
+
+    def test_a_plain_blend_waits_only_for_its_anchor(self):
+        self.assertEqual(self.beats_waited(("sync", "crossfade")), 1)

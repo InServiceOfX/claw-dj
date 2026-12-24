@@ -2226,6 +2226,14 @@ def perform_transition(mixxx: MixxxControl, event: dict, *, port: int, context: 
     elif "censor_fill" in moves and rust_gesture(
             "censor", "--deck", str(from_deck), "--beats", "2", port=port):
         print("  censor fill (slip reverse)")
+        # The censor gesture waits one beat and reverses for two, and the anchor
+        # below waits one more: three beats past the planned anchor. An odd count
+        # puts the incoming snare on the outgoing kick. One more beat makes it a
+        # whole bar, like the stutter fill (four edges, then the anchor).
+        try:
+            wait_for_next_beat(port, out_g)
+        except TimeoutError:
+            pass
 
     # Large tempo reset without an echo or platter gesture: progressively
     # remove the outgoing track's syncopated drums, then land the incoming
