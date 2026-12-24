@@ -10,6 +10,9 @@ struct Fake {
     writes: Vec<(String, String, f64)>,
     now: Rc<Cell<f64>>,
     latency: f64,
+    /// One-based index of a single volume write whose acknowledgement is slow.
+    slow_volume_at: Option<usize>,
+    volume_writes: usize,
     fail: Option<String>,
 }
 impl Fake {
@@ -19,6 +22,8 @@ impl Fake {
             writes: vec![],
             now,
             latency: 0.,
+            slow_volume_at: None,
+            volume_writes: 0,
             fail: None,
         };
         f.put("[AutoDJ]", "enabled", 0.);
@@ -100,6 +105,12 @@ impl Controls for Fake {
     }
     fn set(&mut self, g: &str, k: &str, v: f64) -> Result<()> {
         self.writes.push((g.into(), k.into(), v));
+        if k == "volume" {
+            self.volume_writes += 1;
+            if self.slow_volume_at == Some(self.volume_writes) {
+                self.now.set(self.now.get() + 0.07);
+            }
+        }
         self.now.set(self.now.get() + self.latency);
         if self.fail.as_deref() == Some(k) {
             bail!("injected {k}");
@@ -323,6 +334,17 @@ fn late_sleep_aborts_without_catchup_and_stops() {
     assert!(execute(&mut f, &mut t, &s).is_err());
     assert!(f.writes.len() < 10);
     assert_eq!(f.writes.last().unwrap().1, "play");
+}
+#[test]
+fn one_slow_volume_reply_does_not_abort_the_fade() {
+    let s = score();
+    let now = Rc::new(Cell::new(0.));
+    let mut f = Fake::prepared(&s, now.clone());
+    f.slow_volume_at = Some(8);
+    let mut t = Time { now, jitter: 0. };
+    execute(&mut f, &mut t, &s).unwrap();
+    assert!(f.volume_writes > 8);
+    assert_eq!(f.get("[Channel3]", "play").unwrap(), 0.);
 }
 #[test]
 fn late_ack_includes_play_latency_and_stops() {

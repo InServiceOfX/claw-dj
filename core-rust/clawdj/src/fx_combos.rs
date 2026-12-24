@@ -45,6 +45,8 @@ pub struct Event {
     pub group: String,
     pub key: String,
     pub value: f64,
+    /// A linear fade or filter sweep. Not a beat edge.
+    pub ramp: bool,
 }
 fn range(v: f64, lo: f64, hi: f64, name: &str) -> Result<()> {
     ensure!(v.is_finite() && (lo..=hi).contains(&v), "invalid {name}");
@@ -140,12 +142,13 @@ impl Score {
             self.unit_group(),
         );
         let mut events = Vec::new();
-        let mut add = |seconds: f64, group: &str, key: &str, value: f64| {
+        let mut add = |seconds: f64, group: &str, key: &str, value: f64, ramp: bool| {
             events.push(Event {
                 seconds,
                 group: group.into(),
                 key: key.into(),
                 value,
+                ramp,
             })
         };
         let a = self.fade_beats * beat;
@@ -156,13 +159,13 @@ impl Score {
             let steps = (a / 0.05).ceil() as usize;
             for i in 0..=steps {
                 let x = i as f64 / steps as f64;
-                add(start + x * a, &g, "volume", from + (to - from) * x);
+                add(start + x * a, &g, "volume", from + (to - from) * x, true);
             }
         }
         if self.has_echo() {
-            add(effect_start, &unit, "mix", self.wet);
+            add(effect_start, &unit, "mix", self.wet, false);
             // Retain routing through fade-out so a confirmed post-fader tail can ring.
-            add(total, &unit, "mix", 0.);
+            add(total, &unit, "mix", 0., false);
         }
         if self.has_filter() {
             let steps = ((b - effect_start) / 0.05).ceil() as usize;
@@ -174,6 +177,7 @@ impl Score {
                     &filter,
                     "super1",
                     0.5 + (self.filter_peak - 0.5) * triangle,
+                    true,
                 );
             }
         }
@@ -181,24 +185,25 @@ impl Score {
             Combo::EchoFader => {
                 let mut t = effect_start;
                 while t < b - 1e-9 {
-                    add(t, &g, "volume", 0.);
+                    add(t, &g, "volume", 0., false);
                     add(
                         (t + self.gate_beats * beat / 2.).min(b),
                         &g,
                         "volume",
                         self.volume,
+                        false,
                     );
                     t += self.gate_beats * beat;
                 }
-                add(b, &g, "volume", self.volume);
+                add(b, &g, "volume", self.volume, false);
             }
             Combo::SlipFilter => {
                 let mut t = effect_start;
                 while t + 2. * beat <= b + 1e-9 {
-                    add(t, &g, &self.roll_key(), 1.);
-                    add(t + beat, &g, &self.roll_key(), 0.);
+                    add(t, &g, &self.roll_key(), 1., false);
+                    add(t + beat, &g, &self.roll_key(), 0., false);
                     // Mixxx restores old loop POINTS but leaves loop_enabled off.
-                    add(t + beat, &g, "loop_enabled", 1.);
+                    add(t + beat, &g, "loop_enabled", 1., false);
                     t += 2. * beat;
                 }
             }
@@ -320,8 +325,17 @@ pub fn execute(api: &mut impl Controls, clock: &mut impl Clock, score: &Score) -
                 (clock.now() - deadline) * 1000.
             );
             api.set(&e.group, &e.key, e.value)?;
+            // The installed Mixxx often takes 50–100ms to acknowledge one
+            // volume or filter step while audio is playing. That is a slow
+            // fader reply, not a missed beat. Chops, rolls and echo edges
+            // still use max_late_seconds.
+            let ack_limit = if e.ramp {
+                score.max_late_seconds.max(0.15)
+            } else {
+                score.max_late_seconds
+            };
             ensure!(
-                clock.now() - deadline <= score.max_late_seconds,
+                clock.now() - deadline <= ack_limit,
                 "late combo acknowledgement {},{} at {:.3}s by {:.1}ms",
                 e.group,
                 e.key,

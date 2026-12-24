@@ -177,6 +177,7 @@ impl Score {
                 group: g.into(),
                 key: k.into(),
                 value: v,
+                ramp: false,
             })
         };
         if !self.entry_after_fade {
