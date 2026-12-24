@@ -1,5 +1,40 @@
 # PROGRESS — current state & next steps (for any agent harness)
 
+## 2026-12-23 — Hip-Hop Anthology vol. 1: one-beat seams corrected, Heaven & Hell moved late
+
+Ernest: "some of the transitions are beautiful ... some transitions for
+backbeat matching is off by 1 count"; "Heaven & Hell ... should be played more
+toward the end". `brain/data/plans/hip-hop-anthology-vol-01/mix_plan.json` was
+edited in place. **Measured and dry-run only; no changed seam has been heard.**
+
+- **Do not press Build on this plan.** The artifact is hand-edited (October
+  exits, December opening, this pass). The changes are not mirrored in
+  `notes.json` / `transitions.json`, so a Build re-times it and loses them.
+  Backup, and the measuring scripts:
+  `Data/claw-dj-backups/hip-hop-anthology-vol-01-before-backbeat-pass-2026-12-23/`.
+- **Cause.** This plan predates `backbeat.snares`. Where count 1 was
+  unresolved the planner withheld the correction, and the October review
+  removed 53 more, so those seams played as they fell: some together, some one
+  beat apart.
+- **Fix.** `snare_align` on 50 existing seams, chosen by two separate reads
+  (the planner's percussive read and a kick/snare-band read) at each seam's
+  real start beat and cue. The planner's rule and the band read were both right
+  on all 8 hip-hop seams Ernest has judged; on slow R&B they are weaker. 66
+  seams keep their exact timing, including The Message -> Dead Presidents II.
+- **The jump depends on the start beat.** It is right or wrong for one exact
+  start beat and cue. Do not copy it between plans or keep it after a reorder.
+- **Firm Family (seams 5 and 6)** has a double-time grid whose real beats are
+  the ODD grid beats (snare on grid 1 and 5 of 8). `measure_real_beats` said
+  even. Its cue and exit moved one grid beat, which is half a real beat.
+- **Heaven & Hell** went from song 5 to song 101, before North Star (Jewels),
+  its album neighbour (78.0 -> 79.3 BPM). New seams: 4, 100, 101.
+- **Still doubtful, left alone:** 119 (Hardcore -> Terrordome: Terrordome's grid
+  is half a beat out until about beat 450, which a one-beat jump cannot fix),
+  88 and 89 (Feel My Pain, no clear snare), 121 (Follow The Leader -> Juice).
+- **Not done:** the three FX combos. They abort when a beat edge is late, and
+  an abort would stop a set this long. They need a path that restores the deck
+  and carries on before they go in a full mix.
+
 ## 2026-11-29/30 — Hip-Hop Sunday by ear: one-beat seams, album segue, Warning and Drugs
 
 Branch `feat/echo-last-words-segue` (on top of the merged stem-layer work).
