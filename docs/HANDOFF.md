@@ -2,10 +2,11 @@
 
 ## 2026-12-23 (evening) — Why a blend was sometimes one count off; landing check; plan checker; combo audit
 
-Branches, stacked on `master` (`45817a5`), local, not merged:
-`fix/pending-mix-fixes-2026-12-23` (the four commits of work found in the tree)
-then `fix/land-on-the-planned-beat`. **Nothing here was heard.** Mixxx was used
-silently (both channel faders at zero) with Ernest's permission.
+Merged to `master` on 2026-12-23 at Ernest's word ("yes please go ahead"): a
+fast-forward from `45817a5` of the four commits of work found in the tree
+(`fix/pending-mix-fixes-2026-12-23`) and then `fix/land-on-the-planned-beat`.
+Not pushed by the agent. **Nothing here was heard.** Mixxx was used silently
+(both channel faders at zero) with Ernest's permission.
 
 - **Root cause of the occasional one-count miss.** The start sequence is exact
   (112 of 112 silent starts). About one load in forty left the incoming song
@@ -54,7 +55,8 @@ silently (both channel faders at zero) with Ernest's permission.
   30). It now always starts from 0:00. Pinning the cue to 0.368617 s would
   play the approved start every time.
 - **Branches cleaned up.** Nine stale local branches deleted after a bundle
-  backup: `Data/claw-dj-backups/branch-archive-2026-12-23/`. Kept:
+  backup: `Data/claw-dj-backups/branch-archive-2026-12-23/`. The two work
+  branches above were deleted once merged. Kept, unfinished:
   `feat/snare-align-blends`, `wip/snare-align-blends-rebase`.
 - Tests: 1,081, with the same three failures as on `master`
   (`test_audition_starts_only_on_press_and_steps_by_number`, two in
