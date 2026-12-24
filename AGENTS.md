@@ -47,6 +47,12 @@ The project contains multiple generations of similar code. Do not assume the new
 
 Trace a symbol and its usages before changing behavior. Validate DJ changes with dry runs, tests, transition previews, and live Mixxx only when appropriate.
 
+Never quit Mixxx from a script. A quit request from outside the app ends it at
+once without its normal shutdown, so settings changed in that session are not
+saved (found 2026-12-24; see `docs/BUILD_MIXXX.md`). Ask Ernest to quit it
+from its own menu, or leave it running. The same doc says which build is
+installed and how to rebuild it.
+
 Before composing or revising a mix, read every included track's effective DJ
 notes (global library notes plus plan overrides). Honor all relevant cue,
 exclusion, source-end, layering, order, and performance instructions. Mandatory

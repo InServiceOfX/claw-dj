@@ -1,5 +1,65 @@
 # PROGRESS — current state & next steps (for any agent harness)
 
+## 2026-12-24 — Mixxx rebuilt from the fork's `master` and installed in /Applications
+
+Asked by Ernest: rebuild and reinstall Mixxx so that combo 1 can run. Done on
+this Mac. **Nothing was heard.** Every check ran silently (system output
+muted, Mixxx master gain at 0, deck volumes at 0) and every level was put
+back. Branch `docs/mixxx-rebuild-2026-12-24` holds these notes; no code changed.
+
+- **Installed.** `/Applications/Mixxx.app` is now the fork
+  `repos/mixxxes/mixxx`, branch `master`, commit `0852e67f1a`
+  (`2.7-alpha-450-g0852e67f1a`, built 2026-12-24). Its ping answers
+  `control_api_version 2`, `timing_thread dedicated`,
+  `owner_thread_deck_count true`. `open -a Mixxx --args --control-api-port 9995`
+  starts this copy. `Mixxx Stock.app` (official 2.5.6) was not touched.
+- **Why a real build was needed.** The July app answered a plain `pong`. The
+  November staged app had the worker thread but not `list`,
+  `list_builtin_effects`, `select_builtin_effect` or the deck-count flag that
+  the Rust client uses. `master` had never been compiled in full on this Mac.
+- **How.** Recipe and details: `docs/BUILD_MIXXX.md`. cmake 4.4.5 and ninja
+  1.13.2 were installed with Homebrew. The build fetched Mixxx's pinned
+  dependency bundle `mixxx-deps-2.7-arm64-osx-rel-ee6dc7fe` (checksum
+  verified). Build folder `build-arm64-2.7`; 1,161 steps in about 3 minutes.
+  Nothing was changed or committed in the fork.
+- **Tests on the build.** The fork's 6 control API tests and its 3 real-mixer
+  runs driven by `core-rust/clawdj/examples/mixxx_decks.rs` pass; that closes
+  the "clean build" gate in the fork's `docs/control-api-mixer.md`. Mixxx's
+  own suite: 1,313 pass. Not passing, all in upstream code the fork does not
+  touch: 4 controller-script timer tests; 1 first-sound test, which the older
+  build fails with the same numbers, so decoding is unchanged; 1 QML start-up
+  test that crashes the test program. Two more fail only after other tests
+  and pass alone.
+- **Checked on the installed app, silently.** All 506 controls claw-dj names
+  exist. Same decoders, same speaker and latency, same access to the two
+  music folders. 30 of 30 reloads parked on the cue. 18 of 18 judged blend
+  starts landed on the planned beat, on the same ten anthology seams and with
+  the same readings as on the July app. 6 of 6 parked-early faults and 3 of 3
+  dropped jumps were repaired. One full pass through `run_plan`.
+  **Combo 1 ran to the end 4 times out of 4** (Say I experiment plan,
+  transitions 3 and 4) inside its 50 ms deadlines. The library database is
+  unchanged apart from one play count from the tests.
+- **Rollback.** `Data/claw-dj-backups/mixxx-app-before-reinstall-2026-12-24/`
+  holds the July app as a zip, verified identical.
+  `Data/claw-dj-backups/mixxx-settings-before-reinstall-2026-12-24/` holds the
+  settings and library database from before the new app first ran.
+- **Found on the way: quit Mixxx from its own menu.** A quit request from
+  outside the app (a script, `osascript`) ends Mixxx at once without its
+  normal shutdown, so settings changed in that session are not saved. Both
+  builds do this. The agent's quit of the July app therefore dropped any
+  preference changes made inside Mixxx between 12-21 and 12-24. The library
+  database was not affected. The new build has not yet done a normal
+  save-on-quit; the settings backup above covers that first one.
+- **Known difference.** Nine Apple Audio Unit effects time out while the new
+  build starts and show no parameters. All nine are in the hidden effect
+  list; claw-dj uses built-in effects only.
+- **Evidence:** `Data/claw-dj-reviews/mixxx-rebuild-2026-12-24/` (build and
+  test logs, the control comparison, the silent test output and scripts).
+- **Next.** Combo 1 can now be authored on anthology seams
+  (`docs/TRANSITION_TECHNIQUES_AUDIT_2026-12-23.md`, section 4), one audition
+  each. Combos 2 and 3 still need an in-mix form. The playlist editor that
+  was already running still has old code; restart it before any Build.
+
 ## 2026-12-23 (evening) — Why a blend was sometimes one count off; landing check; plan checker; combo audit
 
 Merged to `master` on 2026-12-23 at Ernest's word ("yes please go ahead"): a

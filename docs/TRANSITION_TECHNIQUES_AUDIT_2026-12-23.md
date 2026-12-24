@@ -43,6 +43,11 @@ and [`research/BACKBEAT_ANALYZERS_2026-12-23.md`](research/BACKBEAT_ANALYZERS_20
    dedicated worker. Until Ernest switches to it, no combo can play inside a
    mix, whatever the plan says. That build also carries Mixxx's own fix for a
    "rare off-by-one beat issue with quantize and sync".
+   **Resolved 2026-12-24:** at Ernest's request the fork's `master`
+   (`0852e67f1a`) was built clean and installed as `/Applications/Mixxx.app`.
+   Combo 1 then ran to the end 4 times out of 4 in silent runs of the Say I
+   experiment plan. It has not been heard on this build. See
+   `docs/BUILD_MIXXX.md`.
 2. **A failed combo ended the whole run.** The handoff is strict on purpose
    (50 ms deadlines, no retry, no guessed timing) and it cleans up, but the
    error then stopped the mix. **Fixed:** the full-mix command now carries on
@@ -114,8 +119,8 @@ Practice rules worth adopting as planner rules (research section B):
 Candidate seams from the 2026-12-23 pass, all at phrase ends and none over a
 verse: Right Back At You → Freestyle, Life's A Bitch → Arsenal Mix, Arsenal Mix
 → Remix, Crush on You → the Lil Doug version, About Me → About Me (Original).
-None is authored yet: they need the rebuilt Mixxx first, then one audition
-each.
+None is authored yet. The rebuilt Mixxx they needed is installed since
+2026-12-24; what remains is to author each one and audition it once.
 
 ## 5. Checking a plan's backbeats
 

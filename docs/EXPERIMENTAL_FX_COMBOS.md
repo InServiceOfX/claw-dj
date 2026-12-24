@@ -1,5 +1,17 @@
 # Experimental Phil Harris combos — audition guide
 
+## 2026-12-24 — Rebuilt Mixxx installed; combo 1 runs on it
+
+`/Applications/Mixxx.app` is now the fork's `master` (`0852e67f1a`) with the
+dedicated control worker, so the handoff's first check passes on the app that
+`open -a Mixxx` starts. In four silent runs (system output muted, master gain
+at 0) of the Say I experiment plan, transitions 3 three times and 4 once,
+combo 1 armed, switched its effect on, made the clean entry, completed the
+handoff and restored the effect unit every time, inside the unchanged 50 ms
+deadlines. This is a timing and plumbing result. **It is not a listening
+result:** nobody has heard a combo on this build. The staged November app in
+`build-arm64-make/stage` is no longer needed. Details: `docs/BUILD_MIXXX.md`.
+
 ## 2026-11-18 — Rebuilt Mixxx worker required; resolve output first
 
 Handoff now refuses old GUI-thread API before writes. Rebuilt stage app is at
