@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 /// still about 1% of full travel, and is released again after the pulse.
 const PHASE_LOCK_DELAY: f64 = 0.1;
 const PHASE_LOCK_PULSE: f64 = 0.05;
+/// The tempo match comes first, so the phase is aligned at the matched tempo.
+const TEMPO_LOCK_DELAY: f64 = 0.05;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -33,6 +35,11 @@ pub struct Score {
     /// starts, while its gain is still about zero. Overlapped entries only.
     #[serde(default)]
     pub phase_lock: bool,
+    /// One tempo match of the incoming to the outgoing just before the phase
+    /// alignment, so the two do not drift apart during the overlap. The parent
+    /// puts the incoming back at its own tempo when the handoff is over.
+    #[serde(default)]
+    pub tempo_lock: bool,
     pub from_deck: u8,
     pub to_deck: u8,
     pub bpm: f64,
@@ -151,7 +158,8 @@ impl Score {
                     && self.incoming_fade_beats.is_none()
                     && self.crossfade_beats.is_none()
                     && self.outgoing_hold_beats == 0.
-                    && !self.phase_lock),
+                    && !self.phase_lock
+                    && !self.tempo_lock),
             "entry controls require channel-fader exit mode"
         );
         // The incoming never starts before the anchor: a longer lead needs a hold.
@@ -163,6 +171,10 @@ impl Score {
         ensure!(
             !self.phase_lock || self.incoming_lead_beats >= 1.,
             "beat lock needs an overlapped entry"
+        );
+        ensure!(
+            !self.tempo_lock || self.phase_lock,
+            "tempo lock comes with the beat lock"
         );
         ensure!(
             [0.25, 0.5, 0.75, 1.].contains(&self.echo_beats),
@@ -256,8 +268,18 @@ impl Score {
             let start = (hold + duration - self.incoming_lead_beats * 60. / self.bpm).max(0.);
             let fade = self.incoming_fade_beats.unwrap_or(self.beats) * 60. / self.bpm;
             add(start, &inc, "play", 1.);
+            if self.tempo_lock {
+                // One tempo match, no lasting sync mode; released with the phase press.
+                add(start + TEMPO_LOCK_DELAY, &inc, "beatsync_tempo", 1.);
+                add(
+                    start + PHASE_LOCK_DELAY + PHASE_LOCK_PULSE,
+                    &inc,
+                    "beatsync_tempo",
+                    0.,
+                );
+            }
             if self.phase_lock {
-                // Grid phase only, once: no tempo change, no lasting sync mode.
+                // Grid phase, once: no lasting sync mode, no seek of our own.
                 add(start + PHASE_LOCK_DELAY, &inc, "beatsync_phase", 1.);
                 add(
                     start + PHASE_LOCK_DELAY + PHASE_LOCK_PULSE,
@@ -352,6 +374,9 @@ pub fn prepare(api: &mut impl Controls, s: &Score) -> Result<()> {
         if s.phase_lock && g == &inc {
             // The lock is a 0 -> 1 edge; a button already held would not fire.
             check(api, g, "beatsync_phase", 0., 0.)?;
+        }
+        if s.tempo_lock && g == &inc {
+            check(api, g, "beatsync_tempo", 0., 0.)?;
         }
         if s.crossfade_beats.is_some() {
             check(
@@ -500,6 +525,12 @@ pub fn execute_at(
                 eprintln!(
                     "COMBO1 FX ACTIVE: wet{} on {} at handoff {:.3}s",
                     e.value, out, e.seconds
+                );
+            }
+            if e.group == inc && e.key == "beatsync_tempo" && e.value == 1. {
+                eprintln!(
+                    "COMBO1 TEMPO LOCK: {} tempo matched once to {} at handoff {:.3}s",
+                    inc, out, e.seconds
                 );
             }
             if e.group == inc && e.key == "beatsync_phase" && e.value == 1. {

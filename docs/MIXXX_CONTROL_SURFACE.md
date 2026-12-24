@@ -122,6 +122,21 @@ acapella stabs layered over the mix.
    detected BPM is 2x/0.5x the median of its genre neighbors.
 10. **sampler drops** on transition landings.
 
+## Quantize moves a paused deck that sits on Mixxx's own marker (found 2026-12-24)
+
+Switching `[ChannelN],quantize` while a deck is **paused** and sitting exactly
+on its main cue or intro-start marker makes Mixxx seek the deck to the
+marker's other form (`CueControl::quantizeChanged`): with quantize on the
+markers are shown snapped to the beat, with it off they are raw. Seen on
+Lil' Kim "Crush On You (feat. Lil Doug & Afroman)": cue 0.2381 s (grid beat
+0, also the snapped intro start) became 0.0131 s the moment quantize went
+off. A playing deck is not moved. Anything that toggles quantize on a parked
+deck must park it again afterwards and verify; `hands/fx_handoff.py` does.
+
+`[ChannelN],playposition` is refreshed only about 15 times a second;
+`beat_distance` every audio buffer. Use `beat_distance` for anything finer
+than "which beat".
+
 ## Loading effects deterministically (researched 2026-07-14)
 
 There is **no load-by-name control**. `EffectSlot`'s `loaded_effect`

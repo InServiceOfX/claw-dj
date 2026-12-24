@@ -666,7 +666,7 @@ def describe(spec: dict, *, plan_path: Path | str | None = None) -> list[str]:
     hold = (tr.get("fx_combo") or {}).get("outgoing_hold_beats") or 0
     landing = (
         f"to the handoff start at beat {out['anchor_beat_index']}, where the incoming enters; "
-        f"the outgoing fade starts {hold:g} beats later at beat {out['anchor_beat_index'] + hold:g} "
+        f"the outgoing fade starts {hold:g} beat{'' if hold == 1 else 's'} later at beat {out['anchor_beat_index'] + hold:g} "
         if hold else f"to the planned fade start at beat {out['anchor_beat_index']} "
     )
     lines.append(

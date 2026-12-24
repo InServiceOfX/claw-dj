@@ -318,8 +318,12 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual((seen['outgoing_hold_beats'],seen['incoming_lead_beats'],seen['phase_lock']),(8,24,True))
         self.assertEqual(self.api.get('[Channel1]','beatsync_phase'),0)
         self.assertEqual(self.api.get('[Channel1]','orientation'),0)
-        # The lock never becomes a tempo sync, a sync mode, a seek or a nudge.
-        self.assertFalse([w for w in self.api.writes if w[1] in ('beatsync','beatsync_tempo','sync_enabled','playposition','rate','rate_ratio') or 'beatjump' in w[1]])
+        # The lock never becomes a tempo sync, a sync mode, a jump or a nudge; the one position write is the
+        # park of the paused incoming on its authored cue, made before the native timeline.
+        self.assertFalse([w for w in self.api.writes if w[1] in ('beatsync','beatsync_tempo','sync_enabled','rate','rate_ratio') or 'beatjump' in w[1]])
+        seeks=[w for w in self.api.writes if w[1]=='playposition']
+        self.assertEqual([w[0] for w in seeks],['[Channel1]'])
+        self.assertAlmostEqual(seeks[0][2]*211.36,19.5884,places=6)
     def test_default_separated_recipe_sends_no_hold_and_no_lock(self):
         e=self.overlap_event()
         c=handoff.config(e)
@@ -361,6 +365,113 @@ class HandoffTests(unittest.TestCase):
         low,_,high=level(incoming_lead_beats=32,outgoing_hold_beats=16,incoming_fade_beats=32)
         self.assertTrue(-1.1<=low<=0 and 0<=high<=1.1)
         self.assertIsNone(handoff.level_range(dict(transition_beats=32),dict(handoff.DEFAULTS)))
+
+    def test_a_run_may_hold_more_than_two_exits_up_to_the_bound(self):
+        e=self.overlap_event()
+        handoff.validate_events([copy.deepcopy(e) for _ in range(5)])          # five in one anthology
+        handoff.validate_events([copy.deepcopy(e) for _ in range(handoff.MAX_COMBO_EVENTS)])
+        with self.assertRaisesRegex(ValueError,'At most'):
+            handoff.validate_events([copy.deepcopy(e) for _ in range(handoff.MAX_COMBO_EVENTS+1)])
+    def test_a_refusal_before_the_epoch_can_leave_the_outgoing_playing_for_a_long_set(self):
+        # The gate misses its beat: the native timeline never started, nothing audible changed.
+        with patch.object(runner,'read_source_clock',return_value=(190.6,.6)),redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(RuntimeError,'Missed prepared'):
+                with handoff.session_for_events(self.api,[self.event],9995):
+                    self.api.values['[Channel2]','play']=1
+                    handoff.perform(self.api,self.event,9995,keep_outgoing_on_refusal=True)
+                    self.fail('perform must raise')
+        self.assertEqual(self.api.get('[Channel2]','play'),1)      # outgoing still playing
+        self.assertEqual(self.api.get('[Channel1]','play'),0)      # incoming still parked
+        self.assertNotIn(('[Channel2]','mute',1),self.api.writes)
+        self.assertNotIn(('[Channel2]','play',0),self.api.writes)
+        for d in (1,2):                                            # every deck control put back
+            self.assertEqual(self.api.get(f'[Channel{d}]','loop_enabled'),0)
+            self.assertEqual(self.api.get(f'[Channel{d}]','quantize'),1)
+            self.assertEqual(self.api.get(f'[Channel{d}]','volume'),1)
+            self.assertEqual(self.api.get(f'[Channel{d}]','mute'),0)
+        self.assertEqual(self.api.get('[EffectRack1_EffectUnit2_Effect3]','loaded'),0)   # session closed and unit restored
+    def test_a_failure_after_the_epoch_still_stops_both_even_for_a_long_set(self):
+        def native(score,port,gate):
+            gate()                                   # the beat was caught, the timeline started
+            raise RuntimeError('late handoff acknowledgement')
+        with redirect_stdout(io.StringIO()),patch.object(handoff,'child_execute',side_effect=native):
+            with self.assertRaisesRegex(RuntimeError,'late handoff'):
+                with handoff.session_for_events(self.api,[self.event],9995):
+                    self.api.values['[Channel2]','play']=1
+                    handoff.perform(self.api,self.event,9995,keep_outgoing_on_refusal=True)
+        for d in (1,2):self.assertEqual(self.api.get(f'[Channel{d}]','play'),0)
+    def test_an_unexpected_transport_is_never_left_playing(self):
+        # Asked to keep the outgoing, but the incoming is somehow playing: fall back to stopping both.
+        def native(score,port,gate):
+            self.api.values['[Channel1]','play']=1
+            raise RuntimeError('Native handoff refused preparation; see its error above')
+        with redirect_stdout(io.StringIO()),patch.object(handoff,'child_execute',side_effect=native):
+            with self.assertRaises(RuntimeError):
+                with handoff.session_for_events(self.api,[self.event],9995):
+                    self.api.values['[Channel2]','play']=1
+                    handoff.perform(self.api,self.event,9995,keep_outgoing_on_refusal=True)
+        for d in (1,2):self.assertEqual(self.api.get(f'[Channel{d}]','play'),0)
+
+    def test_incoming_parked_on_mixxx_own_cue_marker_is_put_back_when_quantize_goes_off(self):
+        # Found 2026-12-24 on Lil' Kim "Crush On You (feat. Lil Doug & Afroman)": cue 0.2381 s is also Mixxx's
+        # beat-snapped intro marker; with quantize off Mixxx moved the paused deck to the raw marker at 0.0131 s.
+        api=self.api
+        plain_set=api.set
+        def mixxx_set(g,k,v):
+            plain_set(g,k,v)
+            if (g,k,v)==('[Channel1]','quantize',0) and api.get(g,'play')==0:
+                api.values[g,'playposition']=.0131/211.36          # Mixxx follows the marker
+        api.set=mixxx_set
+        seen={}
+        def native(score,port,gate):
+            seen['position']=api.get('[Channel1]','playposition')*score['in_duration']
+            self.native_success(score,port,gate)
+        with patch.object(handoff,'child_execute',side_effect=native),redirect_stdout(io.StringIO()):
+            with handoff.session_for_events(api,[self.event],9995):
+                api.values['[Channel2]','play']=1
+                handoff.perform(api,self.event,9995)
+        self.assertAlmostEqual(seen['position'],19.5884,places=6)     # back on the authored cue before the native prepare
+        quantize_off=api.writes.index(('[Channel1]','quantize',0))
+        park=[i for i,w in enumerate(api.writes) if w[:2]==('[Channel1]','playposition')]
+        self.assertEqual(len(park),1)                                # one park, to the authored cue, after quantize is off
+        self.assertGreater(park[0],quantize_off)
+        self.assertAlmostEqual(api.writes[park[0]][2]*211.36,19.5884,places=6)
+        self.assertFalse([w for w in api.writes if w[:2]==('[Channel2]','playposition')])   # the playing deck is never sought
+
+    def test_tempo_lock_comes_with_the_beat_lock_and_reaches_the_native_score(self):
+        e=self.overlap_event(incoming_lead_beats=20,outgoing_hold_beats=4,phase_lock=True,tempo_lock=True)
+        self.assertIn('one-time tempo and beat lock',handoff.entry_description(e,handoff.config(e)))
+        for fx in [dict(tempo_lock=True),dict(tempo_lock=True,incoming_lead_beats=16),      # never without the beat lock
+                   dict(tempo_lock=1,phase_lock=True,incoming_lead_beats=16)]:
+            with self.assertRaises(ValueError,msg=str(fx)):handoff.config(self.overlap_event(**fx))
+        legacy=copy.deepcopy(self.event);legacy['fx_combo'].update(tempo_lock=True)
+        with self.assertRaises(ValueError):handoff.config(legacy)
+        self.api.values['[Channel1]','orientation']=0
+        self.api.values['[Channel2]','orientation']=2
+        seen={}
+        def native(score,port,gate):
+            seen.update(score)
+            self.api.set('[Channel1]','beatsync_tempo',1)   # an interrupted pulse would leave it held
+            self.native_success(score,port,gate)
+        with patch.object(handoff,'child_execute',side_effect=native),redirect_stdout(io.StringIO()):
+            with handoff.session_for_events(self.api,[e],9995):
+                self.api.values['[Channel2]','play']=1
+                handoff.perform(self.api,e,9995)
+        self.assertEqual((seen['tempo_lock'],seen['phase_lock']),(True,True))
+        self.assertEqual(self.api.get('[Channel1]','beatsync_tempo'),0)
+        # The handoff itself never writes a rate: settling the tempo afterwards is the runner's glide.
+        self.assertFalse([w for w in self.api.writes if w[1] in ('rate','rate_ratio','sync_enabled','beatsync')])
+        held=self.overlap_event(incoming_lead_beats=16,phase_lock=True,tempo_lock=True)
+        for d in (1,2):self.api.values[f'[Channel{d}]','play']=0        # a fresh run: both decks stopped again
+        self.api.values['[Master]','crossfader']=0
+        self.api.values['[Channel1]','playposition']=19.5884/211.36
+        self.api.values['[Channel1]','beatsync_tempo']=1
+        with redirect_stdout(io.StringIO()):
+            with handoff.session_for_events(self.api,[held],9995):
+                self.api.values['[Channel2]','play']=1
+                n=len(self.api.writes)
+                with self.assertRaisesRegex(ValueError,'already held'):handoff.perform(self.api,held,9995)
+                self.assertEqual(len(self.api.writes),n)
 
 
 if __name__=='__main__':unittest.main()

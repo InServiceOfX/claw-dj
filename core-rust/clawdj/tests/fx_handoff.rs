@@ -638,3 +638,54 @@ fn beat_lock_is_one_phase_alignment_right_after_the_overlapped_entry() {
     assert_eq!(f.get("[Channel1]", "play").unwrap(), 1.);
     assert_eq!(f.get("[Channel2]", "play").unwrap(), 0.);
 }
+
+#[test]
+fn tempo_lock_is_one_tempo_match_before_the_phase_alignment() {
+    let mut s = overlap_score();
+    s.incoming_lead_beats = 16.;
+    s.phase_lock = true;
+    s.tempo_lock = true;
+    let es = s.compile().unwrap();
+    let at = |key: &str, value: f64| {
+        es.iter()
+            .find(|e| e.group == "[Channel1]" && e.key == key && e.value == value)
+            .unwrap()
+            .seconds
+    };
+    let play = at("play", 1.);
+    assert!((at("beatsync_tempo", 1.) - (play + 0.05)).abs() < 1e-9);
+    assert!(at("beatsync_tempo", 1.) < at("beatsync_phase", 1.));
+    assert!(at("beatsync_tempo", 0.) > at("beatsync_phase", 1.));
+    assert_eq!(es.iter().filter(|e| e.key == "beatsync_tempo").count(), 2);
+    // Never a lasting sync mode, never a rate write of our own.
+    assert!(!es.iter().any(|e| matches!(
+        e.key.as_str(),
+        "beatsync" | "sync_enabled" | "rate" | "rate_ratio" | "playposition"
+    )));
+    // It comes with the beat lock or not at all, and never in the old mode.
+    let mut alone = overlap_score();
+    alone.incoming_lead_beats = 16.;
+    alone.tempo_lock = true;
+    assert!(alone.compile().is_err());
+    let mut legacy = score();
+    legacy.tempo_lock = true;
+    assert!(legacy.compile().is_err());
+    // A button already held would not fire: refused before any write.
+    let now = Rc::new(Cell::new(0.));
+    let mut f = Fake::prepared(&s, now.clone());
+    let mut t = Time {
+        now: now.clone(),
+        jitter: 0.,
+    };
+    for g in ["[Channel1]", "[Channel2]"] {
+        f.put(g, "orientation", 1.);
+    }
+    f.put("[Channel1]", "beatsync_phase", 0.);
+    f.put("[Channel1]", "beatsync_tempo", 1.);
+    assert!(execute(&mut f, &mut t, &s).is_err());
+    assert!(f.writes.is_empty());
+    f.put("[Channel1]", "beatsync_tempo", 0.);
+    execute(&mut f, &mut t, &s).unwrap();
+    assert_eq!(f.get("[Channel1]", "beatsync_tempo").unwrap(), 0.);
+    assert_eq!(f.get("[Channel1]", "beatsync_phase").unwrap(), 0.);
+}

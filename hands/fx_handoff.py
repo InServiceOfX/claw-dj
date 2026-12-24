@@ -16,7 +16,9 @@ from hands.fx_combos import preflight_effects
 
 ROOT=Path(__file__).resolve().parents[1]
 BINARY=ROOT/'core-rust/target/release/clawdj'
-DEFAULTS=dict(entry_after_fade=False,incoming_lead_beats=0.,incoming_fade_beats=None,crossfade_start_beats=0.,crossfade_beats=None,outgoing_hold_beats=0.,phase_lock=False,wet=.5,feedback=.35,echo_beats=.75,filter_peak=.65,effect_start_beat=16.,filter_rise_beats=8.,tail_beats=2.,max_late_seconds=.05,unit=2,slot=3)
+# One reserved Echo serves every combo1 exit of a run. The bound keeps the start-up source checks short.
+MAX_COMBO_EVENTS=12
+DEFAULTS=dict(entry_after_fade=False,incoming_lead_beats=0.,incoming_fade_beats=None,crossfade_start_beats=0.,crossfade_beats=None,outgoing_hold_beats=0.,phase_lock=False,tempo_lock=False,wet=.5,feedback=.35,echo_beats=.75,filter_peak=.65,effect_start_beat=16.,filter_rise_beats=8.,tail_beats=2.,max_late_seconds=.05,unit=2,slot=3)
 
 
 def config(event):
@@ -30,6 +32,8 @@ def config(event):
         raise ValueError('Explicit current effect manifest path required')
     if type(c['entry_after_fade']) is not bool:raise ValueError('entry_after_fade must be boolean')
     if type(c['phase_lock']) is not bool:raise ValueError('phase_lock must be boolean')
+    if type(c['tempo_lock']) is not bool:raise ValueError('tempo_lock must be boolean')
+    if c['tempo_lock'] and not c['phase_lock']:raise ValueError('Tempo lock comes with the beat lock')
     moves=set(event.get('moves') or [])
     if c['entry_after_fade']:
         if event.get('technique')!='echo_filter_exit' or moves-{'eq_restore'}:
@@ -54,7 +58,7 @@ def config(event):
         if c['crossfade_start_beats']>event['transition_beats']:raise ValueError('Crossfade starts after outgoing fade')
     elif c['crossfade_start_beats']:
         raise ValueError('Crossfade start requires crossfade duration')
-    if not c['entry_after_fade'] and (c['incoming_lead_beats'] or c['incoming_fade_beats'] is not None or c['crossfade_beats'] is not None or c['outgoing_hold_beats'] or c['phase_lock']):
+    if not c['entry_after_fade'] and (c['incoming_lead_beats'] or c['incoming_fade_beats'] is not None or c['crossfade_beats'] is not None or c['outgoing_hold_beats'] or c['phase_lock'] or c['tempo_lock']):
         raise ValueError('Entry controls require channel-fader exit mode')
     for key,hi in [('unit',4),('slot',3)]:
         if type(c[key]) is not int or not 1<=c[key]<=hi:raise ValueError(f'Invalid {key}')
@@ -88,7 +92,7 @@ def sources(event):
 
 def validate_events(events):
     selected=[e for e in events if 'fx_combo' in e]
-    if len(selected)>2:raise ValueError('At most two sequential local combo1 exits per session')
+    if len(selected)>MAX_COMBO_EVENTS:raise ValueError(f'At most {MAX_COMBO_EVENTS} combo1 exits per session')
     if selected:
         configs=[config(e) for e in selected]
         for key in ('unit','slot','effects_xml','feedback','echo_beats'):
@@ -140,8 +144,8 @@ def level_range(event,c):
 def entry_description(event,c):
     fade=c.get('incoming_fade_beats') or event['transition_beats']
     lead=c.get('incoming_lead_beats',0);hold=c.get('outgoing_hold_beats',0)
-    leaving=f"{event['transition_beats']}beat EXIT"+(f" after {hold:g}beats held at full" if hold else '')
-    lock='; one-time beat lock to the outgoing grid' if c.get('phase_lock') else ''
+    leaving=f"{event['transition_beats']}beat EXIT"+(f" after {hold:g}beat{'' if hold==1 else 's'} held at full" if hold else '')
+    lock=('; one-time tempo and beat lock to the outgoing grid' if c.get('tempo_lock') else '; one-time beat lock to the outgoing grid') if c.get('phase_lock') else ''
     base=(f"{leaving}; incoming lead{lead:g}beats (INTENTIONAL foreground overlap), {fade:g}beat rise{lock}" if lead else f"{leaving} then {fade:g}beat clean fade-in, NO foreground overlap") if c.get('entry_after_fade') else f"{event['transition_beats']}beat overlap (legacy)"
     return base + (f"; automatic crossfader start {c['crossfade_start_beats']:g} beats, duration {c['crossfade_beats']:g} beats; channel gains also apply" if c.get('crossfade_beats') is not None else '')
 
@@ -293,7 +297,9 @@ def session_for_events(api,events,port):
         session.close()
 
 
-def perform(api,event,port):
+def perform(api,event,port,keep_outgoing_on_refusal=False):
+    # keep_outgoing_on_refusal: asked for only by a long set that carries on. A handoff refused BEFORE its
+    # native timeline got an epoch has changed nothing audible, so the outgoing may keep playing for a plain blend.
     from hands import run_mix_plan as runner
     session=getattr(api,'_combo1_handoff',None)
     if session is None or event not in session.events:raise ValueError('Combo1 handoff requires its prepared full-plan session')
@@ -327,6 +333,12 @@ def perform(api,event,port):
         held=api.get(inc,'beatsync_phase')
         if held!=0:raise ValueError('Beat lock button is already held on the incoming deck; release it first')
         saved.append((inc,'beatsync_phase',held))
+    if c['tempo_lock']:
+        # One tempo match for the overlap. The incoming keeps that tempo when the handoff ends; the runner glides it
+        # back to its own, as it does after any synced blend (settle_rate).
+        held=api.get(inc,'beatsync_tempo')
+        if held!=0:raise ValueError('Tempo lock button is already held on the incoming deck; release it first')
+        saved.append((inc,'beatsync_tempo',held))
     score={k:c[k] for k in DEFAULTS}
     score.update(from_deck=event['from_deck'],to_deck=event['to_deck'],beats=event['transition_beats'],bpm=api.get(out,'bpm'))
     # Metadata probes ran before the long ride; decoder values are authoritative now.
@@ -340,11 +352,15 @@ def perform(api,event,port):
     horizon=(timeline_beats(event,c)+2)*60/score['bpm']+c['max_late_seconds']
     if api.get(out,'playposition')*score['out_duration']+horizon>=score['out_duration']:raise ValueError('Outgoing source lacks handoff/tail margin')
     subprocess.run([str(BINARY),'fx-handoff'],input=json.dumps(score,allow_nan=False),text=True,capture_output=True,check=True,timeout=10)
-    owned=False;success=False
+    owned=False;success=False;passed=[]
     try:
         owned=True
         for prefix,g in [('out',out),('in',inc)]:
             for k,v in [('quantize',0),('loop_start_position',0),('loop_end_position',score[prefix+'_loop_end']),('loop_enabled',1)]:api.set(g,k,v)
+        # Mixxx follows a PAUSED deck parked on its own beat-snapped cue or intro marker to the marker's raw place when
+        # quantize goes off (CueControl::quantizeChanged). Park the incoming on the authored cue again: it is paused and
+        # about to be at gain 0, quantize is now off so it stays, and the native prepare still verifies it within 30 ms.
+        api.set(inc,'playposition',score['in_cue']/score['in_duration'])
         if c['entry_after_fade']:api.set(inc,'volume',0)
         if c['crossfade_beats'] is not None:
             for g in (out,inc):api.set(g,'orientation',0 if g=='[Channel1]' else 2)
@@ -366,6 +382,7 @@ def perform(api,event,port):
             if not -.015<=now-event['outgoing_anchor_seconds']<=c['max_late_seconds']:
                 raise RuntimeError('Combo1 source beat anchor late/mismatched; no guessed continuation')
             # Compensate observed post-edge age, not an invented half-beat nudge.
+            passed.append(True)
             return observed-(now-event['outgoing_anchor_seconds'])
         child_execute(score,port,gate)
         if api.get(out,'play')!=0 or api.get(inc,'play')!=1:raise RuntimeError('Handoff transport completion unverified')
@@ -375,18 +392,23 @@ def perform(api,event,port):
     finally:
         if owned:
             with cleanup_control(api) as fresh:
-                restore_decks(fresh,out,inc,saved,session,success)
+                restore_decks(fresh,out,inc,saved,session,success,untouched=keep_outgoing_on_refusal and not passed)
     print('  COMBO1 handoff complete: incoming remains live; outgoing stopped/reset after tail',flush=True)
 
 
-def restore_decks(api,out,inc,saved,session,success):
+def restore_decks(api,out,inc,saved,session,success,untouched=False):
     errors=[]
-    if not success:
+    if untouched and not success:
+        # Only believed when the transport really is as it was: outgoing playing, incoming still parked.
+        try:untouched=api.get(out,'play')==1 and api.get(inc,'play')==0
+        except Exception:untouched=False
+    else:untouched=False
+    if not success and not untouched:
         for g in (out,inc):
             for k,v in [('mute',1),('play',0)]:
                 try:api.set(g,k,v)
                 except Exception as e:errors.append(f'{g},{k}: {e}')
-    try:safe=api.get(out,'play')==0 and (success or api.get(inc,'play')==0)
+    try:safe=untouched or (api.get(out,'play')==0 and (success or api.get(inc,'play')==0))
     except Exception:safe=False
     if safe:
         # On success B remains full gain; crossfader is on its side before its

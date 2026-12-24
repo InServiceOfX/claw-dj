@@ -119,8 +119,10 @@ Practice rules worth adopting as planner rules (research section B):
 Candidate seams from the 2026-12-23 pass, all at phrase ends and none over a
 verse: Right Back At You → Freestyle, Life's A Bitch → Arsenal Mix, Arsenal Mix
 → Remix, Crush on You → the Lil Doug version, About Me → About Me (Original).
-None is authored yet. The rebuilt Mixxx they needed is installed since
-2026-12-24; what remains is to author each one and audition it once.
+All five were authored on 2026-12-24 at Ernest's word, as the Echo exit
+inside the existing blend, each with its old blend kept as the fallback
+(`docs/requirements/requests/2026-12-24-anthology-combo1-five-transitions.md`).
+What remains is his ear on each one.
 
 ## 5. Checking a plan's backbeats
 

@@ -264,6 +264,36 @@ class BackbeatCheckTest(TestCase):
             self.assertEqual(row["verdict"], "skipped")
             self.assertIn(why, row["why"])
 
+    def combo_plan(self, *, anchor, hold=0, lead=16, lock=True):
+        the_plan = plan(anchor=anchor)
+        the_plan["events"][3].update(
+            technique="echo_filter_exit", transition_beats=16, moves=["eq_restore"],
+            fx_combo={"name": "echo_high_pass", "entry_after_fade": True, "incoming_lead_beats": lead,
+                      "outgoing_hold_beats": hold, "phase_lock": lock})
+        return the_plan
+
+    def test_a_beat_locked_fx_handoff_is_checked_at_the_beat_its_incoming_enters(self):
+        # incoming enters on the handoff's own start beat (lead = exit + hold): anchor 400, cue 0
+        row = run_check(self.combo_plan(anchor=400, hold=8, lead=24), planner=(1, 1, 0.6))[0]
+        self.assertEqual((row["verdict"], row["anchor_beat"], row["combo"]), ("together", 400, True))
+        # one beat early on purpose (where a blend used the one-beat jump): judged there, with no jump
+        row = run_check(self.combo_plan(anchor=399, hold=9, lead=25), planner=(1, 1, 0.6))[0]
+        self.assertEqual((row["verdict"], row["anchor_beat"], row["jump"]), ("apart", 399, False))
+        # incoming enters later than the start: 16 + 4 - 16 = 4 beats in
+        row = run_check(self.combo_plan(anchor=396, hold=4, lead=16), planner=(1, 1, 0.6))[0]
+        self.assertEqual((row["verdict"], row["anchor_beat"]), ("together", 400))
+
+    def test_an_fx_handoff_is_never_rewritten_and_a_separated_one_is_not_a_blend(self):
+        apart = self.combo_plan(anchor=401, hold=8, lead=24)
+        rows = run_check(apart, planner=(1, 1, 0.6))
+        self.assertEqual(rows[0]["verdict"], "apart")           # reported for a listen ...
+        self.assertFalse(backbeat_check.fixable(rows[0]))        # ... but its entry beat is authored
+        self.assertEqual(backbeat_check.apply_fixes(apart, rows, stamp="x"), [])
+        self.assertEqual(apart["events"][3]["moves"], ["eq_restore"])
+        for kw in (dict(lead=0), dict(lock=False), dict(lead=16.5)):
+            row = run_check(self.combo_plan(anchor=400, **kw), planner=(1, 1, 0.6))[0]
+            self.assertEqual(row["verdict"], "skipped", msg=str(kw))
+
     def test_neither_read_is_unknown(self):
         rows = run_check(plan(), planner=None, with_frames=False)
         self.assertEqual(rows[0]["verdict"], "unknown")

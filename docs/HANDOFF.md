@@ -1,5 +1,39 @@
 # Handoff / continuation notes
 
+## 2026-12-24 — Combo 1 on five anthology transitions (unheard)
+
+Asked by Ernest ("please go ahead", no backup needed). Branch
+`feat/anthology-combo1`, local, not merged. **Nobody has heard any of the
+five.** The plan file `brain/data/plans/hip-hop-anthology-vol-01/mix_plan.json`
+is edited in place; pressing Build still loses hand edits.
+
+- **The five.** 36 Right Back At You → Freestyle, 52 Life's A Bitch → Arsenal
+  Mix, 53 Arsenal Mix → Remix, 68 Crush On You → the Lil Doug version,
+  99 About Me → About Me (Original). Audition:
+  `.venv/bin/python -m hands.audition_transition --plan hip-hop-anthology-vol-01 --transition 36`.
+- **Shape.** Same start beat and incoming cue as before. The incoming rises
+  over 16 counts; the outgoing stays up 1 to 9 counts, then a 16-count exit
+  with Echo and high-pass on its last 8; tempo-matched and beat-locked once.
+- **Safe in a stream.** Each event keeps its old blend (`fx_combo_fallback`).
+  In a full run a combo that cannot run, or an effect unit that cannot be
+  reserved at start, costs only the effect: the old blend plays on its planned
+  beat. Forced twice in silent runs. An audition still stops on a failure.
+- **Code.** Up to twelve handoffs per run; `tempo_lock`; the incoming is
+  parked again after quantize goes off (Mixxx moved one song from 0.2381 s to
+  0.0131 s); rides may wait on the source clock and hand over to an ordinary
+  blend (`source_clock_ready_beats`); the plan checker covers beat-locked
+  handoffs. The Rust binary was rebuilt.
+- **Undo.** `Data/claw-dj-reviews/anthology-combo1-2026-12-24/revert.py --write`
+  (optionally with transition numbers) puts the old blends back from the plan
+  itself; in check mode it reproduced the earlier plan byte for byte.
+- **Tests.** Python 1,111 with the same three failures as `master`; Rust 82,
+  clippy and fmt clean; strict lint on the edited prompts.
+- **Open.** Ernest's ear on each of the five, and which overlapped version of
+  the Say I transition he prefers.
+
+Request, table and limits:
+`docs/requirements/requests/2026-12-24-anthology-combo1-five-transitions.md`.
+
 ## 2026-12-24 — Combo 1 can overlap without a gap (unheard)
 
 Asked by Ernest after auditioning the Say I experiment's transition 3 on the

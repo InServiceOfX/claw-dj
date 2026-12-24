@@ -96,13 +96,33 @@ def seams(plan: dict) -> list[dict]:
     return out
 
 
+def combo_entry_beats(event: dict) -> float | None:
+    """Beats after its start at which an FX handoff's incoming song enters, beat-locked.
+
+    None for anything else. An overlapped handoff with the one-time beat lock
+    is a blend like any other for this check: the incoming's cue beat sits on
+    an outgoing grid beat. A separated handoff has no two songs to line up.
+    """
+    fx = event.get("fx_combo")
+    if not isinstance(fx, dict) or not fx.get("phase_lock"):
+        return None
+    lead = float(fx.get("incoming_lead_beats") or 0)
+    if lead < 1:
+        return None
+    return float(event.get("transition_beats", 16)) + float(fx.get("outgoing_hold_beats") or 0) - lead
+
+
 def _beat_locked(seam: dict) -> str | None:
     """None when the blend can be checked, else the reason it is skipped."""
     event, body = seam["event"], seam["body"] or {}
     moves = event.get("moves") or []
-    if "fx_combo" in event or event.get("technique") in {"album_segue", "vocal_over_bed"} or event.get("stem_layer"):
+    entry = combo_entry_beats(event)
+    if ("fx_combo" in event and entry is None) or event.get("technique") in {"album_segue", "vocal_over_bed"} or event.get("stem_layer"):
         return "an effect or layer, not a blend"
-    if "sync" not in moves or event.get("incoming_bpm_target") is not None:
+    if entry is not None:
+        if entry < 0 or entry != int(entry):
+            return "the incoming song does not enter on a whole beat"
+    elif "sync" not in moves or event.get("incoming_bpm_target") is not None:
         return "no beat sync"
     if "backbeat_start" in event:
         return "a measured start checks itself"
@@ -143,6 +163,12 @@ def check(plan: dict, *, beat_phase: dict | None = None, window_reader=None, fra
         anchor = body["phase_anchor"]
         out_bpm, out_first = float(anchor["grid_bpm"]), float(anchor["first_beat_seconds"])
         anchor_beat = int(anchor["planned_anchor_beat_index"])
+        entry = combo_entry_beats(event)
+        if entry is not None:
+            # An FX handoff: the incoming enters this many beats after the handoff
+            # starts, and nothing jumps. Its entry beat is authored, never toggled.
+            anchor_beat += int(entry)
+            row["combo"] = True
         in_bpm, in_first = float(incoming_grid["bpm"]), float(incoming_grid["first_beat_seconds"])
         cue_beat = seam["load"].get("cue_beat_index")
         if cue_beat is None:
@@ -230,7 +256,7 @@ def _verdict(planner: dict | None, lattice: dict | None) -> str:
 
 def fixable(row: dict) -> bool:
     """Only a blend both reads call one beat apart, and nobody locked by ear."""
-    return row.get("verdict") == "apart" and not row.get("locked")
+    return row.get("verdict") == "apart" and not row.get("locked") and not row.get("combo")
 
 
 def apply_fixes(plan: dict, rows: list[dict], *, stamp: str) -> list[int]:

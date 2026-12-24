@@ -47,6 +47,13 @@ The project contains multiple generations of similar code. Do not assume the new
 
 Trace a symbol and its usages before changing behavior. Validate DJ changes with dry runs, tests, transition previews, and live Mixxx only when appropriate.
 
+FX handoffs (combo 1) inside a long mix: read the top of
+`docs/EXPERIMENTAL_FX_COMBOS.md` first. Keep the blend a handoff replaces in
+its `fx_combo_fallback`, so a combo that cannot run plays the old blend on its
+planned beat; give the rides before and after it `source_clock_anchor`; check
+the pair with `brain.backbeat_check`. Toggling quantize on a paused deck can
+move it (`docs/MIXXX_CONTROL_SURFACE.md`).
+
 Never quit Mixxx from a script. A quit request from outside the app ends it at
 once without its normal shutdown, so settings changed in that session are not
 saved (found 2026-12-24; see `docs/BUILD_MIXXX.md`). Ask Ernest to quit it

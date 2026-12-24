@@ -1,5 +1,36 @@
 # Experimental Phil Harris combos — audition guide
 
+## 2026-12-24 — Combo 1 on five anthology transitions (unheard)
+
+At Ernest's word combo 1 is now inside five blends of
+`hip-hop-anthology-vol-01`, all switches between two versions of one song:
+36 (Right Back At You → Freestyle), 52 (Life's A Bitch → Arsenal Mix),
+53 (Arsenal Mix → Remix), 68 (Crush On You → the Lil Doug version) and
+99 (About Me → About Me (Original)).
+
+```sh
+.venv/bin/python -m hands.audition_transition --plan hip-hop-anthology-vol-01 --transition 36
+```
+
+- Each keeps its start beat and its incoming cue. The incoming rises over 16
+  counts; the outgoing stays up for 1 to 9 counts, then leaves over 16 with
+  the Echo and high-pass on its last 8. Where the record fades on its own
+  (36, 52, 68) the exit comes early, so the Echo has something to work on.
+- The decks are tempo-matched and beat-locked once (`tempo_lock`,
+  `phase_lock`). Silent measurement: 0.00 ms between them through all five.
+- The old blend is kept in each event as `fx_combo_fallback`. In a full run
+  (`--combo-failure continue`, the default) a combo that cannot run plays that
+  blend on its planned beat, and a combo problem at start-up only prints a
+  warning. An audition still stops on a failure.
+- A run may now hold twelve handoffs (it was two).
+- `python -m brain.backbeat_check --plan <slug>` now checks these blends too.
+- Useful audition flags: `--fx-wet .65` (the Echo is less exposed with the
+  incoming already up), `--incoming-fade-beats 24`.
+
+Pressing Build on that plan still loses hand edits, these included. What was
+measured, the two failures that were forced, and the limits:
+[2026-12-24 anthology request](requirements/requests/2026-12-24-anthology-combo1-five-transitions.md).
+
 ## 2026-12-24 — Combo 1 without the silent gap (unheard)
 
 Ernest heard the separated combo 1 exit on the rebuilt Mixxx and likes it, but
