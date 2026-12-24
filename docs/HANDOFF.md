@@ -1,5 +1,38 @@
 # Handoff / continuation notes
 
+## 2026-12-24 — Combo 1 can overlap without a gap (unheard)
+
+Asked by Ernest after auditioning the Say I experiment's transition 3 on the
+rebuilt Mixxx: he likes the Echo exit, but the level falls to silence between
+the songs. Branch `feat/combo1-overlap-keeps-level`, local, not merged.
+**Nobody has heard an overlapped version.** The saved plan is unchanged.
+
+- **Try it.** Same audition command plus `--incoming-lead-beats 16` (deck 2
+  rises as deck 1 falls) or `--incoming-lead-beats 24` (deck 2 comes in two
+  bars before the fade; the level stays full). The audition prints an
+  estimated combined fader level for each.
+- **New in the handoff.** `fx_combo.outgoing_hold_beats` holds the outgoing at
+  full so the incoming can start before the fade; `incoming_lead_beats` goes
+  to 48; `fx_combo.phase_lock` aligns the incoming's beat to the outgoing's
+  once, right after it starts. Defaults are unchanged: with neither field the
+  compiled event list is identical to before.
+- **Why the lock.** A timed `play` takes effect at the next audio buffer.
+  Measured silently on the decks: 20.8 ms late without the lock, 0.02 ms with
+  it. Read `beat_distance` for this; `playposition` is refreshed only about 15
+  times a second.
+- **Measured for this pair.** Both snare reads agree the snares share grid
+  beats at this cue and anchor; the drums sit within about 3 ms of the grids.
+- **The Rust binary was rebuilt** (`core-rust/target/release/clawdj`). The
+  branch's Python needs it; `master`'s Python also runs with it.
+- **Tests.** Rust 81 passed, clippy and fmt clean. Python 1,089 with the same
+  three failures as `master`. Strict lint passes on the three edited prompts.
+- **Open.** Ernest's verdict; then, on his word, save the version he picks
+  into the plan (back the plan up first) and author it on anthology seams.
+
+Request, numbers and limits:
+`docs/requirements/requests/2026-12-24-combo1-overlap-keeps-level.md`.
+Evidence: `Data/claw-dj-reviews/combo1-overlap-2026-12-24/`.
+
 ## 2026-12-24 — Mixxx rebuilt from the fork's `master` and installed in /Applications
 
 Asked by Ernest: rebuild and reinstall Mixxx so that combo 1 can run. Done on

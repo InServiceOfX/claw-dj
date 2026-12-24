@@ -6,6 +6,11 @@ use crate::{
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 
+/// The beat lock fires this long after the incoming starts, while its gain is
+/// still about 1% of full travel, and is released again after the pulse.
+const PHASE_LOCK_DELAY: f64 = 0.1;
+const PHASE_LOCK_PULSE: f64 = 0.05;
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Score {
@@ -20,6 +25,14 @@ pub struct Score {
     pub crossfade_start_beats: f64,
     #[serde(default)]
     pub crossfade_beats: Option<f64>,
+    /// Beats the outgoing stays at full gain after the anchor before its fade
+    /// begins, so the incoming can enter earlier than the fade itself.
+    #[serde(default)]
+    pub outgoing_hold_beats: f64,
+    /// One beat-phase alignment of the incoming to the outgoing just after it
+    /// starts, while its gain is still about zero. Overlapped entries only.
+    #[serde(default)]
+    pub phase_lock: bool,
     pub from_deck: u8,
     pub to_deck: u8,
     pub bpm: f64,
@@ -63,15 +76,16 @@ impl Score {
     }
     pub fn seconds(&self) -> f64 {
         if self.entry_after_fade {
-            (self.beats + self.tail_beats)
-                .max(
-                    self.beats - self.incoming_lead_beats
-                        + self.incoming_fade_beats.unwrap_or(self.beats),
-                )
-                .max(
-                    self.crossfade_beats
-                        .map_or(0., |n| self.crossfade_start_beats + n),
-                )
+            (self.outgoing_hold_beats
+                + (self.beats + self.tail_beats)
+                    .max(
+                        self.beats - self.incoming_lead_beats
+                            + self.incoming_fade_beats.unwrap_or(self.beats),
+                    )
+                    .max(
+                        self.crossfade_beats
+                            .map_or(0., |n| self.crossfade_start_beats + n),
+                    ))
                 * 60.
                 / self.bpm
         } else {
@@ -92,7 +106,8 @@ impl Score {
         for (v, lo, hi, name) in [
             (self.bpm, 40., 200., "bpm"),
             (self.beats, 16., 64., "beats"),
-            (self.incoming_lead_beats, 0., 16., "incoming lead"),
+            (self.incoming_lead_beats, 0., 48., "incoming lead"),
+            (self.outgoing_hold_beats, 0., 32., "outgoing hold"),
             (self.crossfade_start_beats, 0., 64., "crossfade start"),
             (
                 self.incoming_fade_beats.unwrap_or(self.beats),
@@ -134,8 +149,20 @@ impl Score {
             self.entry_after_fade
                 || (self.incoming_lead_beats == 0.
                     && self.incoming_fade_beats.is_none()
-                    && self.crossfade_beats.is_none()),
+                    && self.crossfade_beats.is_none()
+                    && self.outgoing_hold_beats == 0.
+                    && !self.phase_lock),
             "entry controls require channel-fader exit mode"
+        );
+        // The incoming never starts before the anchor: a longer lead needs a hold.
+        ensure!(
+            self.incoming_lead_beats <= self.beats + self.outgoing_hold_beats,
+            "incoming lead starts before the handoff anchor"
+        );
+        // The lock follows the outgoing deck, so both must be playing and audible.
+        ensure!(
+            !self.phase_lock || self.incoming_lead_beats >= 1.,
+            "beat lock needs an overlapped entry"
         );
         ensure!(
             [0.25, 0.5, 0.75, 1.].contains(&self.echo_beats),
@@ -170,6 +197,7 @@ impl Score {
         let unit = self.unit();
         let filter = self.filter();
         let duration = self.beats * 60. / self.bpm;
+        let hold = self.outgoing_hold_beats * 60. / self.bpm;
         let mut events = Vec::new();
         let mut add = |seconds: f64, g: &str, k: &str, v: f64| {
             events.push(Event {
@@ -187,7 +215,7 @@ impl Score {
         let steps = (duration / 0.05).ceil() as usize;
         for i in 0..=steps {
             let p = i as f64 / steps as f64;
-            let t = p * duration;
+            let t = hold + p * duration;
             if !self.entry_after_fade {
                 add(
                     t,
@@ -204,7 +232,7 @@ impl Score {
             // BOTH decks bypass the crossfader (orientation CENTER), verified in prepare.
             // Thus an early B is audible without cutting A; restore orientation only later.
             if let Some(beats) = self.crossfade_beats {
-                let start = self.crossfade_start_beats * 60. / self.bpm;
+                let start = hold + self.crossfade_start_beats * 60. / self.bpm;
                 let fade = beats * 60. / self.bpm;
                 let steps = (fade / 0.05).ceil() as usize;
                 for i in 0..=steps {
@@ -218,18 +246,33 @@ impl Score {
                     );
                 }
             } else {
-                add(duration, "[Master]", "crossfader", Self::side(self.to_deck));
+                add(
+                    hold + duration,
+                    "[Master]",
+                    "crossfader",
+                    Self::side(self.to_deck),
+                );
             }
-            let start = duration - self.incoming_lead_beats * 60. / self.bpm;
+            let start = (hold + duration - self.incoming_lead_beats * 60. / self.bpm).max(0.);
             let fade = self.incoming_fade_beats.unwrap_or(self.beats) * 60. / self.bpm;
             add(start, &inc, "play", 1.);
+            if self.phase_lock {
+                // Grid phase only, once: no tempo change, no lasting sync mode.
+                add(start + PHASE_LOCK_DELAY, &inc, "beatsync_phase", 1.);
+                add(
+                    start + PHASE_LOCK_DELAY + PHASE_LOCK_PULSE,
+                    &inc,
+                    "beatsync_phase",
+                    0.,
+                );
+            }
             let incoming_steps = (fade / 0.05).ceil() as usize;
             for i in 0..=incoming_steps {
                 let p = i as f64 / incoming_steps as f64;
                 add(start + p * fade, &inc, "volume", p);
             }
         }
-        let begin = self.effect_start_beat * 60. / self.bpm;
+        let begin = hold + self.effect_start_beat * 60. / self.bpm;
         let rise = self.filter_rise_beats * 60. / self.bpm;
         add(begin, &unit, "mix", self.wet);
         let n = (rise / 0.05).ceil() as usize;
@@ -242,7 +285,7 @@ impl Score {
                 0.5 + (self.filter_peak - 0.5) * p,
             );
         }
-        let end = (self.beats + self.tail_beats) * 60. / self.bpm;
+        let end = hold + (self.beats + self.tail_beats) * 60. / self.bpm;
         add(end, &out, "play", 0.);
         add(end, &unit, "mix", 0.);
         add(end, &filter, "super1", 0.5);
@@ -305,6 +348,10 @@ pub fn prepare(api: &mut impl Controls, s: &Score) -> Result<()> {
             ("pitch_adjust", 0.),
         ] {
             check(api, g, k, v, 1e-6)?;
+        }
+        if s.phase_lock && g == &inc {
+            // The lock is a 0 -> 1 edge; a button already held would not fire.
+            check(api, g, "beatsync_phase", 0., 0.)?;
         }
         if s.crossfade_beats.is_some() {
             check(
@@ -453,6 +500,12 @@ pub fn execute_at(
                 eprintln!(
                     "COMBO1 FX ACTIVE: wet{} on {} at handoff {:.3}s",
                     e.value, out, e.seconds
+                );
+            }
+            if e.group == inc && e.key == "beatsync_phase" && e.value == 1. {
+                eprintln!(
+                    "COMBO1 BEAT LOCK: {} beat phase aligned once to {} at handoff {:.3}s",
+                    inc, out, e.seconds
                 );
             }
             if e.group == inc && e.key == "play" && e.value == 1. {

@@ -471,3 +471,170 @@ fn invalid_and_unknown_fields_refused() {
     value["ignored"].clone_from(&true.into());
     assert!(serde_json::from_value::<Score>(value).is_err());
 }
+
+fn overlap_score() -> Score {
+    let mut s = score();
+    s.entry_after_fade = true;
+    s.beats = 16.;
+    s.effect_start_beat = 8.;
+    s.filter_rise_beats = 4.;
+    s
+}
+
+#[test]
+fn outgoing_hold_moves_the_whole_exit_later_and_lets_the_incoming_start_first() {
+    // Incoming starts on the anchor and rises for 16 beats; the outgoing stays
+    // at full for 8 beats, then makes its usual 16-beat exit with the same FX.
+    let mut s = overlap_score();
+    s.outgoing_hold_beats = 8.;
+    s.incoming_lead_beats = 24.;
+    let es = s.compile().unwrap();
+    let beat = 60. / s.bpm;
+    let start = es
+        .iter()
+        .find(|e| e.group == "[Channel1]" && e.key == "play" && e.value == 1.)
+        .unwrap();
+    assert!(start.seconds.abs() < 1e-9);
+    let out: Vec<_> = es
+        .iter()
+        .filter(|e| e.group == "[Channel2]" && e.key == "volume")
+        .collect();
+    assert!((out.first().unwrap().seconds - 8. * beat).abs() < 1e-9);
+    assert_eq!(out.first().unwrap().value, 1.);
+    assert!((out.last().unwrap().seconds - 24. * beat).abs() < 1e-9);
+    assert_eq!(out.last().unwrap().value, 0.);
+    for w in out.windows(2) {
+        assert!(
+            (w[1].value - w[0].value).abs() / (w[1].seconds - w[0].seconds) * beat
+                <= 1. / 16. + 1e-9
+        );
+    }
+    let wet = es.iter().find(|e| e.key == "mix" && e.value > 0.).unwrap();
+    assert!((wet.seconds - 16. * beat).abs() < 1e-9);
+    let side = es.iter().find(|e| e.key == "crossfader").unwrap();
+    assert!((side.seconds - 24. * beat).abs() < 1e-9);
+    let stop = es
+        .iter()
+        .find(|e| e.group == "[Channel2]" && e.key == "play" && e.value == 0.)
+        .unwrap();
+    assert!((stop.seconds - 26. * beat).abs() < 1e-9);
+    assert!((s.seconds() - 26. * beat).abs() < 1e-9);
+    // The two gains never leave a hole: their sum stays at or above one.
+    let gain = |g: &str, t: f64| {
+        es.iter()
+            .rev()
+            .find(|e| e.group == g && e.key == "volume" && e.seconds <= t + 1e-9)
+            .map_or(if g == "[Channel2]" { 1. } else { 0. }, |e| e.value)
+    };
+    for i in 0..=240 {
+        let t = i as f64 * 0.06;
+        if t <= 24. * beat {
+            assert!(gain("[Channel1]", t) + gain("[Channel2]", t) >= 1. - 0.02);
+        }
+    }
+    // No hold, no change: the default exit is the one that was approved by ear.
+    let mut plain = overlap_score();
+    let before: Vec<_> = plain
+        .compile()
+        .unwrap()
+        .iter()
+        .map(|e| (e.seconds, e.group.clone(), e.key.clone(), e.value))
+        .collect();
+    plain.outgoing_hold_beats = 0.;
+    plain.phase_lock = false;
+    let after: Vec<_> = plain
+        .compile()
+        .unwrap()
+        .iter()
+        .map(|e| (e.seconds, e.group.clone(), e.key.clone(), e.value))
+        .collect();
+    assert_eq!(before, after);
+    assert!(!before.iter().any(|e| e.2 == "beatsync_phase"));
+}
+
+#[test]
+fn incoming_never_starts_before_the_anchor_and_hold_is_bounded() {
+    let mut s = overlap_score();
+    s.incoming_lead_beats = 20.; // 4 beats before the fade, but nothing holds the outgoing
+    assert!(s.compile().is_err());
+    s.outgoing_hold_beats = 4.;
+    assert!(s.compile().is_ok());
+    s.incoming_lead_beats = 20.5;
+    assert!(s.compile().is_err());
+    for bad in [-1., 32.5, f64::NAN, f64::INFINITY] {
+        let mut s = overlap_score();
+        s.outgoing_hold_beats = bad;
+        assert!(s.compile().is_err());
+    }
+    let mut s = overlap_score();
+    s.outgoing_hold_beats = 32.;
+    s.incoming_lead_beats = 48.;
+    assert!(s.compile().is_ok());
+    s.incoming_lead_beats = 48.5;
+    assert!(s.compile().is_err());
+    // Neither control exists for the old synced crossfader mode.
+    let mut legacy = score();
+    legacy.outgoing_hold_beats = 4.;
+    assert!(legacy.compile().is_err());
+    let mut legacy = score();
+    legacy.phase_lock = true;
+    assert!(legacy.compile().is_err());
+}
+
+#[test]
+fn beat_lock_is_one_phase_alignment_right_after_the_overlapped_entry() {
+    let mut s = overlap_score();
+    s.incoming_lead_beats = 16.;
+    s.phase_lock = true;
+    let es = s.compile().unwrap();
+    let play = es
+        .iter()
+        .position(|e| e.group == "[Channel1]" && e.key == "play" && e.value == 1.)
+        .unwrap();
+    let locks: Vec<_> = es.iter().filter(|e| e.key == "beatsync_phase").collect();
+    assert_eq!(locks.len(), 2);
+    assert_eq!(
+        (locks[0].group.as_str(), locks[0].value),
+        ("[Channel1]", 1.)
+    );
+    assert_eq!(
+        (locks[1].group.as_str(), locks[1].value),
+        ("[Channel1]", 0.)
+    );
+    assert!((locks[0].seconds - (es[play].seconds + 0.1)).abs() < 1e-9);
+    assert!(locks[1].seconds > locks[0].seconds);
+    // The incoming is still all but silent when its position is aligned.
+    let gain_at_lock = es
+        .iter()
+        .rev()
+        .find(|e| e.group == "[Channel1]" && e.key == "volume" && e.seconds <= locks[0].seconds)
+        .unwrap()
+        .value;
+    assert!(gain_at_lock <= 0.02);
+    // Phase only: never a tempo sync, a lasting sync mode, a seek or a beat jump.
+    assert!(!es.iter().any(|e| matches!(
+        e.key.as_str(),
+        "beatsync" | "beatsync_tempo" | "sync_enabled" | "playposition" | "rate" | "rate_ratio"
+    ) || e.key.contains("beatjump")));
+    // Nothing to lock to without an overlap.
+    let mut separated = overlap_score();
+    separated.phase_lock = true;
+    assert!(separated.compile().is_err());
+    // A button already held would not fire: refused before any write.
+    let now = Rc::new(Cell::new(0.));
+    let mut f = Fake::prepared(&s, now.clone());
+    let mut t = Time {
+        now: now.clone(),
+        jitter: 0.,
+    };
+    f.put("[Channel1]", "orientation", 1.);
+    f.put("[Channel2]", "orientation", 1.);
+    f.put("[Channel1]", "beatsync_phase", 1.);
+    assert!(execute(&mut f, &mut t, &s).is_err());
+    assert!(f.writes.is_empty());
+    f.put("[Channel1]", "beatsync_phase", 0.);
+    execute(&mut f, &mut t, &s).unwrap();
+    assert_eq!(f.get("[Channel1]", "beatsync_phase").unwrap(), 0.);
+    assert_eq!(f.get("[Channel1]", "play").unwrap(), 1.);
+    assert_eq!(f.get("[Channel2]", "play").unwrap(), 0.);
+}

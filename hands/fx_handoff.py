@@ -16,7 +16,7 @@ from hands.fx_combos import preflight_effects
 
 ROOT=Path(__file__).resolve().parents[1]
 BINARY=ROOT/'core-rust/target/release/clawdj'
-DEFAULTS=dict(entry_after_fade=False,incoming_lead_beats=0.,incoming_fade_beats=None,crossfade_start_beats=0.,crossfade_beats=None,wet=.5,feedback=.35,echo_beats=.75,filter_peak=.65,effect_start_beat=16.,filter_rise_beats=8.,tail_beats=2.,max_late_seconds=.05,unit=2,slot=3)
+DEFAULTS=dict(entry_after_fade=False,incoming_lead_beats=0.,incoming_fade_beats=None,crossfade_start_beats=0.,crossfade_beats=None,outgoing_hold_beats=0.,phase_lock=False,wet=.5,feedback=.35,echo_beats=.75,filter_peak=.65,effect_start_beat=16.,filter_rise_beats=8.,tail_beats=2.,max_late_seconds=.05,unit=2,slot=3)
 
 
 def config(event):
@@ -29,6 +29,7 @@ def config(event):
     if not isinstance(c.get('effects_xml'),str) or not c['effects_xml']:
         raise ValueError('Explicit current effect manifest path required')
     if type(c['entry_after_fade']) is not bool:raise ValueError('entry_after_fade must be boolean')
+    if type(c['phase_lock']) is not bool:raise ValueError('phase_lock must be boolean')
     moves=set(event.get('moves') or [])
     if c['entry_after_fade']:
         if event.get('technique')!='echo_filter_exit' or moves-{'eq_restore'}:
@@ -44,7 +45,8 @@ def config(event):
         if not isinstance(event.get(key),str) or not event[key]:raise ValueError(f'Missing original {key}')
     for key,lo,hi in [('wet',0,.75),('feedback',0,.65),('filter_peak',.5,.85),('effect_start_beat',0,64),('filter_rise_beats',1,64),('tail_beats',1,4),('max_late_seconds',.005,.05)]:
         pp.number(c[key],key,lo,hi)
-    pp.number(c['incoming_lead_beats'],'incoming lead',0,16)
+    pp.number(c['incoming_lead_beats'],'incoming lead',0,48)
+    pp.number(c['outgoing_hold_beats'],'outgoing hold',0,32)
     if c['incoming_fade_beats'] is not None:pp.number(c['incoming_fade_beats'],'incoming fade',16,64)
     pp.number(c['crossfade_start_beats'],'crossfade start',0,64)
     if c['crossfade_beats'] is not None:
@@ -52,13 +54,17 @@ def config(event):
         if c['crossfade_start_beats']>event['transition_beats']:raise ValueError('Crossfade starts after outgoing fade')
     elif c['crossfade_start_beats']:
         raise ValueError('Crossfade start requires crossfade duration')
-    if not c['entry_after_fade'] and (c['incoming_lead_beats'] or c['incoming_fade_beats'] is not None or c['crossfade_beats'] is not None):
+    if not c['entry_after_fade'] and (c['incoming_lead_beats'] or c['incoming_fade_beats'] is not None or c['crossfade_beats'] is not None or c['outgoing_hold_beats'] or c['phase_lock']):
         raise ValueError('Entry controls require channel-fader exit mode')
     for key,hi in [('unit',4),('slot',3)]:
         if type(c[key]) is not int or not 1<=c[key]<=hi:raise ValueError(f'Invalid {key}')
     pp.number(c['echo_beats'],'echo beats',.25,1)
     if c['echo_beats'] not in (.25,.5,.75,1):raise ValueError('Invalid echo beats')
     beats=pp.number(event.get('transition_beats'),'blend beats',16,64)
+    # The incoming never starts before the anchor: a lead longer than the exit needs the outgoing held at full first.
+    if c['incoming_lead_beats']>beats+c['outgoing_hold_beats']:raise ValueError('Incoming lead starts before the handoff anchor; hold the outgoing or shorten the lead')
+    # The lock follows the outgoing deck, so it needs both decks playing: an overlapped entry.
+    if c['phase_lock'] and c['incoming_lead_beats']<1:raise ValueError('Beat lock needs an overlapped entry (incoming lead of at least one beat)')
     if c['effect_start_beat']+c['filter_rise_beats']>beats:raise ValueError('FX rise exceeds handoff')
     pp.number(event.get('incoming_cue_seconds'),'incoming cue',0,86400)
     target=pp.number(event.get('outgoing_anchor_seconds'),'outgoing anchor',0,86400)
@@ -105,13 +111,38 @@ def validate_events(events):
 
 def timeline_beats(event,c):
     beats=event['transition_beats']
-    return max(beats+c['tail_beats'],beats-c['incoming_lead_beats']+(c['incoming_fade_beats'] or beats),c['crossfade_start_beats']+(c['crossfade_beats'] or 0)) if c['entry_after_fade'] else beats+c['tail_beats']
+    return c['outgoing_hold_beats']+max(beats+c['tail_beats'],beats-c['incoming_lead_beats']+(c['incoming_fade_beats'] or beats),c['crossfade_start_beats']+(c['crossfade_beats'] or 0)) if c['entry_after_fade'] else beats+c['tail_beats']
+
+
+def level_range(event,c):
+    """Estimated combined level of the two channel faders while the outgoing leaves.
+
+    Returns (lowest dB, beat of the lowest, highest dB) against one deck at full,
+    or None for the legacy crossfader mode. It adds the two fader gains as
+    unrelated material (power sum) and leaves out the Echo, the filter and the
+    songs' own loudness, so it compares recipes; it is not a loudness measurement.
+    A lowest of -60 means a silent gap between the two songs.
+    """
+    if not c.get('entry_after_fade'):return None
+    beats=float(event['transition_beats']);hold=float(c.get('outgoing_hold_beats') or 0)
+    start=hold+beats-float(c.get('incoming_lead_beats') or 0);fade=float(c.get('incoming_fade_beats') or beats)
+    lowest=(math.inf,0.);highest=-math.inf
+    for i in range(int(round((hold+beats)*4))+1):
+        t=i/4
+        a=1. if t<=hold else max(0.,1-(t-hold)/beats)
+        b=min(1.,max(0.,(t-start)/fade))
+        db=max(-60.,10*math.log10(a*a+b*b)) if a*a+b*b>0 else -60.
+        if db<lowest[0]-1e-9:lowest=(db,t)
+        highest=max(highest,db)
+    return round(lowest[0],1),lowest[1],round(highest,1)
 
 
 def entry_description(event,c):
     fade=c.get('incoming_fade_beats') or event['transition_beats']
-    lead=c.get('incoming_lead_beats',0)
-    base=(f"{event['transition_beats']}beat EXIT; incoming lead{lead:g}beats (INTENTIONAL foreground overlap), {fade:g}beat rise" if lead else f"{event['transition_beats']}beat EXIT then {fade:g}beat clean fade-in, NO foreground overlap") if c.get('entry_after_fade') else f"{event['transition_beats']}beat overlap (legacy)"
+    lead=c.get('incoming_lead_beats',0);hold=c.get('outgoing_hold_beats',0)
+    leaving=f"{event['transition_beats']}beat EXIT"+(f" after {hold:g}beats held at full" if hold else '')
+    lock='; one-time beat lock to the outgoing grid' if c.get('phase_lock') else ''
+    base=(f"{leaving}; incoming lead{lead:g}beats (INTENTIONAL foreground overlap), {fade:g}beat rise{lock}" if lead else f"{leaving} then {fade:g}beat clean fade-in, NO foreground overlap") if c.get('entry_after_fade') else f"{event['transition_beats']}beat overlap (legacy)"
     return base + (f"; automatic crossfader start {c['crossfade_start_beats']:g} beats, duration {c['crossfade_beats']:g} beats; channel gains also apply" if c.get('crossfade_beats') is not None else '')
 
 
@@ -291,6 +322,11 @@ def perform(api,event,port):
                 raise ValueError('Early entry requires normal left/right or center deck orientation; no custom routing takeover')
     if c['crossfade_beats'] is not None and api.get('[Master]','crossfader')!=(-1 if event['from_deck']==1 else 1):
         raise ValueError('Automatic crossfade requires crossfader on outgoing side before routing changes')
+    if c['phase_lock']:
+        # The lock is one 0 -> 1 press of the deck's phase-sync button; a held button would not fire.
+        held=api.get(inc,'beatsync_phase')
+        if held!=0:raise ValueError('Beat lock button is already held on the incoming deck; release it first')
+        saved.append((inc,'beatsync_phase',held))
     score={k:c[k] for k in DEFAULTS}
     score.update(from_deck=event['from_deck'],to_deck=event['to_deck'],beats=event['transition_beats'],bpm=api.get(out,'bpm'))
     # Metadata probes ran before the long ride; decoder values are authoritative now.

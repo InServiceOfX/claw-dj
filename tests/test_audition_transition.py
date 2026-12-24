@@ -171,6 +171,100 @@ class PlanAuditionTests(TestCase):
         with self.assertRaises(AuditionError):
             preview_fx_overrides(plan,1,wet=.55)
 
+    def combo_plan(self):
+        """Transition 2 as a combo-1 exit whose ride ends on the same phase anchor."""
+        plan = make_plan()
+        grid = dict(grid_bpm=100.0, first_beat_seconds=0.5, planned_anchor_beat_index=132,
+                    target_beat_mod4=0, target_beat_parity=0)
+        plan["events"][7]["phase_anchor"] = dict(grid)
+        plan["events"][9].update(
+            technique="echo_filter_exit", transition_beats=16, moves=["eq_restore"],
+            from_track_id="/synthetic/A.wav", to_track_id="/synthetic/B.wav",
+            incoming_cue_seconds=19.445578, outgoing_anchor_seconds=0.5 + 132 * 0.6,
+            outgoing_phase_anchor=dict(grid),
+            fx_combo=dict(name="echo_high_pass", entry_after_fade=True, effects_xml="/synthetic/effects.xml",
+                          effect_start_beat=8, filter_rise_beats=4))
+        return plan
+
+    def test_a_lead_longer_than_the_exit_enters_before_the_fade_and_holds_the_outgoing(self):
+        from hands.audition_transition import preview_fx_overrides, describe
+        import copy
+        plan = self.combo_plan()
+        before = copy.deepcopy(plan)
+        for lead, hold in ((20, 4), (24, 8), (32, 16), (48, 32)):
+            new = preview_fx_overrides(plan, 2, incoming_lead_beats=lead)
+            self.assertEqual(plan, before)  # the saved plan is never touched
+            event, ride = new["events"][9], new["events"][7]
+            self.assertEqual(event["fx_combo"]["outgoing_hold_beats"], hold)
+            self.assertEqual(event["fx_combo"]["incoming_lead_beats"], lead)
+            # The handoff starts `hold` beats sooner on the same grid and bar position ...
+            self.assertEqual(event["outgoing_phase_anchor"]["planned_anchor_beat_index"], 132 - hold)
+            self.assertAlmostEqual(event["outgoing_anchor_seconds"], 0.5 + (132 - hold) * 0.6)
+            self.assertEqual(event["outgoing_phase_anchor"]["target_beat_mod4"], 0)
+            self.assertEqual(event["outgoing_phase_anchor"]["target_beat_parity"], 0)
+            self.assertEqual(ride["phase_anchor"]["planned_anchor_beat_index"], 132 - hold)
+            # ... the incoming cue and every other event stay as planned.
+            self.assertEqual(event["incoming_cue_seconds"], 19.445578)
+            self.assertEqual(new["events"][:7], plan["events"][:7])
+            self.assertEqual(new["events"][10:], plan["events"][10:])
+        new = preview_fx_overrides(plan, 2, incoming_lead_beats=24)
+        spec = plan_audition(new, 2)
+        self.assertEqual(spec["outgoing"]["anchor_beat_index"], 124)
+        text = " ".join(describe(spec))
+        self.assertIn("16beat EXIT after 8beats held at full", text)
+        self.assertIn("handoff start at beat 124, where the incoming enters", text)
+        self.assertIn("the outgoing fade starts 8 beats later at beat 132", text)
+        self.assertIn("lowest +0.0 dB", text)
+        # Up to the exit length nothing moves: the incoming starts inside the fade.
+        same = preview_fx_overrides(plan, 2, incoming_lead_beats=16)
+        self.assertEqual(same["events"][9]["outgoing_phase_anchor"]["planned_anchor_beat_index"], 132)
+        self.assertNotIn("outgoing_hold_beats", same["events"][9]["fx_combo"])
+        self.assertIn("lowest -3.0 dB at beat 8", " ".join(describe(plan_audition(same, 2))))
+        self.assertIn("a silent gap between the two songs", " ".join(describe(plan_audition(plan, 2))))
+        # Not whole bars past the exit: the incoming's first beat would miss the outgoing's bar.
+        for lead in (17, 18, 21, 16.5, 49, float("inf"), float("nan"), True):
+            with self.assertRaises(AuditionError, msg=str(lead)):
+                preview_fx_overrides(plan, 2, incoming_lead_beats=lead)
+        # The ride must end on the same anchor, or the lead-in could not follow the move.
+        loose = self.combo_plan()
+        loose["events"][7]["phase_anchor"]["planned_anchor_beat_index"] = 133
+        with self.assertRaises(AuditionError):
+            preview_fx_overrides(loose, 2, incoming_lead_beats=24)
+        del loose["events"][7]["phase_anchor"]
+        with self.assertRaises(AuditionError):
+            preview_fx_overrides(loose, 2, incoming_lead_beats=24)
+
+    def test_an_overlapped_preview_gets_one_beat_lock_unless_declined(self):
+        from hands.audition_transition import preview_fx_overrides, describe
+        plan = self.combo_plan()
+        locked = preview_fx_overrides(plan, 2, incoming_lead_beats=16)
+        self.assertIs(locked["events"][9]["fx_combo"]["phase_lock"], True)
+        self.assertIn("one-time beat lock to the outgoing grid", " ".join(describe(plan_audition(locked, 2))))
+        declined = preview_fx_overrides(plan, 2, incoming_lead_beats=16, beat_lock=False)
+        self.assertFalse(declined["events"][9]["fx_combo"].get("phase_lock"))
+        self.assertNotIn("beat lock", " ".join(describe(plan_audition(declined, 2))))
+        # No overlap asked for: nothing to lock, and the saved recipe is left as it is.
+        for kw in (dict(wet=.6), dict(incoming_lead_beats=0), dict(incoming_fade_beats=24)):
+            self.assertFalse(preview_fx_overrides(plan, 2, **kw)["events"][9]["fx_combo"].get("phase_lock"), msg=str(kw))
+        with self.assertRaises(AuditionError):
+            preview_fx_overrides(plan, 2, beat_lock=True)
+        self.assertIs(preview_fx_overrides(plan, 2, incoming_lead_beats=24, beat_lock=True)["events"][9]["fx_combo"]["phase_lock"], True)
+
+    def test_bad_overlap_flags_fail_before_discovery(self):
+        from hands.audition_transition import main
+        with patch("hands.mixxx_control.discover_mixxx_control_port") as discover:
+            for flags in [["--transition", "2", "--incoming-lead-beats", "18"],
+                          ["--transition", "2", "--incoming-lead-beats", "49"],
+                          ["--transition", "2", "--beat-lock"],
+                          ["--beat-lock"]]:
+                with patch("hands.audition_transition.resolve_plan_argument", return_value=Path("/synthetic/mix_plan.json")), \
+                        patch("hands.audition_transition.load_executable_plan", return_value=self.combo_plan()), \
+                        redirect_stdout(io.StringIO()), patch("sys.stderr", new_callable=io.StringIO):
+                    with self.assertRaises(SystemExit) as error:
+                        main(flags)
+                    self.assertEqual(error.exception.code, 2, msg=str(flags))
+            discover.assert_not_called()
+
     def test_bad_cli_preview_parameters_fail_before_discovery(self):
         from hands.audition_transition import main
         with patch("hands.mixxx_control.discover_mixxx_control_port") as discover:

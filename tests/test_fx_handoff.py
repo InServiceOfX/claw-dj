@@ -290,5 +290,77 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError),handoff.session_for_events(self.api,[e],9995):pass
         self.assertEqual(self.api.writes,[])
 
+    def overlap_event(self,**fx):
+        e=copy.deepcopy(self.event)
+        e.update(technique='echo_filter_exit',transition_beats=16,moves=['eq_restore'])
+        e['fx_combo'].update(entry_after_fade=True,effect_start_beat=8,filter_rise_beats=4,**fx)
+        return e
+    def test_held_outgoing_and_beat_lock_reach_the_native_score_and_the_button_is_released(self):
+        # Incoming enters two bars before the outgoing starts to fade; one beat lock.
+        e=self.overlap_event(incoming_lead_beats=24,outgoing_hold_beats=8,phase_lock=True)
+        c=handoff.config(e)
+        self.assertEqual(handoff.timeline_beats(e,c),26)
+        text=handoff.entry_description(e,c)
+        self.assertIn('16beat EXIT after 8beats held at full',text)
+        self.assertIn('one-time beat lock',text)
+        self.api.values['[Channel1]','orientation']=0
+        self.api.values['[Channel2]','orientation']=2
+        seen={}
+        def native(score,port,gate):
+            seen.update(score)
+            self.assertEqual(self.api.get('[Channel1]','orientation'),1)
+            self.api.set('[Channel1]','beatsync_phase',1) # an interrupted pulse would leave it held
+            self.native_success(score,port,gate)
+        with patch.object(handoff,'child_execute',side_effect=native),redirect_stdout(io.StringIO()):
+            with handoff.session_for_events(self.api,[e],9995):
+                self.api.values['[Channel2]','play']=1
+                handoff.perform(self.api,e,9995)
+        self.assertEqual((seen['outgoing_hold_beats'],seen['incoming_lead_beats'],seen['phase_lock']),(8,24,True))
+        self.assertEqual(self.api.get('[Channel1]','beatsync_phase'),0)
+        self.assertEqual(self.api.get('[Channel1]','orientation'),0)
+        # The lock never becomes a tempo sync, a sync mode, a seek or a nudge.
+        self.assertFalse([w for w in self.api.writes if w[1] in ('beatsync','beatsync_tempo','sync_enabled','playposition','rate','rate_ratio') or 'beatjump' in w[1]])
+    def test_default_separated_recipe_sends_no_hold_and_no_lock(self):
+        e=self.overlap_event()
+        c=handoff.config(e)
+        self.assertEqual((c['outgoing_hold_beats'],c['phase_lock'],c['incoming_lead_beats']),(0,False,0))
+        self.assertEqual(handoff.timeline_beats(e,c),32)
+        self.assertEqual(handoff.entry_description(e,c),'16beat EXIT then 16beat clean fade-in, NO foreground overlap')
+    def test_hold_and_lock_are_refused_where_they_cannot_work(self):
+        for fx in [dict(incoming_lead_beats=20),                       # starts before the anchor, nothing holds the outgoing
+                   dict(incoming_lead_beats=20.5,outgoing_hold_beats=4),
+                   dict(incoming_lead_beats=49,outgoing_hold_beats=32),
+                   dict(outgoing_hold_beats=33),dict(outgoing_hold_beats=-1),dict(outgoing_hold_beats=float('nan')),dict(outgoing_hold_beats=True),
+                   dict(phase_lock=True),                              # nothing to lock to without an overlap
+                   dict(phase_lock=True,incoming_lead_beats=.5),
+                   dict(phase_lock=1,incoming_lead_beats=16),dict(phase_lock='yes',incoming_lead_beats=16)]:
+            with self.assertRaises(ValueError,msg=str(fx)):handoff.config(self.overlap_event(**fx))
+        for fx in [dict(outgoing_hold_beats=4),dict(phase_lock=True)]:  # the old synced crossfader mode has neither
+            e=copy.deepcopy(self.event);e['fx_combo'].update(fx)
+            with self.assertRaises(ValueError,msg=str(fx)):handoff.config(e)
+        handoff.config(self.overlap_event(incoming_lead_beats=20,outgoing_hold_beats=4,phase_lock=True))
+        handoff.config(self.overlap_event(incoming_lead_beats=48,outgoing_hold_beats=32))
+    def test_a_held_beat_lock_button_is_refused_before_deck_writes(self):
+        e=self.overlap_event(incoming_lead_beats=16,phase_lock=True)
+        self.api.values['[Channel1]','orientation']=0
+        self.api.values['[Channel2]','orientation']=2
+        self.api.values['[Channel1]','beatsync_phase']=1
+        with redirect_stdout(io.StringIO()):
+            with handoff.session_for_events(self.api,[e],9995):
+                self.api.values['[Channel2]','play']=1
+                n=len(self.api.writes)
+                with self.assertRaisesRegex(ValueError,'already held'):
+                    handoff.perform(self.api,e,9995)
+                self.assertEqual(len(self.api.writes),n)
+    def test_level_estimate_tells_a_gap_from_a_dip_from_a_full_blend(self):
+        level=lambda **fx:handoff.level_range(dict(transition_beats=16),{**handoff.DEFAULTS,'entry_after_fade':True,**fx})
+        self.assertEqual(level(),(-60.0,16.0,0.0))                        # the saved recipe: silence between the songs
+        self.assertEqual(level(incoming_lead_beats=16),(-3.0,8.0,0.0))    # both faders cross: a dip halfway
+        low,_,high=level(incoming_lead_beats=24,outgoing_hold_beats=8)    # incoming up first: never below one deck
+        self.assertEqual((low,high),(0.0,1.0))
+        low,_,high=level(incoming_lead_beats=32,outgoing_hold_beats=16,incoming_fade_beats=32)
+        self.assertTrue(-1.1<=low<=0 and 0<=high<=1.1)
+        self.assertIsNone(handoff.level_range(dict(transition_beats=32),dict(handoff.DEFAULTS)))
+
 
 if __name__=='__main__':unittest.main()

@@ -1,5 +1,43 @@
 # Experimental Phil Harris combos — audition guide
 
+## 2026-12-24 — Combo 1 without the silent gap (unheard)
+
+Ernest heard the separated combo 1 exit on the rebuilt Mixxx and likes it, but
+between the two songs the sound drops away ("where'd the sound go"). He asked
+to bring deck 2 up as deck 1 comes down, or to run the Echo during a blend.
+Both can now be auditioned; the saved plan still holds the separated recipe.
+
+```sh
+# deck 2 rises exactly as deck 1 falls (level dips about 3 dB halfway)
+.venv/bin/python -m hands.audition_transition \
+  --plan experiment-christina-milian-cool-dre-say-i-etc --transition 3 \
+  --incoming-lead-beats 16
+
+# deck 2 comes in two bars before deck 1 starts to fade (level stays full)
+.venv/bin/python -m hands.audition_transition \
+  --plan experiment-christina-milian-cool-dre-say-i-etc --transition 3 \
+  --incoming-lead-beats 24
+```
+
+- `--incoming-lead-beats` now goes to 48. Above the exit length (16 here) the
+  extra must be whole bars; the outgoing is held at full meanwhile, so its
+  fade and Echo stay on the beats the plan chose.
+- An overlapped entry is beat-locked once to the outgoing grid, just after it
+  starts and while its fader is at about 1%. `--no-beat-lock` turns that off.
+  Without it deck 2 lands one audio buffer (about 21 ms) late; with it, within
+  0.1 ms. Grid phase only: no tempo sync, no seek.
+- The audition prints an estimated combined fader level. It compares
+  recipes; it is not a loudness measurement.
+- Still worth trying on top: `--fx-wet .65` (the Echo is less exposed under a
+  rising deck 2) and `--incoming-fade-beats 32` with a lead of 32.
+
+Both snare reads put the two instrumentals' snares on the same grid beats at
+this cue and anchor, and their drums within about 3 ms of their grids. The
+library lists them in unrelated keys (G#m, Cm), so a longer overlap keeps two
+melodies together for longer. None of this is a listening result. Request,
+method and numbers:
+[2026-12-24 request](requirements/requests/2026-12-24-combo1-overlap-keeps-level.md).
+
 ## 2026-12-24 — Rebuilt Mixxx installed; combo 1 runs on it
 
 `/Applications/Mixxx.app` is now the fork's `master` (`0852e67f1a`) with the
