@@ -429,6 +429,9 @@ MAX_NUDGE_MS = 250.0
 # Mixxx applies control writes on its engine thread a buffer or two later.
 SEEK_SETTLE_S = 0.08
 NUDGE_TOLERANCE_MS = 12.0
+# How far a parked cue may sit from its request, in seconds of audio. A cue
+# names a beat; anything looser can accept a deck parked on the beat next door.
+CUE_PARK_TOLERANCE_S = 0.012
 
 
 def phase_lead_ms(mixxx: MixxxControl, out_deck: int, in_deck: int) -> float | None:
@@ -1060,7 +1063,19 @@ def cue_deck(
         return actual, (f"{position * duration:.4f}s strictly verified at "
                         f"{actual * duration:.4f}s (±{strict['cue_tolerance_ms']:g} ms)")
     position = min(0.95, max(0.0, position))
-    tolerance = max(0.002, 1.0 / duration)
+    # A cue in seconds names a beat, so it has to be parked exactly. Until
+    # 2026-12-23 any position within a full second counted as "verified".
+    # Mixxx re-seeks a freshly loaded deck to its own intro marker when its
+    # analysis reports in, and if that lands between our seek and the next
+    # audio callback, our seek is lost. The marker is snapped to a beat and
+    # sits within a second of most of our cues, so the old slack accepted it:
+    # the song then came in exactly one beat early, about one load in forty
+    # (silent trials, 2026-12-23). The re-assert loop below was written for
+    # this race and only needed a tolerance small enough to see it.
+    if cue_seconds is not None:
+        tolerance = CUE_PARK_TOLERANCE_S / duration
+    else:
+        tolerance = max(0.002, 1.0 / duration)
 
     # Do not fail-closed on the first poll. Mixxx CueRecall (IntroStart)
     # fires on a delay after load, and a deck that just hit end-of-track
@@ -1070,11 +1085,13 @@ def cue_deck(
     hold_s = 0.5 if settle_s > 0 else 0.0
     deadline = time.monotonic() + max(0.0, timeout_s)
     stable_since: float | None = None
+    reasserted = 0
     while time.monotonic() < deadline:
         actual = mixxx.get(group, "playposition")
         if abs(actual - position) > tolerance:
             mixxx.set(group, "playposition", position)
             stable_since = None
+            reasserted += 1
         elif hold_s <= 0:
             break
         elif stable_since is None:
@@ -1083,11 +1100,15 @@ def cue_deck(
             break
         time.sleep(0.05)
     actual_position = mixxx.get(group, "playposition")
-    if abs(actual_position - position) > max(tolerance, 0.02):
+    if abs(actual_position - position) > tolerance:
+        # Never kill a live mix over a cue; the landing check before the fade
+        # still measures which beat the deck comes in on.
         print(
-            f"  WARNING: {group} playposition {actual_position:.3f} never "
-            f"held at {position:.3f} — proceeding so the mix does not die"
+            f"  WARNING: {group} is parked at {actual_position * duration:.3f}s, not its cue "
+            f"{position * duration:.3f}s. It never held there. Proceeding so the mix does not die"
         )
+    elif reasserted and cue_seconds is not None:
+        print(f"  (deck {deck} had moved off its cue after loading; put back at {position * duration:.3f}s)")
     actual_seconds = actual_position * duration
     cue_label = (
         f"{cue_seconds:.2f}s verified at {actual_seconds:.2f}s"
@@ -1174,10 +1195,34 @@ def load_deck(
         mixxx.set(group, "quantize", 1)
     mixxx.set(group, "rate", 0.0)
     mixxx.set(group, "pitch_adjust", 0.0)
+    remember_parked_cue(mixxx, deck, path, cue_seconds)
     print(
         f"[load] deck {deck}: {Path(path).name}  "
         f"({duration:.0f}s, {bpm:.2f} BPM, cue {cue_label})"
     )
+
+
+def remember_parked_cue(mixxx: MixxxControl, deck: int, path: str, cue_seconds: float | None) -> None:
+    """Note where a freshly loaded deck sits, for the landing check at its blend.
+
+    Kept on the control object, like the measured-start lead, so the audition
+    and the full runner share it. A read that fails simply leaves no note.
+    """
+    from hands import landing
+
+    parked = getattr(mixxx, "parked_cues", None)
+    if not isinstance(parked, dict):
+        parked = {}
+        try:
+            mixxx.parked_cues = parked
+        except Exception:  # a control object that takes no attributes
+            return
+    note = landing.parked_cue(mixxx, deck_group(deck), cue_seconds)
+    if note is None:
+        parked.pop(deck, None)
+        return
+    note["track_id"] = path
+    parked[deck] = note
 
 
 def ensure_deck_playing(mixxx: MixxxControl, deck: int) -> None:
@@ -1890,8 +1935,126 @@ def perform_opener_effect(mixxx: MixxxControl, event: dict, *, port: int) -> Non
     print("  opener rewound; clean drop armed")
 
 
-def perform_transition(mixxx: MixxxControl, event: dict, *, port: int) -> None:
-    """Execute one beat-anchored transition with continuous instrument curves."""
+# Flourishes that play out extra beats before the fade anchor: after one of
+# these the planned anchor beat no longer says where the blend starts.
+ANCHOR_SHIFTING_MOVES = frozenset({"stutter_fill", "censor_fill"})
+
+
+def landing_cue(mixxx: MixxxControl, deck: int) -> dict | None:
+    """The grid beat the incoming deck is meant to start on, read while it is parked.
+
+    Uses the note `load_deck` left, as long as the deck still sits where it
+    was parked. A deck that something else moved since then is judged from
+    where it is now: its old cue no longer applies.
+    """
+    from hands import landing
+
+    group = deck_group(deck)
+    notes = getattr(mixxx, "parked_cues", None)
+    note = notes.get(deck) if isinstance(notes, dict) else None
+    try:
+        if note and note.get("requested_seconds") is not None:
+            now = landing.parked_cue(mixxx, group, note["requested_seconds"])
+            if now and abs(now["actual_seconds"] - note["actual_seconds"]) <= 2 * CUE_PARK_TOLERANCE_S:
+                return now
+        return landing.parked_cue(mixxx, group, None)
+    except Exception:
+        return None
+
+
+def check_landing(
+    mixxx: MixxxControl,
+    event: dict,
+    *,
+    from_deck: int,
+    to_deck: int,
+    cue: dict | None,
+    ride: dict | None,
+    anchor_time: float,
+    sleep=time.sleep,
+) -> dict | None:
+    """Read back which beat the incoming deck came in on; repair it before the fade.
+
+    Called after play, sync and any planned jump, while the crossfader is still
+    fully on the outgoing side, so a repair jump is not heard. It reports and
+    carries on whatever happens: a landing check must never stop a live mix.
+    """
+    from hands import landing
+
+    try:
+        chosen = landing.mode(event.get("landing"))
+        if chosen == "off" or not cue:
+            return None
+        if cue.get("grid_beat_seconds") is None:
+            print(f"  landing: deck {to_deck} not judged: its cue is not on a grid beat")
+            return {"status": "off_grid", "cue": cue}
+        moves = set(event.get("moves") or [])
+        jump_beats = 1.0 if "snare_align" in moves else 0.0
+        guarded = bool(ride and ride.get("guarded")) and not (ANCHOR_SHIFTING_MOVES & moves)
+        planned = landing.anchor_seconds((ride or {}).get("phase_anchor"))
+        if ANCHOR_SHIFTING_MOVES & moves:
+            planned = None
+
+        def read() -> dict | None:
+            return landing.measure(
+                mixxx,
+                out_group=deck_group(from_deck),
+                in_group=deck_group(to_deck),
+                planned_anchor_seconds=planned,
+                cue_grid_seconds=float(cue["grid_beat_seconds"]),
+                jump_beats=jump_beats,
+                nudge_ms=float(event.get("incoming_nudge_ms") or 0.0),
+                anchor_time=anchor_time,
+                clock=time.perf_counter,  # the clock anchor_time was taken on
+            )
+
+        sleep(landing.SETTLE_S)
+        measured = read()
+        verdict = landing.judge(measured, guarded=guarded)
+        repaired = None
+        after = None
+        if verdict["status"] == "slipped" and chosen == "fix":
+            beats = landing.repair_beats(
+                verdict, measured, incoming_beat_seconds=float(cue["beat_seconds"]), guarded=guarded
+            )
+            if beats:
+                landing.jump(mixxx, deck_group(to_deck), beats, sleep=sleep)
+                sleep(landing.SETTLE_S)
+                after = read()
+                repaired = landing.judge(after, guarded=guarded)["status"] == "on_plan"
+        print(landing.describe(verdict, to_deck=to_deck, repaired=repaired))
+        if cue.get("requested_seconds") is not None and abs(
+            float(cue["actual_seconds"]) - float(cue["requested_seconds"])
+        ) > 2 * CUE_PARK_TOLERANCE_S:
+            print(
+                f"    (it was parked at {cue['actual_seconds']:.3f}s, "
+                f"not its cue {cue['requested_seconds']:.3f}s)"
+            )
+        return {
+            "status": verdict["status"],
+            "detail": verdict["detail"],
+            "correction_beats": verdict["correction_beats"],
+            "repaired": repaired,
+            "guarded": guarded,
+            "planned_jump_beats": jump_beats,
+            "measured": measured,
+            "after_repair": after,
+            "cue": cue,
+        }
+    except Exception as error:
+        print(f"  landing: deck {to_deck} not measured ({error})")
+        return None
+
+
+def perform_transition(mixxx: MixxxControl, event: dict, *, port: int, context: dict | None = None) -> None:
+    """Execute one beat-anchored transition with continuous instrument curves.
+
+    ``context`` carries what the runner knows about the ride before this blend
+    (``ride``: its ``phase_anchor`` and whether the bar guard covered it), the
+    transition ``number`` and an optional run ``log``. With it, the start is
+    checked against the planned anchor before the fade (see ``check_landing``).
+    Without it only the start itself is checked.
+    """
     if "fx_combo" in event:
         from hands.fx_handoff import perform as perform_fx_handoff
         return perform_fx_handoff(mixxx, event, port)
@@ -2119,10 +2282,15 @@ def perform_transition(mixxx: MixxxControl, event: dict, *, port: int) -> None:
 
     print(f"  anchoring on {out_g} beat ({bpm:.2f} BPM)")
     looped_intro = "outgoing_intro_loop_8_bars" in moves
+    # Only an ordinary synced start has a beat to be checked against: a measured
+    # start verifies itself, and a cut or an intro loop is not a beat-locked blend.
+    judge_landing = sync and measured_start is None and not hard and not looped_intro
+    cue_for_landing = landing_cue(mixxx, to_deck) if judge_landing else None
     if not _wait_for_anchor_or_continue(
             mixxx, port=port, out_group=out_g, in_group=in_g, to_deck=to_deck
         ):
             return
+    anchor_time = time.perf_counter()
     if looped_intro:
         duration = mixxx.get(out_g, "duration")
         loop_seconds = float(event["outgoing_loop_seconds"])
@@ -2149,14 +2317,32 @@ def perform_transition(mixxx: MixxxControl, event: dict, *, port: int) -> None:
         print(f"  phase-locked deck {to_deck} to {out_g} beat (tempo held at play_bpm)")
     if "snare_align" in moves:
         # beatsync locks ticks; this flips kick-on-snare to snare-on-snare.
-        # The jump has to wait until that lock has actually moved the deck.
-        # Jumping first lets the late sync seek put the kick back on the snare.
-        time.sleep(0.6)
+        # No wait is needed before the jump: 48 silent starts with waits of
+        # 0 to 0.6 s all landed the same (2026-12-23). The 0.6 s pause added on
+        # 2026-12-21 was treating a different fault, a song parked one beat
+        # before its cue, which cancels this jump exactly. That is now caught
+        # where it happens (cue_deck) and again by the landing check below.
         mixxx.set(in_g, "beatjump_1_forward", 1)
-        print(f"  snare-align: sync settled, jumped incoming deck {to_deck} 1 beat")
+        print(f"  snare-align: jumped incoming deck {to_deck} 1 beat")
     if event.get("incoming_nudge_ms"):
         time.sleep(SEEK_SETTLE_S)  # let beatsync land before measuring the phase
         nudge_incoming(mixxx, to_deck, float(event["incoming_nudge_ms"]), from_deck=from_deck)
+    if judge_landing:
+        landed = check_landing(
+            mixxx, event, from_deck=from_deck, to_deck=to_deck, cue=cue_for_landing,
+            ride=(context or {}).get("ride"), anchor_time=anchor_time,
+        )
+        log = (context or {}).get("log")
+        if log is not None and landed is not None:
+            log.write({
+                "kind": "landing",
+                "transition": (context or {}).get("number"),
+                "from": event.get("from_track"),
+                "to": event.get("to_track"),
+                "from_deck": from_deck,
+                "to_deck": to_deck,
+                **landed,
+            })
 
     start_cf = mixxx.get("[Master]", "crossfader")
     end_cf = crossfader_target(to_deck)
@@ -2399,7 +2585,7 @@ def stop_failed_run(mixxx: MixxxControl) -> None:
 
 def run_plan(
     plan: dict, *, port: int, dry_run: bool, max_events: int | None, record: bool = False,
-    source_map: dict | None = None, start_at: int | None = None,
+    source_map: dict | None = None, start_at: int | None = None, run_log=None,
 ) -> None:
     if start_at is not None and (plan.get("execution_mode") == "live_source_tracks" or plan.get("performance")):
         raise ValueError("--start-at works on generated mix plans, not explicit performances")
@@ -2452,7 +2638,10 @@ def run_plan(
             print("starting recording…")
             we_started_recording = start_recording(mixxx)
         try:
-            _run_events(mixxx, events, expected_bpms, port=port)
+            _run_events(
+                mixxx, events, expected_bpms, port=port, run_log=run_log,
+                first_transition=start_at or 1,
+            )
         except Exception:
             # Any failed live event (including a callout) must not strand an
             # outgoing deck live without its runner. Legacy successful paths stay unchanged.
@@ -2473,12 +2662,17 @@ def run_plan(
                     stop_recording(cleanup)
 
 
-def _run_events(mixxx: MixxxControl, events: list[dict], expected_bpms: dict, *, port: int) -> None:
+def _run_events(
+    mixxx: MixxxControl, events: list[dict], expected_bpms: dict, *, port: int,
+    run_log=None, first_transition: int = 1,
+) -> None:
     from hands.callout_overlay import validate_plan as validate_callout_plan
     validate_callout_plan({"events": events})
     from hands.fx_handoff import session_for_events
     with session_for_events(mixxx, events, port):
-        _run_events_impl(mixxx, events, expected_bpms, port=port)
+        _run_events_impl(
+            mixxx, events, expected_bpms, port=port, run_log=run_log, first_transition=first_transition,
+        )
 
 
 def _note_layer_bed(mixxx: MixxxControl, deck: int, track_id: str, beds: set, origins: dict) -> None:
@@ -2498,8 +2692,15 @@ def _note_layer_bed(mixxx: MixxxControl, deck: int, track_id: str, beds: set, or
         origins.pop(deck, None)
 
 
-def _run_events_impl(mixxx: MixxxControl, events: list[dict], expected_bpms: dict, *, port: int) -> None:
+def _run_events_impl(
+    mixxx: MixxxControl, events: list[dict], expected_bpms: dict, *, port: int,
+    run_log=None, first_transition: int = 1,
+) -> None:
     pending_preload: dict | None = None
+    # The last ride on each deck, for the landing check of the blend out of it:
+    # its planned fade anchor, and whether the runtime bar guard covered it.
+    last_ride: dict[int, dict] = {}
+    transition_number = int(first_transition) - 1
     layer_beds = {
         ((event.get("stem_layer") or {}).get("bed") or {}).get("track_id")
         for event in events if event.get("stem_layer")
@@ -2520,6 +2721,7 @@ def _run_events_impl(mixxx: MixxxControl, events: list[dict], expected_bpms: dic
                 cue_seconds=event.get("cue_seconds"),
                 **cue_options(event),
             )
+            remember_parked_cue(mixxx, int(event["deck"]), str(event.get("track_id") or ""), event.get("cue_seconds"))
             print(f"  deck {event['deck']} re-cued: {cue_label}")
         elif op == "load":
             load_deck(
@@ -2546,6 +2748,7 @@ def _run_events_impl(mixxx: MixxxControl, events: list[dict], expected_bpms: dic
                 f" (bumped to {float(bpm_target):.2f} BPM)" if bpm_target is not None else ""
             ))
         elif op == "play_body":
+            last_ride[int(event["deck"])] = {"phase_anchor": event.get("phase_anchor"), "guarded": False}
             if event.get('source_clock_anchor'):
                 upcoming = next((e for e in events[i:] if e.get('op') == 'transition'), {})
                 if 'fx_combo' in upcoming and upcoming.get('from_deck') == event.get('deck'):
@@ -2655,6 +2858,7 @@ def _run_events_impl(mixxx: MixxxControl, events: list[dict], expected_bpms: dic
                             trust_ride_beats=bool(event.get("trust_ride_beats")),
                         )
                     ramp_deck = copy_deck
+                    last_ride[copy_deck] = {"phase_anchor": event.get("phase_anchor"), "guarded": False}
                 elif steady_beats:
                     skip_after = int(event.get("skip_after_beats") or 0)
                     skip_beats = int(event.get("skip_beats") or 0)
@@ -2710,6 +2914,14 @@ def _run_events_impl(mixxx: MixxxControl, events: list[dict], expected_bpms: dic
                             phase_anchor=phase_anchor,
                             trust_ride_beats=bool(event.get("trust_ride_beats")),
                         )
+                        # A plain ride under the bar guard: its planned anchor
+                        # is where the blend should start, give or take whole bars.
+                        last_ride[int(event["deck"])]["guarded"] = bool(
+                            phase_anchor is not None
+                            and "target_beat_mod4" in phase_anchor
+                            and not event.get("trust_ride_beats")
+                            and not ramp_beats
+                        )
                 if ramp_beats:
                     ramp_bpm_target(
                         mixxx,
@@ -2745,7 +2957,11 @@ def _run_events_impl(mixxx: MixxxControl, events: list[dict], expected_bpms: dic
                 noted = layer_origins.get(from_deck)
                 if noted and noted[0] == event["stem_layer"]["bed"].get("track_id") and noted[1] is not None:
                     event = {**event, "_bed_grid_origin": noted[1]}
-            perform_transition(mixxx, event, port=port)
+            transition_number += 1
+            perform_transition(
+                mixxx, event, port=port,
+                context={"ride": last_ride.get(from_deck), "number": transition_number, "log": run_log},
+            )
             # restore EQ/filter after land
             apply_moves(mixxx, from_deck, to_deck, ["eq_restore", "filter_reset"])
             bed_still_live = bool(
@@ -2849,7 +3065,17 @@ def main() -> None:
              "native mp3). Starts/stops automatically around the plan; never touches a recording "
              "that was already running.",
     )
+    parser.add_argument(
+        "--landing", choices=("fix", "check", "off"), default=None,
+        help="after each synced start, read back which beat the incoming deck came in on. "
+             "fix (default): jump it back onto the planned beat before the fade. "
+             "check: report only. off: do not read. Also set by CLAWDJ_LANDING.",
+    )
     args = parser.parse_args()
+    if args.landing:
+        import os
+
+        os.environ["CLAWDJ_LANDING"] = args.landing
     plan_path = resolve_plan_argument(args.plan)
     plan = load_executable_plan(plan_path)
     if args.dry_run:
@@ -2866,6 +3092,10 @@ def main() -> None:
     options = {}
     if args.source_map:
         options['source_map'] = json.loads(Path(args.source_map).read_text())
+    if not args.dry_run:
+        from hands.run_log import open_run_log
+
+        options['run_log'] = open_run_log(plan)
     try:
         run_plan(
             plan, port=port, dry_run=args.dry_run, max_events=args.max_events, record=args.record,

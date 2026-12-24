@@ -92,10 +92,24 @@ class CueFake:
 
 
 class StrictCueTests(unittest.TestCase):
-    def test_legacy_cue_behavior_is_unchanged_without_opt_in(self):
+    @patch('hands.run_mix_plan.time.sleep')
+    def test_without_opt_in_a_one_count_miss_is_retried_and_reported_never_accepted(self, _sleep):
+        # Until 2026-12-23 this miss (0.6 s, one count) was returned as "verified":
+        # the non-strict check allowed a full second. Silent trials on the real
+        # decks showed that slack was hiding Mixxx's own re-seek to its intro
+        # marker, about one load in forty, and the song then came in a beat early.
+        # Without the strict opt-in the runner still never raises and still never
+        # touches quantize, but it keeps putting the cue back and says so if it fails.
+        import contextlib
+        import io
+
         fake = CueFake(.6)
-        actual, _ = runner.cue_deck(fake, 1, cue_seconds=9.7274, duration=300., settle_s=0)
-        self.assertAlmostEqual(actual * 300., 10.3274)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            actual, _ = runner.cue_deck(fake, 1, cue_seconds=9.7274, duration=300., settle_s=0, timeout_s=.05)
+        self.assertAlmostEqual(actual * 300., 10.3274)  # reported as it is, not as the cue
+        self.assertIn('WARNING', out.getvalue())
+        self.assertGreater(sum(1 for _, key, _ in fake.writes if key == 'playposition'), 1)
         self.assertFalse(any(key == 'quantize' for _, key, _ in fake.writes))
 
     @patch('hands.run_mix_plan.time.sleep')

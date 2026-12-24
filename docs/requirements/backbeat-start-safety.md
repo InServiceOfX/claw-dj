@@ -181,3 +181,114 @@ so the fade tail crossed window_end. The first start still refuses a blend
 outside that window. The one silent relaunch may extend the fade by at most
 one real backbeat cycle past window_end. A larger slip still stops the mix.
 No automatic live playback.
+
+## 2026-12-23 follow-up — why a blend was sometimes one count off, and the two guards
+
+Ernest, 2026-12-23: "sometimes our backbeat matching is great, and sometimes
+it's not ... just a few cases where it's off by 1 count and it's just so
+close. Please investigate the reasons why and both suggest and implement a
+fix." He also allowed Mixxx to be used for the investigation.
+
+### What was measured
+
+Silent trials on the installed Mixxx (2.7.0-alpha build of 2026-07-15), both
+channel faders at zero, using the runner's own load, ride, anchor, play, sync
+and jump code on real seams of `hip-hop-anthology-vol-01`:
+
+- **The start sequence is exact.** 112 of 112 starts whose incoming song was
+  parked on its cue landed on the planned beat, to within 0.03 of a beat. That
+  includes ordinary pairs, a double-time grid on either side, and the planned
+  one-beat jump sent 0, 0.03, 0.1, 0.25 and 0.6 s after the sync. The 0.6 s
+  pause added on 2026-12-21 changed nothing and is removed.
+- **The parking was not.** About one load in forty (2 of 114, then 2 of 122
+  different songs loaded in mix order, then 8 of 70 in a tight reload loop)
+  left the incoming song somewhere other than its cue. Each time it was parked
+  exactly one grid beat earlier, and each time the start then came in exactly
+  one beat off.
+- **Cause.** When Mixxx finishes checking a freshly loaded track it re-seeks
+  the deck to its own intro marker (`CueControl::trackAnalyzed`), unless the
+  deck has already left the seek-on-load position. Our cue seek is queued for
+  the next audio callback. If the re-seek arrives inside that window it
+  replaces ours. With quantize on, the marker is snapped to the nearest grid
+  beat. For a song whose first beat sits more than half a beat into the file,
+  that is the beat before grid beat 0: one beat before a cue on beat 0.
+  Timeline of one case: seek to 0.5973 s at 69.5 ms, deck found at -0.0626 s
+  at 138 ms, never corrected.
+- **Why it went unnoticed.** The non-strict check accepted any position within
+  `max(0.2% of the track, 1 second)` of the cue. The 2026-07-14 re-assert loop
+  was written for this very race and only fired on misses larger than that.
+  The run log even printed it: `cue 0.60s verified at -0.06s`.
+- **How exposed a plan is.** 88 of the anthology's 122 cues, 99 of Hip-Hop
+  Sunday's 166 and 185 of R&B vol. 2's 271 are inside the first second of the
+  file. A third of the anthology's songs (33) have a first beat more than half
+  a beat in, so for them a lost race is a whole beat.
+- **An approved start that was the rare case.** Say I (Clean) with a 0:00 cue
+  parks at 0.000 s in 28 of 30 loads and at 0.3686 s (its intro marker, grid
+  beat 0) in 2 of 30. The audition Ernest approved on 2026-10-22 logged
+  `cue 0.00s verified at 0.37s`: the rare one. Left as it is; see "Not done".
+
+### Contract
+
+- LC1 (replaces the non-strict half of BG3). A cue given in seconds is parked
+  within 12 ms of the request. The runner keeps putting it back until it holds
+  for half a second. If it never holds it warns, states the real position and
+  carries on: it still never raises, never touches quantize and never stops a
+  mix over a cue. A cue given as a fraction of the track keeps the loose check.
+  The strict opt-in (`cue_tolerance_ms`, BG3 to BG5) is unchanged.
+- LC2. After every ordinary synced start (play, sync, any planned jump, any
+  millisecond nudge) and before the fade moves, the runner reads both decks on
+  Mixxx's own grid (`beat_prev`, `beat_next`, `beat_distance`, checked against
+  the coarse slider) and works out which beat the incoming deck came in on.
+- LC3. When that is a clean whole beat away from the plan, the incoming deck is
+  jumped back onto it while the crossfader is still fully on the outgoing
+  side. A measurement that is not a clean whole beat, further than four beats,
+  taken with unlocked tempos or too slowly is reported and left alone.
+- LC4. The planned fade anchor is trusted only after a plain ride under the
+  runtime bar guard; whole bars are not a slip. After a skip, a same-song
+  handoff, a tempo ramp, a listener-locked ride or a fill that plays out beats
+  before the anchor, only the start itself is judged. A measured start
+  (`backbeat_start`), a cut, a tempo-bridge hold, an intro loop, a layer and an
+  FX handoff are not judged at all. A cue that is not on a grid beat is not
+  judged.
+- LC5. `--landing fix|check|off`, `CLAWDJ_LANDING` and a per-transition
+  `"landing"` field choose the behaviour; `fix` is the default. Every judged
+  start writes one line to a run log under `brain/data/runs/` (or
+  `CLAWDJ_RUN_LOG_DIR`; `CLAWDJ_RUN_LOG=off`), so a blend that sounded wrong
+  can be told apart afterwards: did the run not do what the plan said, or was
+  the plan wrong?
+- LC6. Neither guard changes a plan, a cue, a ride count, a fade shape or an
+  approved recipe. On a run where nothing slips, the only difference is that
+  the fade starts about 0.15 s later, and a jump seam starts its fade 0.45 s
+  sooner than on 2026-12-21 to 23 (as it did when those seams were approved).
+
+### Evidence
+
+- `tests/test_landing.py`, `tests/test_landing_runner.py` (64 tests: two
+  simulated decks on a fake clock, the parking loop, the ride context, the run
+  log, a failed FX handoff) and the revised `tests/test_alignment_safety.py`.
+  Whole suite: 1,078 tests, with the same three failures as before the change.
+- Live and silent, on the changed code:
+  - 18 of 18 ordinary starts that were judged reported "on its planned beat",
+    and an independent read on the planner's grid agreed each time. Two more
+    starts into a deliberate tempo-bridge hold were correctly left unjudged.
+  - 12 of 12 songs deliberately left one beat before their cue were detected,
+    jumped forward before the fade and confirmed on plan, including a
+    double-time grid on the incoming side and on the outgoing side.
+  - 6 of 6 planned one-beat jumps deliberately dropped on the way to Mixxx were
+    detected and made again.
+  - The reload loop that displaced 8 of 70 loads before the change parked 70
+    of 70 on the cue after it. No displacement happened to occur in that run,
+    so the put-back itself is shown by the unit test, not by this loop.
+- **Not heard.** No audible playback was made for this work.
+
+### Not done
+
+- Say I (Clean) in `rnb-cooldown-mix-vol-02` and `-03` still asks for 0:00.
+  It now always starts from 0:00, which is what played in about nine runs in
+  ten before. The start Ernest approved was the other one (0.3686 s). Pinning
+  the cue to 0.368617 s would play the approved start every time; that is his
+  call.
+- Mixxx itself fixed a "rare off-by-one beat issue with quantize and sync"
+  upstream (PR 16086, merged 2026-03-04). That fix is in the fork's source.
+  Whether the installed July build contains it was not established, and the
+  two guards above do not depend on it.
