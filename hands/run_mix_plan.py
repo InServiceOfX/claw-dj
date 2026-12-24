@@ -2149,8 +2149,11 @@ def perform_transition(mixxx: MixxxControl, event: dict, *, port: int) -> None:
         print(f"  phase-locked deck {to_deck} to {out_g} beat (tempo held at play_bpm)")
     if "snare_align" in moves:
         # beatsync locks ticks; this flips kick-on-snare to snare-on-snare.
+        # The jump has to wait until that lock has actually moved the deck.
+        # Jumping first lets the late sync seek put the kick back on the snare.
+        time.sleep(0.6)
         mixxx.set(in_g, "beatjump_1_forward", 1)
-        print(f"  snare-align: jumped incoming deck {to_deck} 1 beat")
+        print(f"  snare-align: sync settled, jumped incoming deck {to_deck} 1 beat")
     if event.get("incoming_nudge_ms"):
         time.sleep(SEEK_SETTLE_S)  # let beatsync land before measuring the phase
         nudge_incoming(mixxx, to_deck, float(event["incoming_nudge_ms"]), from_deck=from_deck)
