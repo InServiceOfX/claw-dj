@@ -5,7 +5,9 @@
 Asked by Ernest: rebuild and reinstall Mixxx so that combo 1 can run. Done on
 this Mac. **Nothing was heard.** Every check ran silently (system output
 muted, Mixxx master gain at 0, deck volumes at 0) and every level was put
-back. Branch `docs/mixxx-rebuild-2026-12-24` holds these notes; no code changed.
+back. No code changed. These notes were merged to `master` by fast-forward on
+2026-12-24 at Ernest's request (from `docs/mixxx-rebuild-2026-12-24`); not
+pushed.
 
 - **Installed.** `/Applications/Mixxx.app` is now the fork
   `repos/mixxxes/mixxx`, branch `master`, commit `0852e67f1a`
