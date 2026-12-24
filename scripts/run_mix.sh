@@ -138,6 +138,19 @@ PY
   }
 fi
 
+# A slug, a plan directory, or plan.json names the built mix. An explicit
+# mix-plan file is left unchanged, path text included.
+if [ ! -f "$PLAN" ] || [ "$(basename "$PLAN")" = "plan.json" ]; then
+  RESOLVED="$(
+    uv run python - "$PLAN" <<'PY'
+import sys
+from hands.run_mix_plan import resolve_plan_argument
+print(resolve_plan_argument(sys.argv[1]))
+PY
+  )" || exit $?
+  PLAN="$RESOLVED"
+fi
+
 if [ ! -f "$PLAN" ]; then
   echo "No mix plan at $PLAN yet." >&2
   echo "Build one first in the playlist editor, or:" >&2
