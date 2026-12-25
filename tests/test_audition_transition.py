@@ -319,6 +319,112 @@ class PlanAuditionTests(TestCase):
                 preview_fx_overrides(plan, 2, **kw)
         self.assertEqual(plan, before)
 
+    @staticmethod
+    def plain_plan():
+        """make_plan with every song at its own tempo, as most rides of a real mix are."""
+        plan = make_plan()
+        plan["events"][6].pop("incoming_bpm_target")
+        return plan
+
+    def test_an_ordinary_blend_can_be_previewed_as_combo_1_with_his_setting(self):
+        from hands.audition_transition import COMBO1_PICK, describe, preview_as_combo1, preview_fx_overrides
+        from hands.fx_handoff import config
+        plan = self.plain_plan()
+        before = json.dumps(plan)
+        new = preview_as_combo1(plan, 2)
+        self.assertEqual(json.dumps(plan), before)
+        event, ride = new["events"][9], new["events"][7]
+        planned = ANCHOR_2["planned_anchor_beat_index"]
+        # The new song keeps its cue and comes in on the planned beat; snares keep the match the plan was checked for.
+        self.assertEqual(event["incoming_cue_seconds"], 5.0)
+        self.assertEqual(event["outgoing_phase_anchor"]["planned_anchor_beat_index"], planned)
+        self.assertEqual(ride["phase_anchor"], event["outgoing_phase_anchor"])
+        self.assertTrue(ride["source_clock_anchor"])
+        self.assertEqual((event["from_track_id"], event["to_track_id"]), ("/music/B.mp3", "/music/C.mp3"))
+        config(event)
+        # The setting is the very one the help text prints.
+        fx = event["fx_combo"]
+        words = COMBO1_PICK.split()
+        pick = {words[i]: float(words[i + 1]) for i in range(0, len(words), 2)}
+        self.assertEqual(
+            (fx["incoming_lead_beats"], fx["incoming_fade_beats"], 16 - fx["effect_start_beat"], fx["wet"], fx["feedback"]),
+            tuple(pick[k] for k in ("--incoming-lead-beats", "--incoming-fade-beats", "--fx-lead-beats", "--fx-wet", "--fx-feedback")))
+        self.assertEqual(new["events"][:7], plan["events"][:7])
+        self.assertIn("EXPERIMENT echo_high_pass", "\n".join(describe(plan_audition(new, 2))))
+        # A chosen start moves in whole bars; any other beat would break the backbeat.
+        moved = preview_as_combo1(plan, 2, start_beat=planned - 8)["events"][9]
+        self.assertEqual(moved["outgoing_phase_anchor"]["planned_anchor_beat_index"], planned - 8)
+        with self.assertRaisesRegex(AuditionError, f"use {planned - 8} or {planned - 4} here"):
+            preview_as_combo1(plan, 2, start_beat=planned - 7)
+        # Where the blend makes the one-beat jump, combo 1 comes in one beat earlier: it has no jump.
+        jumping = self.plain_plan()
+        jumping["events"][9]["moves"].append("snare_align")
+        self.assertEqual(preview_as_combo1(jumping, 2)["events"][9]["outgoing_phase_anchor"]["planned_anchor_beat_index"], planned - 1)
+        # An existing echo blend is left alone, and the other flags still apply on top of a converted one.
+        self.assertIs(preview_as_combo1(self.combo_plan(), 2)["events"][9]["fx_combo"]["entry_after_fade"], True)
+        self.assertEqual(preview_fx_overrides(new, 2, wet=.5)["events"][9]["fx_combo"]["wet"], .5)
+
+    def test_a_blend_that_does_what_combo_1_cannot_is_refused_by_name(self):
+        from hands.audition_transition import preview_as_combo1
+        for change, why in (
+            (dict(moves=["crossfade"]), "not beat-synced"), (dict(incoming_nudge_ms=140), "nudge in milliseconds"),
+            (dict(incoming_pitch_semitones=1), "shifts the new song's key"), (dict(technique="vocal_over_bed"), "voice over an instrumental"),
+        ):
+            plan = self.plain_plan()
+            plan["events"][9].update(change)
+            with self.subTest(why), self.assertRaisesRegex(AuditionError, why):
+                preview_as_combo1(plan, 2)
+        plan = self.plain_plan()
+        plan["events"][7]["skip_beats"] = 32
+        with self.assertRaisesRegex(AuditionError, "jumps or changes tempo"):
+            preview_as_combo1(plan, 2)
+        with self.assertRaisesRegex(AuditionError, "not at its own tempo"):
+            preview_as_combo1(make_plan(), 2)     # B is held at 101 BPM by the transition before
+        with self.assertRaisesRegex(AuditionError, "no transition 9"):
+            preview_as_combo1(make_plan(), 9)
+
+    def test_the_old_voice_can_outlast_its_band_over_the_new_song(self):
+        from hands.audition_transition import describe, preview_as_combo1, preview_fx_overrides
+        copy_of = {"file": "/stems/B.stem.mp4", "voice_db": -5.0}
+        plan = self.plain_plan()
+        planned = ANCHOR_2["planned_anchor_beat_index"]
+        base = preview_as_combo1(plan, 2, lead_beats=48)
+        event = preview_fx_overrides(base, 2, voice_lead_beats=32, copy_of_outgoing=copy_of)["events"][9]
+        fx = event["fx_combo"]
+        # In at the planned beat, up after 16; the band leaves over the 8 beats before the voice is alone for 32.
+        self.assertEqual(event["outgoing_phase_anchor"]["planned_anchor_beat_index"], planned)
+        self.assertEqual((fx["incoming_lead_beats"], fx["incoming_fade_beats"], fx["outgoing_hold_beats"]), (48, 16, 32))
+        self.assertEqual((fx["band_out_start_beat"], fx["band_out_beats"]), (-24, 8))
+        self.assertEqual((event["from_stem_file"], event["from_voice_level_db"]), ("/stems/B.stem.mp4", -5.0))
+        spec = plan_audition({**base, "events": [*base["events"][:9], event, *base["events"][10:]]}, 2)
+        self.assertEqual(spec["setup"][1]["stem_file"], "/stems/B.stem.mp4")
+        self.assertEqual(spec["setup"][1]["track_id"], "/music/B.mp3")
+        self.assertNotIn("stem_file", spec["setup"][2])
+        self.assertIn("its voice is alone over the new song for the last 32 beats", "\n".join(describe(spec)))
+        # On an echo blend that is in the plan, the new song comes in earlier and the old one still ends where it did.
+        combo = preview_fx_overrides(self.combo_plan(), 2, voice_lead_beats=16, copy_of_outgoing=copy_of)["events"][9]
+        self.assertEqual(combo["outgoing_phase_anchor"]["planned_anchor_beat_index"], 132 - 16)
+        self.assertEqual(combo["fx_combo"]["outgoing_hold_beats"], 16)
+        for kw, why in ((dict(voice_lead_beats=32), "separated copy"), (dict(band_fade_beats=8), "goes with --voice-lead-beats"),
+                        (dict(voice_lead_beats=32, incoming_lead_beats=32, copy_of_outgoing=copy_of), "must be in before the old drums leave")):
+            with self.subTest(why), self.assertRaisesRegex(AuditionError, why):
+                preview_fx_overrides(base, 2, **kw)
+
+    def test_a_missing_separated_copy_is_made_once_or_named_in_a_dry_run(self):
+        from hands.audition_transition import separated_copy
+        record = {"stem_file": "/stems/B.stem.mp4", "loudness_db": {"mix": -14.0, "vocals": -18.5}}
+        said = []
+        with patch("brain.stem_separation.load_record", return_value=None), \
+                patch("brain.stem_separation.separate", return_value=record) as make:
+            with self.assertRaisesRegex(AuditionError, "brain.stem_separation make '/music/B.mp3'"):
+                separated_copy(make_plan(), 2, make=False)
+            make.assert_not_called()
+            self.assertEqual(separated_copy(make_plan(), 2, make=True, say=said.append), {"file": "/stems/B.stem.mp4", "voice_db": -4.5})
+        self.assertIn("about a minute", said[0])
+        with patch("brain.stem_separation.load_record", return_value=record), patch("brain.stem_separation.separate") as make:
+            self.assertEqual(separated_copy(make_plan(), 2, make=True)["file"], "/stems/B.stem.mp4")
+            make.assert_not_called()
+
     def test_help_ends_with_ernests_combo1_settings_and_they_work_as_printed(self):
         from hands.audition_transition import COMBO1_PICK, describe, main, preview_fx_overrides
         out = io.StringIO()
@@ -549,6 +655,48 @@ class RunAuditionTests(TestCase):
         # stop_all, then a fresh connection silences both decks.
         self.assertIn(("[Channel2]", "play", 0), writes)
         self.assertIn(("[Channel1]", "play", 0), factory.connections[-1].writes)
+
+    def test_the_handoff_is_timed_on_mixxx_grid_of_the_separated_copy(self, _prepare) -> None:
+        from hands.audition_transition import _time_on_the_copy
+        grid = {"grid_bpm": 100.0, "first_beat_seconds": 0.5, "planned_anchor_beat_index": 132,
+                "target_beat_mod4": 0, "target_beat_parity": 0}
+
+        def spec():
+            return {"transition": {"from_deck": 2, "outgoing_phase_anchor": dict(grid)},
+                    "events": [{"op": "play_body", "audition_lead_in": True, "phase_anchor": dict(grid)}]}
+
+        def deck(origin, bpm=100.0, parts=4.0):
+            # Stopped 20.3 beats past the copy's own origin, as Mixxx would read it.
+            position = origin + 20.3 * 60.0 / bpm
+            return FakeMixxx({("[Channel2]", "stem_count"): parts, ("[Channel2]", "file_bpm"): bpm, ("[Channel2]", "duration"): 200.0,
+                              ("[Channel2]", "playposition"): position / 200.0, ("[Channel2]", "beat_distance"): 0.3})
+
+        found = spec()
+        with redirect_stdout(io.StringIO()) as output:
+            _time_on_the_copy(deck(0.526), found, sleep=lambda _s: None)
+        anchor = found["transition"]["outgoing_phase_anchor"]
+        self.assertAlmostEqual(anchor["first_beat_seconds"], 0.526, places=6)
+        self.assertEqual((anchor["planned_anchor_beat_index"], anchor["target_beat_mod4"]), (132, 0))
+        self.assertAlmostEqual(found["transition"]["outgoing_anchor_seconds"], 0.526 + 132 * 0.6, places=6)
+        self.assertEqual(found["events"][0]["phase_anchor"], anchor)
+        self.assertIn("+26 ms from the original's", output.getvalue())
+        for bad, why in ((deck(0.8), "not the same beat"), (deck(0.5, bpm=50.0), "cannot be timed"), (deck(0.5, parts=0.0), "did not get the separated copy ready")):
+            with self.subTest(why), redirect_stdout(io.StringIO()), self.assertRaisesRegex(AuditionError, why):
+                _time_on_the_copy(bad, spec(), sleep=lambda _s: None)
+
+    @patch("hands.audition_transition.load_deck")
+    @patch("hands.audition_transition.reset_instrument")
+    def test_the_separated_copy_is_what_gets_loaded(self, _reset, load, _prepare) -> None:
+        spec = {"setup": [{"op": "reset_instrument"},
+                          {"deck": 2, "track_id": "/music/B.mp3", "stem_file": "/stems/B.stem.mp4", "cue_seconds": 9.0},
+                          {"deck": 1, "track_id": "/music/C.mp3", "cue_seconds": 5.0}],
+                "transition": {"from_stem_file": "/stems/B.stem.mp4"}, "outgoing": {"pitch_semitones": 0}}
+        with patch("hands.audition_transition._time_on_the_copy") as timed:
+            audition._setup(FakeMixxx(), spec, {"/music/B.mp3": 100.0, "/music/C.mp3": 95.0})
+        # Mixxx knows the copy as a file of its own, so the original's tempo is not its identity check.
+        self.assertEqual([call.args[1:6] for call in load.call_args_list],
+                         [(2, "/stems/B.stem.mp4", 0.1, 9.0, None), (1, "/music/C.mp3", 0.1, 5.0, 95.0)])
+        timed.assert_called_once()
 
     @patch("hands.audition_transition._run_events", side_effect=KeyboardInterrupt)
     @patch("hands.audition_transition.load_deck")

@@ -18,7 +18,10 @@ ROOT=Path(__file__).resolve().parents[1]
 BINARY=ROOT/'core-rust/target/release/clawdj'
 # One reserved Echo serves every combo1 exit of a run. The bound keeps the start-up source checks short.
 MAX_COMBO_EVENTS=12
-DEFAULTS=dict(entry_after_fade=False,incoming_lead_beats=0.,incoming_fade_beats=None,crossfade_start_beats=0.,crossfade_beats=None,outgoing_hold_beats=0.,phase_lock=False,tempo_lock=False,wet=.5,feedback=.35,echo_beats=.75,filter_peak=.65,effect_start_beat=16.,filter_rise_beats=8.,tail_beats=2.,max_late_seconds=.05,unit=2,slot=3)
+DEFAULTS=dict(entry_after_fade=False,incoming_lead_beats=0.,incoming_fade_beats=None,crossfade_start_beats=0.,crossfade_beats=None,outgoing_hold_beats=0.,phase_lock=False,tempo_lock=False,wet=.5,feedback=.35,echo_beats=.75,filter_peak=.65,effect_start_beat=16.,filter_rise_beats=8.,tail_beats=2.,max_late_seconds=.05,unit=2,slot=3,band_out_start_beat=None,band_out_beats=None)
+# The two fields of a voice carry-over. They go to the native player only when set, so a player built before them still
+# runs every other handoff.
+VOICE_FIELDS=('band_out_start_beat','band_out_beats')
 
 
 def config(event):
@@ -72,6 +75,16 @@ def config(event):
     # The lock follows the outgoing deck, so it needs both decks playing: an overlapped entry.
     if c['phase_lock'] and c['incoming_lead_beats']<1:raise ValueError('Beat lock needs an overlapped entry (incoming lead of at least one beat)')
     if c['effect_start_beat']+c['filter_rise_beats']>beats:raise ValueError('FX rise exceeds handoff')
+    # Voice carry-over: the outgoing plays its separated copy, and its drums, bass and music leave before its voice does.
+    start,length=(c[k] for k in VOICE_FIELDS)
+    if (start is None)!=(length is None):raise ValueError('A voice carry-over needs both band_out_start_beat and band_out_beats')
+    if length is not None:
+        pp.number(start,'band exit start',-32,64);pp.number(length,'band exit length',4,32)
+        if not c['entry_after_fade']:raise ValueError('A voice carry-over requires channel-fader exit mode')
+        if start<-c['outgoing_hold_beats'] or start+length>beats:raise ValueError('The band exit lies outside the handoff')
+        if start<beats-c['incoming_lead_beats']:raise ValueError('The drums and bass would leave before the next song starts')
+        if not isinstance(event.get('from_stem_file'),str) or not event['from_stem_file']:raise ValueError('A voice carry-over needs from_stem_file, the separated copy of the outgoing song')
+    elif event.get('from_stem_file'):raise ValueError('from_stem_file is only used by a voice carry-over')
     pp.number(event.get('incoming_cue_seconds'),'incoming cue',0,86400)
     target=pp.number(event.get('outgoing_anchor_seconds'),'outgoing anchor',0,86400)
     grid=event.get('outgoing_phase_anchor') or {}
@@ -82,13 +95,24 @@ def config(event):
     return c
 
 
+def played_file(event,key):
+    """The file a side really plays: the original, or for a voice carry-over the current separated copy of it."""
+    original=Path(event[key]).expanduser().resolve()
+    if key!='from_track_id' or not event.get('from_stem_file'):return original
+    from brain import stem_separation
+    record=stem_separation.load_record(str(event[key])) or {}
+    if record.get('stem_file')!=event['from_stem_file']:
+        raise ValueError(f"No current separated copy of {original.stem}; make it with: python -m brain.stem_separation make '{event[key]}'")
+    return Path(record['stem_file'])
+
+
 def sources(event):
     result=[]
     for key in ('from_track_id','to_track_id'):
-        path=Path(event[key]).expanduser().resolve()
-        duration,sr=pp.probe_source(path)
+        path=Path(event[key]).expanduser().resolve();played=played_file(event,key)
+        duration,sr=pp.probe_source(played)
         pp.validate_region(0,duration,pp.source_notes(path))
-        result.append((path,duration,sr,pp.digest(path)))
+        result.append((path,duration,sr,pp.digest(played)))
     return result
 
 
@@ -143,6 +167,28 @@ def effect_description(event,c):
     return text+f"; wet {c['wet']:g}, feedback {c['feedback']:g}, repeats {c['echo_beats']:g} beat apart, high-pass up over {count(c['filter_rise_beats'])}, {count(c['tail_beats'])} of tail"
 
 
+def outgoing_gain(event,c,t):
+    """How much of the outgoing song still sounds t beats after the handoff starts, as a gain on the whole song.
+
+    The channel fader, and in a voice carry-over the drums, bass and music leaving before it. `from_voice_level_db` is
+    the voice's measured loudness against the whole song; the parts are added as unrelated material.
+    """
+    fader=fader_gains(event,c,t)[0]
+    if c.get('band_out_beats') is None:return fader
+    left=1-min(1.,max(0.,(t-float(c.get('outgoing_hold_beats') or 0)-c['band_out_start_beat'])/c['band_out_beats']))
+    voice=min(1.,10**(float(event.get('from_voice_level_db') or -6.)/10))
+    return fader*math.sqrt(voice+(1-voice)*left*left)
+
+
+def voice_description(event,c):
+    """When the outgoing's drums, bass and music leave and how long its voice stays; '' without a voice carry-over."""
+    if c.get('band_out_beats') is None:return ''
+    gone=float(event['transition_beats'])-c['band_out_start_beat']
+    alone=gone-c['band_out_beats'];b=fader_gains(event,c,float(c.get('outgoing_hold_beats') or 0)+c['band_out_start_beat']+c['band_out_beats'])[1]
+    return (f"The outgoing's drums, bass and music leave over {c['band_out_beats']:g} beats, starting {gone:g} beats before it is gone; "
+            f"its voice is alone over the new song for the last {alone:g} beats (the incoming's fader is then at {b*100:.0f}%)")
+
+
 def level_range(event,c):
     """Estimated combined level of the two channel faders while the outgoing leaves.
 
@@ -157,7 +203,7 @@ def level_range(event,c):
     lowest=(math.inf,0.);highest=-math.inf
     for i in range(int(round((hold+beats)*4))+1):
         t=i/4
-        a,b=fader_gains(event,c,t)
+        a,b=outgoing_gain(event,c,t),fader_gains(event,c,t)[1]
         db=max(-60.,10*math.log10(a*a+b*b)) if a*a+b*b>0 else -60.
         if db<lowest[0]-1e-9:lowest=(db,t)
         highest=max(highest,db)
@@ -336,14 +382,17 @@ def perform(api,event,port,keep_outgoing_on_refusal=False):
             or api.get(f'[QuickEffectRack1_{out}_Effect1]','loaded_effect')!=session.filter_index
             or manifest_signature(c['effects_xml'])!=session.manifest_hash):
         raise ValueError('Prepared Echo/Filter identity or visible manifest changed')
-    for path,duration,sr,sha in originals:
+    for key,(path,duration,sr,sha) in zip(('from_track_id','to_track_id'),originals):
         pp.validate_region(0,duration,pp.source_notes(path))
-        if pp.digest(path)!=sha:raise ValueError('Original changed since combo1 preflight')
+        if pp.digest(played_file(event,key))!=sha:raise ValueError('Original changed since combo1 preflight')
     if api.get(out,'play')!=1 or api.get(inc,'play')!=0:raise ValueError('Expected outgoing playing/incoming paused for combo1')
     if any(api.get(g,'loop_enabled')!=0 for g in (out,inc)):raise ValueError('Do not combine combo1 handoff with existing loops')
     if any(api.get(g,'volume')!=1 or api.get(g,'mute')!=0 for g in (out,inc)):
         raise ValueError('Combo1 expects the runner\'s neutral loaded channel gains/mutes')
-    saved=[]
+    parts=[f"[Channel{event['from_deck']}_Stem{n}]" for n in range(1,5)] if c['band_out_beats'] is not None else []
+    if parts and api.get(out,'stem_count')!=4:raise ValueError('The outgoing deck does not hold a separated song, so its drums and bass cannot leave before its voice')
+    if any(api.get(g,'volume')!=1 or api.get(g,'mute')!=0 for g in parts):raise ValueError('A voice carry-over expects all four parts of the outgoing song at full')
+    saved=[(g,k,api.get(g,k)) for g in parts for k in ('volume','mute')]
     for g in (out,inc):
         saved += [(g,k,api.get(g,k)) for k in ['volume','mute','quantize','loop_enabled','loop_start_position','loop_end_position']+(['orientation'] if c['incoming_lead_beats'] or c['crossfade_beats'] is not None else [])]
     saved += [(f,k,api.get(f,k)) for k in ['enabled','super1']]
@@ -365,7 +414,7 @@ def perform(api,event,port,keep_outgoing_on_refusal=False):
         held=api.get(inc,'beatsync_tempo')
         if held!=0:raise ValueError('Tempo lock button is already held on the incoming deck; release it first')
         saved.append((inc,'beatsync_tempo',held))
-    score={k:c[k] for k in DEFAULTS}
+    score={k:c[k] for k in DEFAULTS if k not in VOICE_FIELDS or c[k] is not None}
     score.update(from_deck=event['from_deck'],to_deck=event['to_deck'],beats=event['transition_beats'],bpm=api.get(out,'bpm'))
     # Metadata probes ran before the long ride; decoder values are authoritative now.
     for prefix,g,original in [('out',out,originals[0]),('in',inc,originals[1])]:

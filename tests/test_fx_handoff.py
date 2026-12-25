@@ -524,5 +524,71 @@ class HandoffTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'already held'):handoff.perform(self.api,held,9995)
                 self.assertEqual(len(self.api.writes),n)
 
+    def voice_event(self,**fx):
+        """The new song 48 beats early and up after 16; the old band gone 32 beats before the old voice."""
+        e=self.overlap_event(outgoing_hold_beats=32,incoming_lead_beats=48,incoming_fade_beats=16,effect_start_beat=-8,
+                             filter_rise_beats=4,band_out_start_beat=-24,band_out_beats=8)
+        e['fx_combo'].update(fx);e['from_stem_file']='/synthetic/A.stem.mp4'
+        e['outgoing_phase_anchor']['planned_anchor_beat_index']=167;e['outgoing_anchor_seconds']=.245578+167*.6
+        return e
+    def parts(self,count=4):
+        self.api.values.update({('[Channel2]','playposition'):100/213.44,('[Channel1]','orientation'):0,('[Channel2]','orientation'):2})
+        self.api.values['[Channel2]','stem_count']=count
+        for n in range(1,5):self.api.values[f'[Channel2_Stem{n}]','volume']=1;self.api.values[f'[Channel2_Stem{n}]','mute']=0
+    def test_voice_carry_over_reaches_the_native_score_and_puts_the_parts_back(self):
+        e=self.voice_event();self.parts()
+        def native(score,port,gate):
+            self.assertEqual((score['band_out_start_beat'],score['band_out_beats']),(-24,8))
+            for n in (1,2,3):self.api.set(f'[Channel2_Stem{n}]','volume',0)
+            self.native_success(score,port)
+        with patch.object(handoff,'child_execute',side_effect=native),patch.object(handoff,'played_file',side_effect=lambda event,key:Path(event[key])),redirect_stdout(io.StringIO()):
+            with handoff.session_for_events(self.api,[e],9995):
+                self.api.values['[Channel2]','play']=1
+                handoff.perform(self.api,e,9995)
+        for n in range(1,5):self.assertEqual(self.api.get(f'[Channel2_Stem{n}]','volume'),1)
+    def test_a_plain_exit_sends_nothing_new_to_a_player_built_before(self):
+        seen=[]
+        with patch.object(handoff,'child_execute',side_effect=lambda score,port,gate:(seen.append(score),self.native_success(score,port))),redirect_stdout(io.StringIO()):
+            with handoff.session_for_events(self.api,[self.event],9995):
+                self.api.values['[Channel2]','play']=1
+                handoff.perform(self.api,self.event,9995)
+        self.assertFalse(set(handoff.VOICE_FIELDS)&set(seen[0]))
+    def test_voice_carry_over_refuses_holes_and_a_missing_copy(self):
+        for change,why in [(dict(band_out_beats=None),'needs both'),(dict(band_out_beats=2),'length'),(dict(band_out_start_beat=-33),'exit start|outside'),
+                           (dict(band_out_start_beat=12),'outside'),(dict(incoming_lead_beats=32),'before the next song starts')]:
+            with self.subTest(change),self.assertRaisesRegex(ValueError,why):handoff.config(self.voice_event(**change))
+        e=self.voice_event();e.pop('from_stem_file')
+        with self.assertRaisesRegex(ValueError,'separated copy'):handoff.config(e)
+        plain=self.overlap_event();plain['from_stem_file']='/synthetic/A.stem.mp4'
+        with self.assertRaisesRegex(ValueError,'only used by a voice carry-over'):handoff.config(plain)
+        self.assertEqual(handoff.config(self.voice_event())['band_out_beats'],8)
+    def test_the_copy_must_be_the_current_one_of_this_song(self):
+        e=self.voice_event()
+        with patch('brain.stem_separation.load_record',return_value=dict(stem_file='/synthetic/A.stem.mp4')):
+            self.assertEqual(handoff.played_file(e,'from_track_id'),Path('/synthetic/A.stem.mp4'))
+            self.assertEqual(handoff.played_file(e,'to_track_id'),Path('/synthetic/B.wav').resolve())
+        for record in (None,dict(stem_file='/synthetic/older.stem.mp4')):
+            with patch('brain.stem_separation.load_record',return_value=record),self.assertRaisesRegex(ValueError,'brain.stem_separation make'):
+                handoff.played_file(e,'from_track_id')
+    def test_a_deck_without_parts_or_with_a_moved_part_is_refused_before_deck_writes(self):
+        for change,why in [(lambda:self.parts(0),'does not hold a separated song'),(lambda:(self.parts(),self.api.values.update({('[Channel2_Stem1]','volume'):.4})),'all four parts')]:
+            with self.subTest(why):
+                self.api=Fake();change();e=self.voice_event()
+                with patch.object(handoff,'child_execute') as native,patch.object(handoff,'played_file',side_effect=lambda event,key:Path(event[key])),redirect_stdout(io.StringIO()),self.assertRaisesRegex(ValueError,why):
+                    with handoff.session_for_events(self.api,[e],9995):
+                        self.api.values['[Channel2]','play']=1;before=len(self.api.writes)
+                        try:handoff.perform(self.api,e,9995)
+                        finally:self.assertFalse([w for w in self.api.writes[before:] if w[0].startswith('[Channel')])
+                native.assert_not_called()
+    def test_the_level_estimate_counts_the_band_leaving(self):
+        e=self.voice_event();c=handoff.config(e);e['from_voice_level_db']=-6.
+        self.assertEqual(handoff.outgoing_gain(e,c,8),1.)
+        self.assertAlmostEqual(handoff.outgoing_gain(e,c,16),10**(-6/20),places=6)
+        self.assertAlmostEqual(handoff.outgoing_gain(e,c,40),.5*10**(-6/20),places=6)
+        low,at,high=handoff.level_range(e,c)
+        self.assertGreater(low,-1.);self.assertLess(high,3.1)
+        text=handoff.voice_description(e,c)
+        self.assertIn('leave over 8 beats, starting 40 beats before it is gone',text);self.assertIn('alone over the new song for the last 32 beats',text);self.assertIn('100%',text)
+        self.assertEqual(handoff.voice_description(self.event,handoff.config(self.event)),'')
 
 if __name__=='__main__':unittest.main()

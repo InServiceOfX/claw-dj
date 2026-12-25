@@ -58,6 +58,10 @@ full for the first 16, its Echo comes on after 8, and it leaves over the last
 those numbers. He liked neither version that kept the Echo for the last 8 beats
 of the fade; an estimate says it is buried there.
 
+The old song's voice over the new song's beat (`--voice-lead-beats`, same page) is
+an audition only: keep it out of plans until Ernest likes it by ear. Choose a pair
+by key, then tempo, then backbeat, where the new song has no voice of its own.
+
 Inside a long mix, keep the blend a handoff replaces in its
 `fx_combo_fallback`, so a combo that cannot run plays the old blend on its
 planned beat; give the rides before and after it `source_clock_anchor`; check

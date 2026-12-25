@@ -91,6 +91,13 @@ impl Fake {
             if s.incoming_lead_beats > 0. {
                 f.put(&g, "orientation", 1.);
             }
+            if s.band_out_beats.is_some() && d == s.from_deck {
+                f.put(&g, "stem_count", 4.);
+                for lane in 1..=4 {
+                    f.put(&format!("[Channel{d}_Stem{lane}]"), "volume", 1.);
+                    f.put(&format!("[Channel{d}_Stem{lane}]"), "mute", 0.);
+                }
+            }
         }
         let u = format!("[EffectRack1_EffectUnit{}]", s.unit);
         for (k, v) in [("enabled", 1.), ("mix_mode", 0.), ("mix", 0.)] {
@@ -765,4 +772,117 @@ fn tempo_lock_is_one_tempo_match_before_the_phase_alignment() {
     execute(&mut f, &mut t, &s).unwrap();
     assert_eq!(f.get("[Channel1]", "beatsync_tempo").unwrap(), 0.);
     assert_eq!(f.get("[Channel1]", "beatsync_phase").unwrap(), 0.);
+}
+
+/// The next song enters 48 beats before the outgoing is gone and is up after 16;
+/// the outgoing's drums, bass and music leave over the 8 beats before that, and its
+/// voice is alone for the last 32.
+fn voice_score() -> Score {
+    let mut s = overlap_score();
+    s.beats = 16.;
+    s.outgoing_hold_beats = 32.;
+    s.incoming_lead_beats = 48.;
+    s.incoming_fade_beats = Some(16.);
+    s.effect_start_beat = -8.;
+    s.filter_rise_beats = 4.;
+    s.band_out_start_beat = Some(-24.);
+    s.band_out_beats = Some(8.);
+    s
+}
+
+#[test]
+fn voice_carry_over_takes_the_band_out_and_never_touches_the_voice() {
+    let s = voice_score();
+    let beat = 60. / s.bpm;
+    let events = s.compile().unwrap();
+    let out = format!("[Channel{}]", s.from_deck);
+    let inc = format!("[Channel{}]", s.to_deck);
+    for lane in 1..=3 {
+        let g = format!("[Channel{}_Stem{lane}]", s.from_deck);
+        let ramp: Vec<_> = events.iter().filter(|e| e.group == g).collect();
+        assert!(ramp.iter().all(|e| e.key == "volume"));
+        assert_eq!((ramp[0].value, ramp[ramp.len() - 1].value), (1., 0.));
+        assert!((ramp[0].seconds - 8. * beat).abs() < 1e-9);
+        assert!((ramp[ramp.len() - 1].seconds - 16. * beat).abs() < 1e-9);
+        assert!(
+            ramp.windows(2)
+                .all(|w| w[1].value < w[0].value && w[0].value - w[1].value < 0.02)
+        );
+    }
+    let voice = format!("[Channel{}_Stem4]", s.from_deck);
+    assert!(events.iter().all(|e| e.group != voice));
+    // The deck itself stays up until its own fade, and the next song is up when the band is gone.
+    assert!(
+        events
+            .iter()
+            .filter(|e| e.group == out && e.key == "volume")
+            .all(|e| e.seconds >= 32. * beat - 1e-9)
+    );
+    let up = events
+        .iter()
+        .find(|e| e.group == inc && e.key == "volume" && e.value == 1.)
+        .unwrap();
+    assert!((up.seconds - 16. * beat).abs() < 1e-9);
+    let now = Rc::new(Cell::new(0.));
+    let mut api = Fake::prepared(&s, now.clone());
+    api.put(&out, "playposition", 100. / s.out_duration);
+    execute(&mut api, &mut Time { now, jitter: 0. }, &s).unwrap();
+    assert_eq!(api.values[&(voice, "volume".into())], 1.);
+    // Without the two fields nothing about the handoff changes.
+    let mut plain = voice_score();
+    plain.band_out_start_beat = None;
+    plain.band_out_beats = None;
+    assert!(
+        plain
+            .compile()
+            .unwrap()
+            .iter()
+            .all(|e| !e.group.contains("Stem"))
+    );
+}
+
+#[test]
+fn voice_carry_over_is_refused_when_it_would_leave_a_hole_or_has_no_parts() {
+    let refused = |change: &dyn Fn(&mut Score), why: &str| {
+        let mut s = voice_score();
+        change(&mut s);
+        let error = s.compile().unwrap_err().to_string();
+        assert!(error.contains(why), "{error} / {why}");
+    };
+    refused(&|s| s.band_out_beats = None, "start and a length");
+    refused(&|s| s.band_out_start_beat = None, "start and a length");
+    refused(&|s| s.band_out_beats = Some(2.), "invalid band exit");
+    refused(&|s| s.band_out_beats = Some(f64::NAN), "invalid band exit");
+    refused(
+        &|s| s.band_out_start_beat = Some(-33.),
+        "outside the handoff",
+    );
+    refused(
+        &|s| s.band_out_start_beat = Some(12.),
+        "outside the handoff",
+    );
+    refused(
+        &|s| s.incoming_lead_beats = 32.,
+        "before the incoming starts",
+    );
+    // An ordinary song has no parts to take out, and a part someone moved is not ours to assume.
+    for (group, key, value) in [
+        ("[Channel2]", "stem_count", 0.),
+        ("[Channel2_Stem1]", "volume", 0.4),
+        ("[Channel2_Stem4]", "mute", 1.),
+    ] {
+        let s = voice_score();
+        assert_eq!(s.from_deck, 2);
+        let now = Rc::new(Cell::new(0.));
+        let mut api = Fake::prepared(&s, now.clone());
+        api.put(group, key, value);
+        let error = execute(&mut api, &mut Time { now, jitter: 0. }, &s)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains(&format!("unprepared {group},{key}")),
+            "{error}"
+        );
+        assert!(api.writes.is_empty());
+    }
 }

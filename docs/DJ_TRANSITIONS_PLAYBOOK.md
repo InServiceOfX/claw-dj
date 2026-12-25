@@ -143,7 +143,8 @@ gradual MID-then-LOW EQ trades during the build), a **crossfader rhythm on a
 1-beat reverbed acapella loop** (a `transformer_cut` variant), and a
 **scratch drill** whose rule "every release lands on the beat" is a timing
 constraint for any `scratch2` gesture. These are research proposals, not
-implemented techniques.
+implemented techniques. Six more clips from Ernest (2026-12-24) are in the same
+folder; one move from them can be auditioned, the voice carry-over below.
 
 ## Scorecard: what claw-dj has vs. what to build
 
@@ -155,6 +156,7 @@ implemented techniques.
 | Echo out          | `echo_out_exit` (built)                | only on Ernest's request with `abrupt_reason`; never for tempo gaps (2026-10-17) |
 | Crossfader cut    | `transformer_cut` flourish             | none — sparingly rule already enforced |
 | 32-beat phrasing  | `phrase_beats=32`, boundary math       | none — keep honoring it |
+| Voice carry-over  | audition only: `--voice-lead-beats` (2026-12-25, not heard yet) | a plan event may hold it once Ernest likes it |
 
 ## For LLM-driven builds
 

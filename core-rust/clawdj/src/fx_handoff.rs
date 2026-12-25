@@ -12,6 +12,9 @@ const PHASE_LOCK_DELAY: f64 = 0.1;
 const PHASE_LOCK_PULSE: f64 = 0.05;
 /// The tempo match comes first, so the phase is aligned at the matched tempo.
 const TEMPO_LOCK_DELAY: f64 = 0.05;
+/// Mixxx's order of the parts of a stem file: drums, bass, other, vocals.
+const STEM_LANES: u8 = 4;
+const VOICE_LANE: u8 = 4;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -49,6 +52,14 @@ pub struct Score {
     /// full gain, so the Echo is fed a full-level deck. Never before the anchor.
     pub effect_start_beat: f64,
     pub filter_rise_beats: f64,
+    /// Voice carry-over. The outgoing deck plays a stem file; its drums, bass and
+    /// music leave from this beat (counted like `effect_start_beat`) over
+    /// `band_out_beats`, and its voice stays for the deck's own fade and Echo.
+    /// Both or neither.
+    #[serde(default)]
+    pub band_out_start_beat: Option<f64>,
+    #[serde(default)]
+    pub band_out_beats: Option<f64>,
     pub tail_beats: f64,
     pub wet: f64,
     pub feedback: f64,
@@ -80,6 +91,9 @@ impl Score {
     }
     fn filter(&self) -> String {
         format!("[QuickEffectRack1_{}]", self.out())
+    }
+    fn stem(&self, lane: u8) -> String {
+        format!("[Channel{}_Stem{lane}]", self.from_deck)
     }
     fn side(deck: u8) -> f64 {
         if deck == 1 { -1. } else { 1. }
@@ -184,6 +198,29 @@ impl Score {
             !self.tempo_lock || self.phase_lock,
             "tempo lock comes with the beat lock"
         );
+        ensure!(
+            self.band_out_start_beat.is_some() == self.band_out_beats.is_some(),
+            "band exit needs a start and a length"
+        );
+        if let (Some(start), Some(length)) = (self.band_out_start_beat, self.band_out_beats) {
+            ensure!(
+                self.entry_after_fade,
+                "voice carry-over requires channel-fader exit mode"
+            );
+            ensure!(
+                start.is_finite() && length.is_finite() && (4. ..=32.).contains(&length),
+                "invalid band exit"
+            );
+            ensure!(
+                start >= -self.outgoing_hold_beats && start + length <= self.beats,
+                "band exit lies outside the handoff"
+            );
+            // Never a hole: the next song is already playing when the drums and bass go.
+            ensure!(
+                start >= self.beats - self.incoming_lead_beats,
+                "band leaves before the incoming starts"
+            );
+        }
         ensure!(
             [0.25, 0.5, 0.75, 1.].contains(&self.echo_beats),
             "invalid echo beats"
@@ -315,6 +352,17 @@ impl Score {
                 0.5 + (self.filter_peak - 0.5) * p,
             );
         }
+        if let (Some(start), Some(length)) = (self.band_out_start_beat, self.band_out_beats) {
+            let leave = hold + start * 60. / self.bpm;
+            let fade = length * 60. / self.bpm;
+            let n = (fade / 0.05).ceil() as usize;
+            for i in 0..=n {
+                let p = i as f64 / n as f64;
+                for lane in (1..=STEM_LANES).filter(|lane| *lane != VOICE_LANE) {
+                    add(leave + p * fade, &self.stem(lane), "volume", 1. - p);
+                }
+            }
+        }
         let end = hold + (self.beats + self.tail_beats) * 60. / self.bpm;
         add(end, &out, "play", 0.);
         add(end, &unit, "mix", 0.);
@@ -399,6 +447,14 @@ pub fn prepare(api: &mut impl Controls, s: &Score) -> Result<()> {
         }
         check(api, g, "duration", d, 0.001)?;
         check(api, g, "track_samplerate", sr, 0.1)?;
+    }
+    if s.band_out_beats.is_some() {
+        // The deck must really hold separated parts, all of them sounding.
+        check(api, &out, "stem_count", f64::from(STEM_LANES), 0.)?;
+        for lane in 1..=STEM_LANES {
+            check(api, &s.stem(lane), "volume", 1., 1e-6)?;
+            check(api, &s.stem(lane), "mute", 0., 0.)?;
+        }
     }
     check(api, &out, "rate_ratio", 1., 1e-6)?;
     check(api, &out, "bpm", s.bpm, 0.1)?;
@@ -533,6 +589,12 @@ pub fn execute_at(
                 eprintln!(
                     "COMBO1 FX ACTIVE: wet{} on {} at handoff {:.3}s",
                     e.value, out, e.seconds
+                );
+            }
+            if e.group == s.stem(1) && e.value == 0. {
+                eprintln!(
+                    "COMBO1 VOICE ALONE: drums, bass and music of {} gone at handoff {:.3}s",
+                    out, e.seconds
                 );
             }
             if e.group == inc && e.key == "beatsync_tempo" && e.value == 1. {

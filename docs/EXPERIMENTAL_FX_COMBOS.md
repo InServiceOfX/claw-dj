@@ -16,10 +16,10 @@ What that plays, in beats: deck 2 enters and rises over 32; deck 1 stays at
 full for the first 16, its Echo and high-pass come on after 8, and it leaves
 over the last 16.
 
-These settings are saved in the Say I plan (transitions 3 and 4) and in five
-transitions of `hip-hop-anthology-vol-01`, so those need no flags. The flags
-are for trying something else on a saved transition, or his setting on a
-combo 1 transition that does not have it yet. Forgot them? They are the last
+These settings are saved in the Say I plan (transitions 3 and 4), so those need
+no flags. The flags are for trying something else on a saved transition, or his
+setting on a combo 1 transition that does not have it yet. On any ordinary blend,
+`--combo1` plays it as combo 1 with his setting. Forgot them? They are the last
 lines of `.venv/bin/python -m hands.audition_transition --help`.
 
 Every count below is beats back from the moment deck 1 is gone; its fade is
@@ -56,17 +56,51 @@ the last 16.
 Numbers, silent runs and limits:
 [2026-12-24 evening request](requirements/requests/2026-12-24-combo1-echo-while-held.md).
 
+## To try: the old voice over the new beat (2026-12-25, not heard yet)
+
+From two TikTok clips Ernest sent. The new song comes in under the old one, the
+old drums, bass and music leave, the old voice rides the new beat for a few bars,
+then it goes out through the Echo of combo 1. An audition only: no plan changes.
+
+```sh
+.venv/bin/python -m hands.audition_transition --plan hip-hop-anthology-vol-01 \
+  --transition 143 --voice-lead-beats 32 --start-beat 275
+```
+
+AZ feat. SWV, Hey AZ → A Tribe Called Quest, The Pressure. The first time, the old
+song is separated into voice, drums, bass and music (about a minute, once per song).
+
+| Turn this | To change | Range | Starts at |
+|---|---|---|---|
+| `--voice-lead-beats` | how long the voice stays after its band is gone | 8 to 32 | 32 above |
+| `--band-fade-beats` | how gently the old drums, bass and music leave | 4 to 16 | 8 |
+| `--start-beat` | on which beat of the old song the new one comes in (whole bars; it names the nearest that keep the backbeat) | | 275 above |
+| `--fx-lead-beats` | when the Echo comes on; 16 keeps the words dry until the voice starts to fade | 4 to 48 | 24 |
+| `--fx-wet`, `--fx-feedback` | how loud the Echo on the voice is, how long it repeats | 0 to .75, 0 to .65 | .75, .60 |
+
+- This pair and the second one below ran from start to finish on the decks,
+  silently: every part, fader and the Echo moved on its beat, and the two songs
+  stayed locked. How it sounds is open.
+- Any ordinary blend can be tried this way. `--combo1` alone plays it as combo 1
+  with Ernest's setting and no voice part.
+- Pick the pair by key first, then tempo, then the backbeat; the new song needs a
+  stretch without a voice of its own. A second pair to try: 167 with
+  `--voice-lead-beats 16 --start-beat 276`.
+- Rules and limits:
+  [2026-12-25 request](requirements/requests/2026-12-25-voice-over-the-next-beat.md).
+
 ## 2026-12-24 — Combo 1 on five anthology transitions (heard, all liked)
 
-At Ernest's word combo 1 is now inside five blends of
-`hip-hop-anthology-vol-01`, all switches between two versions of one song:
+**No longer in the mix.** Each joined two versions of one song, Ernest took the
+duplicates out, and the anthology built that night from 224 songs holds no combo.
+The numbers below belong to the version before it, kept in the workspace's
+`Data/claw-dj-backups/hip-hop-anthology-vol-01-with-combos-2026-12-24-evening/`.
+
+At Ernest's word combo 1 was put inside five blends of
+`hip-hop-anthology-vol-01`:
 36 (Right Back At You → Freestyle), 52 (Life's A Bitch → Arsenal Mix),
 53 (Arsenal Mix → Remix), 68 (Crush On You → the Lil Doug version) and
 99 (About Me → About Me (Original)).
-
-```sh
-.venv/bin/python -m hands.audition_transition --plan hip-hop-anthology-vol-01 --transition 36
-```
 
 - **Re-timed the same night to his setting** (cheat sheet above). They start
   on beats 383, 264, 209, 352 and 288 of the outgoing song; each keeps its
@@ -84,14 +118,13 @@ At Ernest's word combo 1 is now inside five blends of
 - A handoff gets eight beats to prepare (it was two). His first try of 36
   stopped with "source-clock fade anchor already missed": the last checks take
   about 1.1 s, longer when the songs must come from the drive.
-- All five join two versions of one song. A mix without duplicates has no place
-  for them; use the setting on another pair.
+- To use the setting on another pair, try it with `--combo1` first.
 - `python -m brain.backbeat_check --plan <slug>` now checks these blends too.
 - A mix or audition started within about two seconds of another song used to
   lose its combos, because Mixxx was still showing that song's name in its
   window title. Fixed 2026-12-24.
 
-Pressing Build on that plan still loses hand edits, these included. Why each
+Pressing Build on a plan loses hand edits, combos included. Why each
 start beat, and what was measured:
 [2026-12-24 night request](requirements/requests/2026-12-24-combo1-ernest-pick-in-the-plans.md).
 How a long set carries a combo, and the two failures that were forced:
