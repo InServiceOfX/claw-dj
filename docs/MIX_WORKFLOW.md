@@ -1,7 +1,8 @@
 # First build, then refine the same mix
 
-For a first pass, finalize the songs, run Analyze & enrich if any BPM is missing,
-choose a mix feel and an available DJ brain, and press **Build mix plan**.
+For a first pass, finalize the songs, add the new DJ notes shown under **1 ·
+Curate set** (or run `python -m brain.shared_notes add`), run Analyze & enrich if
+any BPM is missing, choose a mix feel and an available DJ brain, and press **Build mix plan**.
 Direction is optional. With a provider selected, even a two-song set receives
 an order review using the chosen feel and effective DJ notes. The model may
 keep the optimizer's order; unsafe proposals or provider errors retain it with
@@ -10,6 +11,13 @@ an explanation. Optimizer-only works without a model.
 The plan uses the established source exclusions, verse/phrase decisions,
 backbeat matching, tempo/key compatibility, stem layering and gentle fades.
 DJ showcase additionally asks the model for validated transition moves.
+Build ends with a second, independent snare read of the finished plan: it moves
+blends it hears one beat apart, and marks the ones it cannot call "check by ear".
+Songs added since the last measurement need
+`uv run --with beat-this --with soundfile python -m brain.downbeat_frames --plan <slug>`
+first; Build says how many are missing.
+A new Build replaces changes made by hand in a built mix. DJ notes, bunches and
+saved transition edits come back; a hand-placed effect handoff does not.
 Existing approved measured recipes are consumed automatically; measurements
 and approvals for arbitrary songs are not invented during Build. See
 [measured advanced moves](ADVANCED_GENERIC_BUILDER.md). Review candidate order,
@@ -20,8 +28,8 @@ A dry run checks execution, not how pleasant the result sounds.
 
 Give Codex, Claude Code, Grok Build, Hermes or another agent this direction:
 
-> Read AGENTS.md and docs/MIX_WORKFLOW.md. Inspect the current named mix and all
-> effective DJ notes. Refine this same plan in place, preserve approved sections
+> Read AGENTS.md and docs/MIX_WORKFLOW.md. Pick up the new notes in dj_notes/.
+> Inspect the current named mix and all effective DJ notes. Refine this same plan in place, preserve approved sections
 > and source restrictions, and describe the changes for review. Use revision
 > checks. Do not start playback. Audition uncertain musical choices in a small
 > flagged live experiment before integrating them into the whole arrangement.
@@ -31,6 +39,7 @@ Run from the repository root using the project's Python environment. Read first:
 ```sh
 python -m brain.plan_cli show --json
 python -m brain.plan_cli status --json
+python -m brain.shared_notes status --plan <slug>
 ```
 
 `show` returns the active slug, revision, track notes, segments, constraints and

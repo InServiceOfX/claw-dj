@@ -95,6 +95,19 @@ generated library and playlist data stays under gitignored `brain/data/`. See
 [`docs/RNB_HITS_RESEARCH.md`](docs/RNB_HITS_RESEARCH.md) for the source-linked
 artist-by-artist choices and local match results.
 
+## DJ notes
+
+[`dj_notes/`](dj_notes/README.md) holds what was heard by ear: where a song
+really starts, what must never play, which verse to play in full, which songs
+belong together. The notes are versioned here, so every computer and every
+agent gets them. One command, or one button in the editor, adds the ones for
+the songs you have, and the next Build follows them:
+
+```bash
+uv run python -m brain.shared_notes status
+uv run python -m brain.shared_notes add
+```
+
 ## Setup
 
 See [docs/HANDOFF.md](docs/HANDOFF.md#environment-setup-on-a-new-machine)

@@ -2,7 +2,8 @@
 
 Received: 2026-12-24. Action: add (plan edit, plus what a six-hour set needs
 before it can carry FX handoffs). Status: the plan is edited and every piece
-was run silently on the decks; **nobody has heard any of the five**. Branch
+was run silently on the decks. **Ernest heard all five that evening, with the
+later timing, and likes them.** Branch
 `feat/anthology-combo1`, merged to `master` the same day at Ernest's word.
 **The timing in the table below was replaced that night** by the setting he
 tuned on the Say I pair: `2026-12-24-combo1-ernest-pick-in-the-plans.md`. The

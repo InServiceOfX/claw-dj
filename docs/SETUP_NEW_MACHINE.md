@@ -22,7 +22,9 @@ translating.
 >   scanning. Otherwise every `track_id` changes, and all the bpm/key, lyrics,
 >   chroma, phrases, beat-phase rows and — worst — every hand-verified
 >   `dj_notes` annotation is orphaned. Renaming the volume is a one-line fix;
->   recreating those annotations is not.
+>   recreating those annotations is not. The notes kept in git (`dj_notes/`)
+>   survive this: `python -m brain.shared_notes add` finds the songs again by
+>   artist, title and length.
 > - **Watch for a name collision.** macOS appends a suffix (`USB322FD 1`) when
 >   another volume of the same name is already mounted — e.g. a backup clone.
 >   Scanning under that path would index a second copy of everything.
@@ -199,6 +201,17 @@ This MERGES the stick's snapshot into whatever local state exists:
 
 Running it twice changes nothing the second time.
 
+Then add the DJ notes that came with the repository:
+
+```sh
+uv run python -m brain.shared_notes status   # what is new for the music here
+uv run python -m brain.shared_notes add
+```
+
+It never touches what somebody typed. Notes typed only in the library do not
+reach git by themselves; `uv run python -m brain.shared_notes save` writes them
+to `dj_notes/from-library.toml`, ready to commit.
+
 ## Step 4 — scan for anything the snapshot doesn't cover
 
 ```sh
@@ -292,7 +305,8 @@ a printed dj_notes conflict list you resolve by hand.
 ## What does NOT travel via the stick
 
 - `brain/data/playlist.json` / finalized selections (per-machine working
-  state; commit-worthy decisions live in dj_notes instead, which do travel)
+  state; commit-worthy decisions live in DJ notes instead, which travel with
+  the stick's library and, once they are in `dj_notes/`, with git)
 - `mix_plan.json` (regenerate with `brain.build_mix_plan` — seconds)
 - Mixxx's own `mixxxdb.sqlite` (each machine's Mixxx analyzes
   independently; claw-dj's index carries the bpm/key results that matter)

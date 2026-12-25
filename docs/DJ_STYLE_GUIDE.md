@@ -97,27 +97,13 @@ grammars with hard, machine-enforced rules live separately under
   authorize a disruptive new-song transition midway through a verse. See
   `user_stories/story__when_i_highlight_vocals_in_a_full_mix_i_keep_an_instrumental_underneath.md`
   and `docs/FULL_MIX_INSTRUMENTAL_LAYERING.md`.
-- **Ja Rule — Who Shot Ya, Shady Records V.S. The World (Vol. 3): entry
-  instruction (Ernest, 2026-09-21).** Skip source 0:00–0:10 entirely, including
-  incoming blends and pre-roll. Start at 0:10 or later. His verse starts around
-  0:50, leaving source 0:10–0:50 available for a long, gradual incoming blend;
-  this is an opportunity, not an exact 40-second overlap requirement. Preserve
-  the separate mandatory middle skip at 3:29–3:47. Global and plan notes use
-  `cue_seconds=10; trust_cue_seconds`; a saved note alone does not update an
-  already rendered master or establish runtime source-start enforcement.
-- **DMX — Who Shot Ya (Freestyle), The Early Years (Bootleg): soft outro
-  observation (Ernest, 2026-09-21).** By source **2:12 (132 seconds)**, the
-  song's interesting section is essentially finished. One can begin blending
-  into the next track around there, slowly if useful. This is advisory musical
-  judgment, not a mandatory cutoff or excluded region; later audio remains
-  allowed. Keep this observation in that recording's global DJ notes and in
-  applicable plan notes. Choose the exact handoff to preserve the backbeat.
-- **The_Notorious_BIG — Who_Shot_Ya (Club Mix), Promo VLS: first-verse
-  observation (Ernest, 2026-09-21).** Biggie's first verse starts at source
-  **0:43 (43 seconds)**. A blend may come in on a later part of the intro,
-  before that verse, rather than from 0:00. This is advisory. Audio before
-  0:43 remains allowed. Preserve `observed_first_verse_start_seconds=43` in
-  the global DJ note. The recording's mandatory skit skip is unchanged.
+- **What is known about one recording is in `dj_notes/`.** Where the song
+  really starts, what never plays, which verse to play in full, what belongs
+  beside it: read the note before choosing a cue, a ride or an exit. The
+  recordings of Who Shot Ya each have their own times
+  (`dj_notes/who-shot-ya.toml`), so identify the recording first. When Ernest
+  says what he heard in a song, write it there the same session
+  (`AGENTS.md`, "DJ notes").
 - **Never blend mid-verse.** Respect the start and stop of a rap or sung
   verse. `phrase_body` hunts energy past ~30s, which in hip-hop is usually
   *inside* the first verse (On Fire 41.35 “Running your bitch…”, Gunz
@@ -331,7 +317,7 @@ that energy is lost.
   survive being sped up. It's a handful of songs, and which ones is an ear
   call. Never invent a global rule (`allow up to +N%`), a profile setting,
   or a computed heuristic for it — record the decision in that one track's
-  dj_notes and nowhere else.
+  DJ note (`dj_notes/`) and nowhere else.
 - **The blend tempo is not automatically the right hold.** How hot a track
   rode during an overlap is whatever the outgoing deck happened to be at.
   Ask what the track should sit at, not what it got dragged to. Observed

@@ -33,7 +33,8 @@ live.
 
 `brain/data/` (scanned crate, demo subsets, `.m3u` files) is gitignored on
 purpose. Some files are derived from a personal media library; others contain
-human DJ notes and plan edits that are not recoverable by scanning. A fresh
-clone or worktree does not include them. Follow `docs/SETUP_NEW_MACHINE.md`
-for data transfer/reconstruction, preserve existing annotations, and read the
-latest `PROGRESS.md` summary for required song timings.
+human DJ notes and plan edits that are not recoverable by scanning. What Ernest
+hears in a song therefore belongs in `dj_notes/`, which git keeps (`AGENTS.md`,
+"DJ notes"). A fresh clone or worktree does not include `brain/data/`. Follow
+`docs/SETUP_NEW_MACHINE.md` for data transfer/reconstruction, preserve existing
+annotations, and read the latest `PROGRESS.md` summary for required song timings.

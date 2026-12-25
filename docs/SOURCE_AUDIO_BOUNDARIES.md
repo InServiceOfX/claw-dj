@@ -57,6 +57,25 @@ First use: The Notorious B.I.G. "Warning" (Ready To Die, The Remaster, track
 2:50.6, "hold on, I hear somebody coming" ends at 2:52.2, the skit starts at
 about 2:52.4.
 
+## The start limit: `mandatory_start_seconds`
+
+`mandatory_start_seconds=N` says nothing before source time N ever plays: a
+monologue, a skit, a DJ rewind. It holds in every mix, also over a cue the mix
+chose itself. The planner brings the song in on the first beat at or after N.
+Like `exit_before_seconds` it is planning only: the original file is loaded and
+nothing is cut.
+
+For example, 2026-12-24: Jay-Z "Can't Knock The Hustle", 0:42.9 ("ALL the
+monologue before, PLEASE remove, please don't play at all. For us the song
+starts at 0:42").
+
+## Where the limits are written down
+
+In `dj_notes/`, as `never_before`, `never_after` and `skip` with
+`strength = "must"`. `python -m brain.shared_notes add` puts them on the
+matching recording in any library, on any drive, so a limit no longer depends
+on one computer. Another recording with the same title is left alone.
+
 ## Human recording knowledge, 2026-09-20
 
 - Recording: **50 Cent — WHO SHOT YA**, **24 Shots** (2003), track **06**.
@@ -69,7 +88,5 @@ about 2:52.4.
 - The Astra correction uses source end 91.95 seconds, trimmed before rate
   conversion, and shifts subsequent entries by 24 beats at 91.68 BPM.
 
-Library notes live in local, ignored collection data. This versioned record
-and AGENTS.md preserve the accepted intent across harnesses and setups;
-reapply the directive to the matching recording when importing a collection.
+The note itself is in `dj_notes/who-shot-ya.toml` since 2026-12-24.
 Do not apply the cutoff to other recordings solely because the title matches.

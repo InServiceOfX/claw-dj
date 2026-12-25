@@ -68,7 +68,7 @@ date = 2026-12-24
 | `never_after` | The same, as a limit. |
 | `skip = ["3:23.5", "3:44.5"]` | Jumps over this part. |
 | `play_through = ["2:47.2", "3:26.2"]` | Stays on the song until this part is over. |
-| `settings` | Other planner settings, as in `docs/DJ_STYLE_GUIDE.md`. Rarely needed. |
+| `settings` | Other planner settings, listed in `brain/mix_directives.py`. Rarely needed. |
 | `measured` | What a measurement added to what was heard. For readers only. |
 
 - `words` come first: say it the way you would to another DJ, close to what was

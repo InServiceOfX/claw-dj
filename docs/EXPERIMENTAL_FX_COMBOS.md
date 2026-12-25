@@ -34,9 +34,13 @@ the last 16.
 | `--fx-feedback` | how long the repeats last | 0 to .65 | **.60** |
 | `--fx-filter-rise-beats` | how slowly deck 1's bass is taken away | 1 to 64, not above `--fx-lead-beats` | 4 (left alone) |
 
-- He heard it on one pair, two instrumentals. Start from these numbers for any
-  combo 1 blend and change one only for a reason the records give: a song that
-  fades out on its own, a verse, a quiet passage.
+- Heard and liked on six pairs: Say I 3, where he tuned it, and all five in the
+  anthology ("even where it's not perfect, it's fine, largely because the
+  backbeat matching is great", 2026-12-24). So the backbeat comes first: check
+  the pair with `brain.backbeat_check` before the Echo.
+- Start from these numbers for any combo 1 blend and change one only for a
+  reason the records give: a song that fades out on its own, a verse, a quiet
+  passage.
 - Not liked, same pair, same evening: deck 2 up with the Echo only in the last
   8 beats of deck 1's fade (`--incoming-lead-beats 16` or `24` alone). Mixxx
   feeds a deck's Echo from behind its channel fader, so there it is buried.
@@ -52,7 +56,7 @@ the last 16.
 Numbers, silent runs and limits:
 [2026-12-24 evening request](requirements/requests/2026-12-24-combo1-echo-while-held.md).
 
-## 2026-12-24 — Combo 1 on five anthology transitions (unheard)
+## 2026-12-24 — Combo 1 on five anthology transitions (heard, all liked)
 
 At Ernest's word combo 1 is now inside five blends of
 `hip-hop-anthology-vol-01`, all switches between two versions of one song:
@@ -77,6 +81,11 @@ At Ernest's word combo 1 is now inside five blends of
   blend on its planned beat, and a combo problem at start-up only prints a
   warning. An audition still stops on a failure.
 - A run may now hold twelve handoffs (it was two).
+- A handoff gets eight beats to prepare (it was two). His first try of 36
+  stopped with "source-clock fade anchor already missed": the last checks take
+  about 1.1 s, longer when the songs must come from the drive.
+- All five join two versions of one song. A mix without duplicates has no place
+  for them; use the setting on another pair.
 - `python -m brain.backbeat_check --plan <slug>` now checks these blends too.
 - A mix or audition started within about two seconds of another song used to
   lose its combos, because Mixxx was still showing that song's name in its

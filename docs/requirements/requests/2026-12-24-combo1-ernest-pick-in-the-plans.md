@@ -4,8 +4,11 @@ Received: 2026-12-24, night. Action: record a verdict, edit two built plans,
 fix one fault found on the way. Affected accepted intent:
 `2026-12-24-combo1-echo-while-held.md` (the settings) and
 `2026-12-24-anthology-combo1-five-transitions.md` (the five transitions).
-Status: done on branch `feat/combo1-ernest-pick`, local, not merged. **Heard by
-Ernest: Say I transition 3 only.** Everything else below was run silently.
+Status: done on branch `feat/combo1-ernest-pick`, local, not merged. **Verdict,
+the same evening: he heard the five anthology transitions and likes them all**
+("even where it's not perfect, it's fine, largely because the backbeat matching
+is great"). Say I 3 he had approved before. Say I 4 and the call-out's new place
+are still unheard.
 
 ## Original intent (exact)
 
@@ -74,7 +77,7 @@ the original blends with one warning line, an audition stopped. The check now
 accepts both titles. Seen in a silent run, reproduced on purpose, and gone
 with the fix under the same conditions.
 
-## Evidence (silent; nobody listened)
+## Evidence (silent; made before he listened)
 
 Mixxx's main level was at 0 for every run and is back at normal. Files:
 `Data/claw-dj-reviews/combo1-ernest-pick-2026-12-24/`.
@@ -108,7 +111,7 @@ in its first four bars (dB; it ranks settings, it is not a measurement):
 
 ## Limits and what is not claimed
 
-- No listening verdict for the five, for Say I 4, or for the call-out's place.
+- No listening verdict for Say I 4 or for the call-out's place.
 - He tuned the setting on two instrumentals. The anthology pairs have voices.
   In 53 and 99 the old song's last hook plays over the new one's intro, and
   53's intro has talking in it.

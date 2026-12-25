@@ -22,12 +22,17 @@ Worktree `../claw-dj-dj-notes`, branch `feat/versioned-dj-notes`, stacked on
 - **His real plan is untouched and not rebuilt.** He is removing duplicates in
   the GUI. Build drops hand edits; the five echo transitions each join two
   versions of one song, so they go when the duplicates go.
-- **Left:** prompts, `architecture.json`, request doc with his exact words, user
-  story, `docs/DJ_STYLE_GUIDE.md`, `docs/MIX_WORKFLOW.md`,
-  `docs/SETUP_NEW_MACHINE.md`, `docs/EXPERIMENTAL_FX_COMBOS.md` (verdict).
-  The Look Of Love must be added to the plan before it can sit by Can I Live.
-  212 test bunches sit in his live library from an old test leak (fixed);
-  deleting them needs his word.
+- **Written down.** His exact words and the evidence:
+  `docs/requirements/requests/2026-12-24-versioned-dj-notes.md`. The rule for
+  corrections in a Build: `docs/requirements/backbeat-start-safety.md`, SR1-SR7.
+  Prompts, `architecture.json`, a user story and the guides are up to date; no
+  PDD apply, sync or certification was run.
+- **Open, his to decide.** The Look Of Love must be added to the plan before it
+  can sit by Can I Live. 212 test bunches sit in his live library from an old
+  test leak (fixed); deleting them needs his word.
+- **Next.** Merge, restart the editor, take the duplicates out, add new notes,
+  Build with "Mix to listen", then listen to the blends marked "check by ear".
+  Not possible yet: lifting vocals and treble for one passage, repeating a line.
 
 ## 2026-12-24 night — Ernest's combo 1 setting is in both plans (one pair heard)
 
@@ -270,8 +275,8 @@ Not pushed by the agent. **Nothing here was heard.** Mixxx was used silently
   one half a beat out (129), 17 unknown. These are the ones to audition.
 - **R&B finding.** Many slow jams are gridded at twice their tempo (60 BPM at
   120). The planner's odd/even snare question does not apply to them; that is
-  most of what it got wrong on vol. 2. The lattice read handles it. Build does
-  not use the lattice yet.
+  most of what it got wrong on vol. 2. The lattice read handles it. Build uses
+  it since 2026-12-24.
 - **Combos.** A failed FX handoff no longer ends a full mix (`--combo-failure`,
   default `continue`; an audition still stops). A censor fill is padded to a
   whole bar (it was three beats, an odd count). **Combo 1 cannot run on the
