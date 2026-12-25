@@ -1,0 +1,148 @@
+# Who Shot Ya and the songs that answer it. Ernest found these by ear between
+# 2026-08-31 and 2026-09-21. They lived only in one library database and were
+# lost when the music moved to another drive; docs/ still had them.
+
+[[song]]
+artist = "The Notorious B.I.G."
+title = "Who Shot Ya"
+also = ["Who Shot Ya? (Club Mix)", "Who Shot Ya? (Radio Edit)"]
+album = "Ready To Die (The Remaster)"
+length = "5:19.4"
+
+[[song.note]]
+words = "Never play the interlude in the middle, the scene after the last verse; jump over it to where the hook comes back, or blend into the next song before it."
+strength = "must"
+skip = ["3:23.5", "3:44.5"]
+by = "Ernest"
+date = 2026-08-31
+
+[[song.copy]]
+album = "Greatest Hits"
+length = "5:16.6"
+shift = -0.05
+
+[[song.copy]]
+album = "Big Poppa Remix (Maxi Single), Club Mix"
+length = "5:23.2"
+shift = 0.16
+
+[[song.copy]]
+album = "Big Poppa Remix (Maxi Single), Radio Edit"
+length = "5:22.7"
+shift = 0.16
+
+[[song]]
+artist = "The Notorious B.I.G."
+title = "Who Shot Ya"
+album = "Born Again"
+length = "3:48.1"
+
+[[song.note]]
+words = "The same cut as on Ready To Die, but this file ends right after the interlude, so blend into the next song before it."
+strength = "must"
+never_after = "3:23.6"
+measured = "Runs 0.14 seconds behind the Ready To Die file and stops at 3:48."
+by = "Ernest"
+date = 2026-08-31
+
+[[song]]
+artist = "The_Notorious_BIG"
+title = "Who_Shot_Ya (Club Mix)"
+album = "Who_Shot_Ya VLS"
+length = "5:04.9"
+
+[[song.note]]
+words = "Skip the interlude: leave on the empty beat at 3:17, before it starts, and come back at 3:43.7. The shots after 3:36 are fine to play."
+strength = "must"
+skip = ["3:17", "3:43.7"]
+by = "Ernest"
+date = 2026-09-20
+
+[[song.note]]
+words = "Biggie's first verse starts at 0:43. A blend may come in on a later part of the intro, before that verse, rather than from 0:00."
+strength = "maybe"
+settings = "observed_first_verse_start_seconds=43"
+by = "Ernest"
+date = 2026-09-21
+
+[[song]]
+artist = "50 Cent"
+title = "WHO SHOT YA"
+album = "24 Shots"
+length = "1:51.4"
+
+[[song.note]]
+words = "Never play anything from 1:32 on, not even under another song. The beat changes abruptly there, as if two tracks were spliced badly. Finish the blend out before 1:32."
+strength = "must"
+never_after = "1:32"
+settings = "mandatory_end_seconds=92"
+by = "Ernest"
+date = 2026-09-20
+
+[[song]]
+artist = "Jadakiss"
+title = "Who Shot Ya"
+album = "The Champ Is Here Pt. 3"
+length = "3:03.8"
+
+[[song.note]]
+words = "Start and blend in at 0:32 or later, after the DJ rewind, with nothing before it."
+strength = "must"
+start = "0:32"
+never_before = "0:32"
+by = "Ernest"
+date = 2026-09-20
+
+[[song.note]]
+words = "The final verse ends at 2:29 and a full DJ rewind comes at about 2:39; it sounds like a splice. Better to blend out at 2:29 to 2:30 and be out before the rewind. Later audio is allowed."
+leave_by = "2:39"
+settings = "observed_final_verse_end_seconds=149; observed_rewind_seconds=159; recommended_blend_out_seconds=150"
+by = "Ernest"
+date = 2026-09-21
+
+[[song]]
+artist = "K-Dot"
+title = "Who Shot Ya (Freestyle)"
+album = "Training Day"
+length = "2:49.3"
+
+[[song.note]]
+words = "The final verse ends at 2:31. Blending out from there is a good choice, not a rule."
+strength = "maybe"
+settings = "observed_final_verse_end_seconds=151"
+by = "Ernest"
+date = 2026-09-21
+
+[[song]]
+artist = "Ja Rule"
+title = "Who Shot Ya"
+album = "Shady Records V.S. The World (Vol. 3)"
+length = "4:17.6"
+
+[[song.note]]
+words = "Skip 0:00 to 0:10 entirely, also in a blend. The verse starts around 0:50, so 0:10 to 0:50 is there for a long, gradual blend in."
+strength = "must"
+start = "0:10.79"
+never_before = "0:10"
+by = "Ernest"
+date = 2026-09-21
+
+[[song.note]]
+words = "Skip 3:29 to 3:47. The shots from 3:47 on are allowed."
+strength = "must"
+skip = ["3:29", "3:47"]
+by = "Ernest"
+date = 2026-09-20
+
+[[song]]
+artist = "DMX"
+title = "Who Shot Ya (Freestyle)"
+album = "The Early Years (Bootleg)"
+length = "2:39.2"
+
+[[song.note]]
+words = "By 2:12 the interesting part is over, so start blending into the next song around there, slowly if that helps. Later audio is allowed."
+strength = "maybe"
+settings = "recommended_blend_out_seconds=132"
+by = "Ernest"
+date = 2026-09-21

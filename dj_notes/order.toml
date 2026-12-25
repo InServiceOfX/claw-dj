@@ -1,0 +1,98 @@
+# Which songs belong together, and which belong in one part of a mix.
+# They count in every mix that has the songs, on any album or pressing.
+
+[[order]]
+songs = [
+  { artist = "DeBarge", title = "I Like It" },
+  { artist = "LL Cool J", title = "Make It Hot" },
+  { artist = "Warren G", title = "I Want It All feat. Mack 10" },
+]
+together = "any order"
+words = "They use the same beat, so play them together."
+by = "Ernest"
+date = 2026-12-24
+
+[[order]]
+songs = [
+  { artist = "Raekwon", title = "Verbal Intercourse (feat. Nas & Ghostface Killah)", also = ["Verbal Intercours"] },
+  { artist = "DJ Premier", title = "Shyne - The Gang (Feat. Foxy Brown)" },
+]
+together = "any order"
+words = "Play these two together, either way round; maybe The Gang after."
+by = "Ernest"
+date = 2026-12-24
+
+[[order]]
+songs = [
+  { artist = "Dr. Dre", title = "Deep Cover (feat. Snoop Doggy Dogg)" },
+  { artist = "Big Pun", title = "Twinz (Deep Cover 98) feat. Fat Joe" },
+]
+together = "this order"
+words = "Pair them, with Deep Cover before Twinz most of the time."
+by = "Ernest"
+date = 2026-12-24
+
+[[order]]
+songs = [
+  { artist = "Isaac Hayes", title = "The Look Of Love" },
+  { artist = "Jay-Z", title = "Can I Live" },
+]
+together = "any order"
+words = "Play The Look Of Love next to Can I Live."
+by = "Ernest"
+date = 2026-12-24
+
+[[order]]
+songs = [
+  { artist = "Kool G Rap", title = "Take 'Em To War (Feat. B1 & MF Grimm)" },
+  { artist = "Lloyd Banks", title = "Take 'Em To War (Feat. Tony Yayo)" },
+]
+together = "any order"
+words = "Pair these two together."
+by = "Ernest"
+date = 2026-12-24
+
+[[order]]
+songs = [{ artist = "Jay-Z", title = "Regrets" }]
+place = "near the end"
+words = "Play it towards the end of the mix."
+by = "Ernest"
+date = 2026-12-24
+
+[[order]]
+songs = [{ artist = "Raekwon", title = "Heaven & Hell (feat. Ghostface Killah)" }]
+place = "near the end"
+only_in = ["hip-hop-anthology-vol-01"]
+words = "In this mix, play it more toward the end."
+by = "Ernest"
+date = 2026-12-23
+
+[[order]]
+songs = [
+  { artist = "Nas", title = "Album Intro", album = "It Was Written" },
+  { artist = "Nas", title = "The Message" },
+]
+together = "this order"
+words = "The Message comes right after the Album Intro, as on It Was Written."
+by = "Ernest"
+date = 2026-11-29
+
+[[order]]
+songs = [
+  { artist = "Jodeci", title = "Love U 4 Life" },
+  { artist = "112", title = "112 Intro" },
+]
+together = "this order"
+words = "Whenever both songs are in a mix, this pairing is welcome. Jodeci end a cappella and 112 open singing, so a long crossfade sounds beautiful."
+by = "Ernest"
+date = 2026-10-15
+
+[[order]]
+songs = [
+  { artist = "Jodeci", title = "Good Luv" },
+  { artist = "Toni Braxton", title = "Another Sad Love Song" },
+]
+together = "this order"
+words = "Whenever both songs are in a mix, this pairing is welcome. Superb backbeat matching, even though the snares are different types."
+by = "Ernest"
+date = 2026-10-17

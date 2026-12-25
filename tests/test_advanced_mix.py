@@ -158,13 +158,14 @@ class AdvancedMixTest(TestCase):
     def test_plan_aware_build_compiles_rebuilds_and_tracks_recipe_changes(self):
         from brain.plan_mix_build import build
         from brain.plan_paths import _paths
+        from brain.plan_types import OrderConstraints
         from types import SimpleNamespace
         paths = _paths(self.root)
         paths.plan_json.write_text(json.dumps({'plan_id':'synthetic-id'}))
         paths.playlist.write_text(json.dumps(self.tracks))
         (self.root/'advanced_mix.json').write_text(json.dumps(self.recipe))
         notes = [SimpleNamespace(track_id=t['track_id'],note=t['dj_notes']) for t in self.tracks]
-        with patch('brain.plan_paths.resolve',return_value=paths), patch('brain.plan_notes.get_effective',return_value=notes), patch('brain.order_constraints.from_activations',return_value=SimpleNamespace(groups=[])), patch('brain.plan_mix_build.compose_mix_plan',return_value=self.plan):
+        with patch('brain.plan_paths.resolve',return_value=paths), patch('brain.plan_notes.get_effective',return_value=notes), patch('brain.order_constraints.from_activations',return_value=OrderConstraints()), patch('brain.shared_notes.added_orders',return_value=[]), patch('brain.plan_mix_build.compose_mix_plan',return_value=self.plan):
             first = build('synthetic')
             second = build('synthetic')
         self.assertEqual(first['performance'],second['performance'])

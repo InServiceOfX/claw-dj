@@ -214,6 +214,7 @@ html[data-ui-theme="adventure"] .key { font-family: var(--pixel-display); font-s
 html[data-ui-theme="adventure"] .finalized-row { grid-template-columns: 28px minmax(0, 1fr) 70px 52px; font-size: 14px; border-bottom: 2px solid var(--row-line); }
 html[data-ui-theme="adventure"] .finalized-head { border-bottom: 2px solid var(--line); }
 html[data-ui-theme="adventure"] .pick { border-bottom: 2px solid var(--row-line); }
+html[data-ui-theme="adventure"] .dj-note { border-bottom: 2px solid var(--row-line); }
 html[data-ui-theme="adventure"] .pick .already { font-size: 13px; }
 html[data-ui-theme="adventure"] .preview-btn {
   min-height: 28px;

@@ -70,6 +70,10 @@ keys must match exactly):
   exit_before_seconds=<number>  an ending skit (or other tail the DJ never wants heard) starts here:
                              the ride and the whole fade into the next song finish before it. The
                              original file still plays. File time.
+  mandatory_start_seconds=<number>  nothing before this ever plays (a monologue, a skit, a DJ rewind).
+                             Holds in every mix, also over a mix's own cue. File time.
+  play_through_from_seconds=<number>  start of a passage to play in full (a favorite verse)
+  play_through_to_seconds=<number>    its end: the blend into the next song starts after it. File times.
   skip_handoff               bare flag with skip_from/skip_to: perform the skip as a same-song handoff
                              (a second copy on the free deck takes over with a short blend that ends at
                              skip_from; the copy starts at skip_to) instead of an audible beat jump. Choose

@@ -34,6 +34,11 @@ def list_active(slug: str) -> list[dict]:
     return [dict(item) for item in _records(slug) if item.get("enabled", True)]
 
 
+def disabled_ids(slug: str) -> set[str]:
+    """What was switched off for this mix: bunches, and order notes by their key."""
+    return {str(item["bunch_id"]) for item in _records(slug) if not item.get("enabled", True)}
+
+
 def check_disjoint(slug: str, bunch_id) -> Conflict | None:
     wanted = set(bunch_store.get(bunch_id).track_ids)
     for item in list_active(slug):
@@ -84,6 +89,17 @@ def deactivate(slug, bunch_id, *, base_rev) -> dict:
     after = write_checked(paths.bunches, {"version": 1, "activated": records}, base_rev)
     plan_journal.append(slug, "agent", "deactivate_bunch", {"bunch_id": str(bunch_id)}, before, after)
     return dict(record)
+
+
+def set_order_note(slug: str, key: str, enabled: bool, *, actor: str = "gui") -> None:
+    """Follow an order note from `dj_notes/` in this mix, or do not. Only "do not" is recorded."""
+    paths = plan_paths.resolve(slug)
+    before = file_rev(paths.bunches)
+    records = [item for item in _records(slug) if str(item["bunch_id"]) != key]
+    if not enabled:
+        records.append({"bunch_id": key, "enabled": False, "activated_at": time.time()})
+    after = write_checked(paths.bunches, {"version": 1, "activated": records}, before)
+    plan_journal.append(slug, actor, "order_note_on" if enabled else "order_note_off", {"note": key}, before, after)
 
 
 def plans_activating(bunch_id) -> list[str]:

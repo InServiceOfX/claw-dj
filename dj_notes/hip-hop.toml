@@ -1,0 +1,236 @@
+# Hip-hop: where a song really starts, what must not play, what to play in full.
+# Times are in the song's own file. See README.md for the fields.
+
+[[song]]
+artist = "Nas"
+title = "Affirmative Action (Remix Edited Version)(feat. Foxy Brown & AZ)"
+album = "From Illmatic To Stillmatic The Remixes"
+length = "3:25.6"
+
+[[song.note]]
+words = "Everything from 0:00 to 0:19 can be skipped. Include Foxy Brown saying \"check it\" and the chords that play right at 0:19."
+start = "0:18.77"
+measured = "Count 1 is at 0:18.77 and the chords are steady from 0:18.9; a voice comes in sharply at 0:19.6."
+by = "Ernest"
+date = 2026-12-24
+
+[[song]]
+artist = "Nas"
+title = "Affirmative Action (feat. AZ, Cormega & Foxy Brown)"
+album = "It Was Written"
+length = "4:20.8"
+
+[[song.note]]
+words = "From 0:08 you can start blending in the melodic harmony, as a softer and longer blend with the song before it; that might be interesting. The guitar string starts at 0:26, so starting the blend there works as well."
+strength = "maybe"
+start = "0:07.09"
+measured = "The harmony swells in from about 0:07.8, right after count 1 at 0:07.09. For the guitar, count 1 is at 0:26.42."
+by = "Ernest"
+date = 2026-12-24
+
+[[song]]
+artist = "AZ"
+title = "Sugar Hill (Remix)"
+album = "Doe Or Die"
+length = "4:19"
+
+[[song.note]]
+words = "From 3:36 to the end there is a weird instrumental that we absolutely do not want in a mix, at all. It just does not work. It is already silent from 3:27, so blend into the next song before that."
+strength = "must"
+leave_by = "3:20"
+never_after = "3:27"
+measured = "The outro starts at 2:59. The song fades itself out from 3:12, is 9 dB down by 3:18 and 26 dB down by 3:24, so a blend that ends by 3:20 still has music in it."
+by = "Ernest"
+date = 2026-12-24
+
+[[song]]
+artist = "LL Cool J"
+title = "Imagine That"
+album = "G.O.A.T. Featuring James T. Smith: The Greatest Of All Time"
+length = "4:56.3"
+
+[[song.note]]
+words = "The song really starts at 0:03; leave out that first boom at 0:00. The percussion starts at 0:09, which is almost a better place to start blending in, matching that first bass hit."
+start = "0:09.86"
+never_before = "0:03"
+measured = "The first bass hit is count 1, at 0:09.86."
+by = "Ernest"
+date = 2026-12-24
+
+[[song]]
+artist = "LL Cool J"
+title = "Paradise (Feat. Amerie)"
+album = "All World 2"
+length = "4:35.8"
+
+[[song.note]]
+words = "2:47 to 3:26 is one of Ernest's favorite LL Cool J verses: play it. Inside it, 2:52 to 2:57 is one of his favorite rhymes. It might be worth trying to repeat it at least once more, but be delicate, judicious and careful; playing it as it is is fine too."
+play_through = ["2:47.2", "3:26.2"]
+measured = "The timed lyrics agree: the verse runs 2:47.2 to 3:26, and the rhyme is two bars, 2:52.25 to 2:57."
+by = "Ernest"
+date = 2026-12-24
+
+[[song.copy]]
+album = "10"
+length = "4:35.2"
+shift = -0.24
+
+[[song.copy]]
+album = "10"
+length = "4:35.1"
+shift = -0.29
+
+[[song]]
+artist = "The Firm"
+title = "Executive Decision"
+album = "The Album"
+length = "3:43"
+
+[[song.note]]
+words = "The percussion and the beat really start at 0:14, maybe a little before, at 0:13. Please do not mix in the instrumental harmony from 0:00 to 0:13."
+strength = "must"
+start = "0:13.54"
+never_before = "0:13.4"
+measured = "The percussion picks up at 0:13.84 and the first kick is count 1, at 0:14.84."
+by = "Ernest"
+date = 2026-12-24
+
+[[song]]
+artist = "Nas"
+title = "The Message"
+album = "It Was Written"
+length = "3:55.1"
+
+[[song.note]]
+words = "The instrumental from 0:00 is so iconic: definitely blend in from 0:00, or just start there."
+strength = "must"
+start = "0:00"
+measured = "The guitar comes in at about 0:00.5; before that there is only noise."
+by = "Ernest"
+date = 2026-12-24
+
+[[song]]
+artist = "Dr. Dre"
+title = "Deep Cover (feat. Snoop Doggy Dogg)"
+album = "Deep Cover - Soundtrack"
+length = "4:16.6"
+
+[[song.note]]
+words = "0:16 is the start of the very iconic, very famous bass line. Start blending or playing from there, and not before."
+strength = "must"
+start = "0:16.28"
+never_before = "0:16"
+measured = "The bass line starts at 0:16.56, a pickup into count 1 at 0:16.91."
+by = "Ernest"
+date = 2026-12-24
+
+[[song.copy]]
+album = "First Round Knock Out"
+length = "4:16.1"
+shift = -0.95
+
+[[song]]
+artist = "Big Pun"
+title = "Twinz (Deep Cover 98) feat. Fat Joe"
+album = "Capital Punishment"
+length = "3:48.1"
+
+[[song.note]]
+words = "Start blending from 0:00, because Big Pun's first verse, from 0:09, is iconic, famous and incredible. His alliteration from 0:25 to 0:30 is a wonderful feat: play it through. If we had the technique it would be worth repeating, and worth trying to bring up the vocals and the treble there."
+strength = "must"
+start = "0:00"
+play_through = ["0:09", "0:30"]
+by = "Ernest"
+date = 2026-12-24
+
+[[song.copy]]
+album = "The Legacy (The Best Of Big Pun)"
+length = "3:46.9"
+shift = 0.08
+
+[[song]]
+artist = "Mobb Deep"
+title = "Give Up The Goods (Just Step) (Feat. Big Noyd)"
+album = "The Infamous"
+length = "4:03.5"
+
+[[song.note]]
+words = "The beat starts at 0:06. Skip everything before it; we do not really want to play 0:00 to 0:06."
+start = "0:06.23"
+never_before = "0:06.1"
+measured = "The beat comes in at 0:06.2, on count 1."
+by = "Ernest"
+date = 2026-12-24
+
+[[song]]
+artist = "Jay-Z"
+title = "Can't Knock The Hustle (feat. Mary J. Blidge)"
+also = ["Can't Knock The Hustle (feat. Mary J. Blige)"]
+album = "Reasonable Doubt"
+length = "5:18.8"
+
+[[song.note]]
+words = "For us the song starts at 0:42: the beat starts there and that start is iconic. All the monologue before it has to go; do not play it at all."
+strength = "must"
+start = "0:42.98"
+never_before = "0:42.9"
+measured = "It is silent until 0:42.96. The beat starts on count 3 and the melody on count 1, at 0:44.25."
+by = "Ernest"
+date = 2026-12-24
+
+[[song]]
+artist = "Ghostface Killah"
+title = "Iron Maiden (Feat. Raekwon & Cappadonna)"
+album = "Ironman"
+length = "4:47.2"
+
+[[song.note]]
+words = "Not a strict rule, but try to blend from 0:53. From 0:00 to 0:53 it is only speech, a spoken dialogue that can be skipped."
+start = "0:54.15"
+measured = "The last spoken line starts at 0:50.6. The beat comes in on count 1, at 0:54.15."
+by = "Ernest"
+date = 2026-12-24
+
+[[song.copy]]
+album = "Ironman"
+length = "4:46.8"
+shift = -0.1
+
+[[song]]
+artist = "Nas"
+title = "Album Intro"
+album = "It Was Written"
+length = "2:25.5"
+
+[[song.note]]
+words = "Play this intro all the way. Its last words, \"It was written\", come at about 2:18; then go into The Message."
+by = "Ernest"
+date = 2026-11-29
+
+[[song]]
+artist = "Mobb Deep"
+title = "G.O.D. Pt. III"
+album = "Hell On Earth"
+length = "5:17.1"
+
+[[song.note]]
+words = "Do not play the first part, where it is just a skit; we almost never want to play skits. The hook starts at 1:06 and Prodigy's first verse at 1:28: let him finish it."
+strength = "must"
+start = "1:05.99"
+never_before = "1:05.9"
+by = "Ernest"
+date = 2026-08-28
+
+[[song]]
+artist = "The Notorious B.I.G."
+title = "My Downfall (featuring DMC)"
+album = "Life After Death CD2"
+length = "5:26.8"
+
+[[song.note]]
+words = "Skip the phone skit at the start. The song itself starts at 1:06.65."
+strength = "must"
+start = "1:06.65"
+never_before = "1:06.5"
+by = "Ernest"
+date = 2026-08-28

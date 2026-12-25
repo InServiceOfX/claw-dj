@@ -553,6 +553,11 @@ def track_directives(track: dict) -> dict:
         # An ending skit (or anything else at the end the DJ never wants heard):
         # the plan gets the song out before this source time. Planning only.
         "exit_before_seconds": number("exit_before_seconds"),
+        # Nothing before this source time ever plays (a monologue, a DJ rewind).
+        "mandatory_start_seconds": number("mandatory_start_seconds"),
+        # A passage to play in full: the blend out starts after it.
+        "play_through_from_seconds": number("play_through_from_seconds"),
+        "play_through_to_seconds": number("play_through_to_seconds"),
     }
 
 
@@ -821,6 +826,13 @@ def build_plan(
     events: list[dict] = []
     selected_by_id = {track["track_id"]: track for track in selected}
 
+    def song_grid(track_id: str) -> tuple[float, float] | None:
+        """(first beat, beat length) in seconds, or None without an analyzed grid."""
+        grid = beat_phase_lookup.get(track_id) or phrase_lookup.get(track_id)
+        if not grid or not grid.get("bpm") or grid.get("first_beat_seconds") is None:
+            return None
+        return usable_first_beat_seconds(grid["first_beat_seconds"]), 60.0 / float(grid["bpm"])
+
     def _remember_cue_beat_index(track_id: str, result: dict) -> dict:
         """Snap an ordinary cue to its grid and cache its absolute index.
 
@@ -838,19 +850,9 @@ def build_plan(
                 "reason": result.get("format_intro_reason"),
             }
         cue_seconds = result.get("cue_seconds")
-        phase = beat_phase_lookup.get(track_id) or phrase_lookup.get(track_id)
-        first_beat = (
-            usable_first_beat_seconds(phase.get("first_beat_seconds"))
-            if phase and phase.get("first_beat_seconds") is not None
-            else None
-        )
-        if (
-            cue_seconds is not None
-            and phase
-            and phase.get("bpm")
-            and first_beat is not None
-        ):
-            period = 60.0 / float(phase["bpm"])
+        grid = song_grid(track_id)
+        if cue_seconds is not None and grid:
+            first_beat, period = grid
             raw_index = (float(cue_seconds) - first_beat) / period
             # The analyzed grid's public beat indices start at zero.  A cue
             # near the file head can round to a hypothetical negative beat;
@@ -868,13 +870,18 @@ def build_plan(
                 # cue has no exact beat index, so automatic integer nudges
                 # must leave it alone.
                 result.pop("cue_beat_index", None)
-                result["cue_grid_offset_beats"] = round(grid_offset_beats, 3)
                 # File-head openers (What Up Gangsta at 0.00s with
                 # trust_cue_seconds) sit a few tens of ms before Mixxx's
                 # first_beat. Playback stays at 0; planning still uses
                 # beat 0 so guided format does not abort the whole set.
-                if beat_index == 0:
-                    cue_beat_index_cache[track_id] = 0
+                # A longer pickup counts too: The Message starts at 0:00, a
+                # whole beat before its first grid beat, so it starts on beat
+                # -1. Calling that beat 0 put every count after it one off.
+                nearest = round(raw_index)
+                if nearest <= 0:
+                    cue_beat_index_cache[track_id] = nearest
+                    grid_offset_beats = raw_index - nearest
+                result["cue_grid_offset_beats"] = round(grid_offset_beats, 3)
                 return result
             snapped_seconds = first_beat + beat_index * period
             if abs(grid_offset_beats) > 0.01:
@@ -1021,17 +1028,20 @@ def build_plan(
             )
         if directive["cue_seconds"] is not None:
             cue_seconds = directive["cue_seconds"]
-            beat_index = beat_index_for_seconds(
-                track,
-                cue_seconds,
-                phrase_lookup=phrase_lookup,
-                beat_phase_lookup=beat_phase_lookup,
-            )
-            if beat_index % dj_format.beats_per_bar:
+            grid = song_grid(track["track_id"])
+            if grid is None:
                 raise ValueError(
-                    f"{track['artist']} — {track['title']}: cue_seconds "
-                    f"resolves to beat index {beat_index}, not beat 1"
+                    f"{track['artist']} — {track['title']}: guided DJ format "
+                    "needs an analyzed beatgrid (run Analyze & enrich missing)"
                 )
+            # The format starts every song on beat 1. A start noted elsewhere (a
+            # pickup, a rough time) moves on to the next beat 1; one song's note
+            # must not fail the Build of a whole set.
+            beat_index = max(0, math.ceil((cue_seconds - grid[0]) / grid[1] - 0.2))
+            on_the_one = beat_index % dj_format.beats_per_bar == 0
+            if not on_the_one:
+                beat_index += -beat_index % dj_format.beats_per_bar
+                cue_seconds = grid[0] + beat_index * grid[1]
             return _remember_cue_beat_index(
                 track["track_id"],
                 {
@@ -1043,6 +1053,8 @@ def build_plan(
                     "format_intro_reason": (
                         "human cue is on beat 1 but is not annotated as a "
                         "verified 8-bar intro"
+                        if on_the_one
+                        else "human cue moved on to the next beat 1 of its grid"
                     ),
                     "dj_notes": track.get("dj_notes") or "",
                 },
@@ -1126,6 +1138,27 @@ def build_plan(
         )
 
     def cue_fields(track: dict, fallback_fraction: float, slot: int = 0) -> dict:
+        """Where this song comes in: `chosen_cue`, but never inside a part its
+        note says must not play."""
+        result = chosen_cue(track, fallback_fraction, slot)
+        limit = track_directives(track)["mandatory_start_seconds"]
+        slack = 0.02
+        if limit is None or float(result.get("cue_seconds") or 0.0) >= limit - slack:
+            return result
+        start = limit
+        if grid := song_grid(track["track_id"]):
+            beat_index = max(0, math.ceil((limit - slack - grid[0]) / grid[1]))
+            if dj_format.planner:
+                beat_index += -beat_index % dj_format.beats_per_bar
+            start = grid[0] + beat_index * grid[1]
+        return _remember_cue_beat_index(track["track_id"], {
+            "cue_seconds": round(start, 4),
+            "cue_confidence": 1.0,
+            "cue_source": "mandatory_start",
+            "dj_notes": track.get("dj_notes") or "",
+        })
+
+    def chosen_cue(track: dict, fallback_fraction: float, slot: int = 0) -> dict:
         if dj_format.planner == "hiphop_rnb_8bar":
             return (
                 strict_intro_cue(track)
@@ -1179,6 +1212,21 @@ def build_plan(
                 "cue_source": "dj_notes_landing",
                 "dj_notes": track.get("dj_notes") or "",
             })
+        passage = directive["play_through_from_seconds"]
+
+        def before_the_passage() -> dict:
+            """Come in one phrase before the passage a note asks to play in full."""
+            early = phrase_beats * 60.0 / float(track.get("bpm") or 90.0)
+            return _remember_cue_beat_index(track["track_id"], {
+                "cue_seconds": round(max(0.0, passage - early), 3),
+                "cue_confidence": 1.0,
+                "cue_source": "dj_notes_play_through",
+                "dj_notes": track.get("dj_notes") or "",
+            })
+
+        if passage is not None and not profile.ride_most_of_song:
+            # A mix of highlights plays this one, not a phrase it picks itself.
+            return before_the_passage()
         phrase = phrase_lookup.get(track["track_id"])
         if not phrase:
             duration = track.get("duration_seconds")
@@ -1256,12 +1304,58 @@ def build_plan(
             if not decision.legal:
                 cue_seconds = decision.cue_seconds
                 source = f"{source}+verse_guard_{decision.source}"
+        if passage is not None and cue_seconds > passage:
+            return before_the_passage()
         return _remember_cue_beat_index(track["track_id"], {
             "cue_seconds": cue_seconds,
             "cue_beat_index": 0 if sanitized else pick.get("beat_index"),
             "cue_confidence": 0.0 if sanitized else pick.get("confidence"),
             "cue_source": source,
         })
+
+    def skipped_seconds(directive: dict, cue: float, until: float, period: float) -> float:
+        """Song time that does not play between the cue and `until`.
+
+        A skip_from/skip_to DJ note jumps over that span mid-ride, so the
+        live beat count to a song-time exit is shorter by the skipped beats.
+        """
+        skip_from, skip_to = directive.get("skip_from_seconds"), directive.get("skip_to_seconds")
+        if skip_from is None or skip_to is None or not float(skip_to) > float(skip_from) > cue or until < float(skip_to):
+            return 0.0
+        # A handoff starts the copy at skip_to when the blend *begins*, so
+        # the song advances a further blend's worth past a beat jump.
+        return float(skip_to) - float(skip_from) + (skip_handoff_beats(directive) or 0) * period
+
+    def play_through_ride(
+        track: dict, slot: int, previous_fade: int, blend_beats: int, directive: dict, ride_beats: int
+    ) -> int:
+        """The ride, long enough to finish the passage a DJ note asks to play in full.
+
+        Whole bars only, so the count the ride was chosen for stays. The song's
+        own end still limits it.
+        """
+        passage_end = directive["play_through_to_seconds"]
+        if passage_end is None or directive["trust_ride_beats"] or not track.get("bpm"):
+            return ride_beats
+        period = 60.0 / float(track["bpm"])
+        cue = float(cue_fields(track, 0.1, slot).get("cue_seconds") or 0.0)
+        if cue >= passage_end:
+            return ride_beats
+
+        def live_beats(until: float) -> float:
+            return (until - skipped_seconds(directive, cue, until, period) - cue) / period - previous_fade - 1
+
+        needed = live_beats(passage_end)
+        if track.get("duration_seconds"):
+            needed = min(needed, live_beats(float(track["duration_seconds"])) - blend_beats - 4)
+        if needed <= ride_beats:
+            return ride_beats
+        longer = ride_beats + math.ceil((needed - ride_beats) / 4 - 1e-6) * 4
+        print(
+            f"  [ride] {track['artist']} — {track['title']}: {ride_beats} -> {longer} beats, "
+            f"to play up to {passage_end:.1f}s (DJ note)"
+        )
+        return longer
 
     def most_of_song_ride(
         track: dict, slot: int, previous_fade: int, blend_beats: int, directive: dict
@@ -1288,21 +1382,10 @@ def build_plan(
             path=str(track.get("track_id") or ""),
         )
 
-        # A skip_from/skip_to DJ note jumps over that span mid-ride, so the
-        # live beat count to a song-time exit is shorter by the skipped beats.
-        skipped = 0.0
-        skip_from, skip_to = directive.get("skip_from_seconds"), directive.get("skip_to_seconds")
-        if skip_from is not None and skip_to is not None and float(skip_to) > float(skip_from) > cue:
-            skipped = float(skip_to) - float(skip_from)
-            # A handoff starts the copy at skip_to when the blend *begins*, so
-            # the song advances a further blend's worth past a beat jump.
-            skipped += (skip_handoff_beats(directive) or 0) * period
-
         def ride_for(seconds: float, *, up: bool) -> int:
             # Bar-aligned from the cue. A chorus start / verse end is
             # rounded UP so the blend never starts in a verse's last bar.
-            live = seconds - (skipped if skip_to is not None and seconds >= float(skip_to) else 0.0)
-            beats = (live - cue) / period
+            beats = (seconds - skipped_seconds(directive, cue, seconds, period) - cue) / period
             bars = math.ceil(beats / 4 - 1e-6) if up else math.floor(beats / 4)
             return max(0, bars * 4 - previous_fade - 1)
 
@@ -2347,6 +2430,10 @@ def build_plan(
         if override_beats is not None:
             tech["transition_beats"] = gentle_beats(tech, max(1, int(override_beats)))
 
+        ride_beats = play_through_ride(
+            outgoing, index, previous_fade_beats, int(tech.get("transition_beats") or 32), directive, ride_beats
+        )
+
         # mix-to-listen: the whole outgoing blend must sit after the verse,
         # not start in a hook and then eat the next rap. Showcase profiles
         # may still cut for a transition trick.
@@ -3068,6 +3155,7 @@ def compose_mix_plan(
     control_port: int | None = None,
     dj_notes_lookup: dict[str, str] | None = None,
     fixed_groups: list[list[str]] | None = None,
+    fixed_regions: list[dict] | None = None,
     transition_beats_by_pair: dict[tuple[str, str], int] | None = None,
     blend_windows: bool = True,
 ) -> dict:
@@ -3082,6 +3170,10 @@ def compose_mix_plan(
     optimizer (brain.mix_optimizer) orders the set in every mode; a provider
     additionally interprets the brief and reviews the order under the hard
     rules (brain.mix_llm_refine).
+
+    `fixed_groups` are songs that play one after the other. `fixed_regions`
+    ({"ids": [track_id], "where": region}) hold a song, and the group it is
+    in, to one part of the running order.
 
     `blend_windows`: measure the snare in each actual blend window and align
     on it when sure (BlendWindowReader); reads are cached per song window.
@@ -3128,6 +3220,7 @@ def compose_mix_plan(
     # never the song a bunch is entered or left on: it is a layer over its
     # neighbour, and a drumless file's BPM and key say nothing about a blend.
     bunch_members: list[dict] = []
+    head_of: dict[str, str] = {}
     if fixed_groups:
         from brain.stems import classify_stem
 
@@ -3149,16 +3242,21 @@ def compose_mix_plan(
             if songs[-1] != songs[0]:
                 head["_bunch_exit"] = by_track[songs[-1]]
             heads[songs[0]] = head
+            head_of.update((track_id, songs[0]) for track_id in present)
             bunch_members.extend(by_track[track_id] for track_id in present if track_id != songs[0])
         held = {row["track_id"] for row in bunch_members}
         if len(pool) - len(held) >= 2:
             pool = [heads.get(row["track_id"], row) for row in pool if row["track_id"] not in held]
         else:
-            bunch_members = []
+            bunch_members, head_of = [], {}
+    regions = [
+        {"ids": list(dict.fromkeys(head_of.get(track_id, track_id) for track_id in region["ids"])), "where": region["where"]}
+        for region in fixed_regions or []
+    ]
 
     try:
         pool, order_notes, order_constraints = order_from_brief(
-            pool, mix_brief, engine=order_engine, ask=ask,
+            pool, mix_brief, engine=order_engine, ask=ask, regions=regions,
             mix_context={
                 "name": profile.name, "description": profile.description,
                 "ride_most_of_song": profile.ride_most_of_song,
@@ -3171,7 +3269,7 @@ def compose_mix_plan(
         # Model interpretation is optional. Preserve the complete pool and
         # fall back to the exact same local optimizer used by Feel-only mode.
         pool, order_notes, order_constraints = order_from_brief(
-            pool, "", engine="none"
+            pool, "", engine="none", regions=regions
         )
         order_notes.append(
             f"{order_engine} constraint interpretation failed; used local ordering: {error}"

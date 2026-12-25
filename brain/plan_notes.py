@@ -34,11 +34,12 @@ def carry_library_skips(global_note: str, plan_note: str) -> str:
         return plan_note
     mandatory = bool(re.search(r"\bmandatory_skip\b", global_note, re.I))
     extras: list[str] = []
-    # A hard end is always mandatory, including over a conflicting overlay.
+    # A hard start or end is always mandatory, including over a conflicting overlay.
     # Parsers use the last occurrence; reads must not mutate either note.
-    ends = re.findall(r"\bmandatory_end_seconds\s*=\s*\d+(?:\.\d+)?", global_note, re.I)
-    if ends:
-        extras.append(ends[-1])
+    for name in ("mandatory_start_seconds", "mandatory_end_seconds"):
+        limits = re.findall(rf"\b{name}\s*=\s*\d+(?:\.\d+)?", global_note, re.I)
+        if limits:
+            extras.append(limits[-1])
     # An ending skit to leave before is a fact about the recording too. It travels
     # unless the plan states its own (a mix may choose to get out even earlier).
     exits = re.findall(r"\bexit_before_seconds\s*=\s*\d+(?:\.\d+)?", global_note, re.I)

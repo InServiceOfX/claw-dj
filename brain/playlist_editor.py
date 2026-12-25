@@ -1838,10 +1838,10 @@ def make_handler(app: PlaylistApp) -> type[BaseHTTPRequestHandler]:
         api_static_assets,
     )
 
-    from brain.api import api_stems
+    from brain.api import api_dj_notes, api_stems
 
     api_router.clear()
-    for pattern, methods, handler in api_stems.ROUTES:
+    for pattern, methods, handler in (*api_dj_notes.ROUTES, *api_stems.ROUTES):
         api_router.register(pattern, methods, handler)
     route_modules = (
         api_static_assets, api_collections, api_plans_collection, api_plans_active, api_plan_detail,

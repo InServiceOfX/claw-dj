@@ -64,6 +64,14 @@
     .ingest { display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:18px; padding:14px; margin-bottom:12px; border:1px solid var(--line); background:var(--panel); }
     .ingest h2 { margin-bottom:3px; }
     .ingest-detail { color:var(--muted); }
+    .dj-notes-list { flex-basis:100%; }
+    .dj-note-group summary { cursor:pointer; padding:6px 0; font-weight:600; }
+    .dj-note-group ul { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
+    .dj-note { display:flex; justify-content:space-between; gap:14px; padding:8px 2px; border-bottom:1px solid #ecece8; }
+    .dj-note-actions { display:flex; align-items:center; gap:10px; white-space:nowrap; }
+    .dj-note-actions button { min-height:30px; padding:4px 10px; }
+    .dj-note-follow input { min-height:16px; vertical-align:middle; accent-color:var(--green); }
+    .dj-note-tag { color:var(--muted); font-size:12px; }
     .scan-deck { flex:1 0 100%; background:#121417; color:#e7fff4; border-radius:12px; padding:14px 14px 12px; box-shadow:inset 0 0 0 1px #2c3b34, 0 10px 24px rgba(18,20,23,.08); }
     .scan-deck-top { display:grid; grid-template-columns:minmax(120px,160px) minmax(0,1fr) auto; gap:12px; align-items:center; }
     .scan-phase { font:12px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing:.12em; text-transform:uppercase; color:#78d7ac; }
@@ -332,6 +340,17 @@
           <pre class="scan-log" id="scan-log" aria-live="polite"></pre>
         </div>
       </div>
+      <div class="ingest" id="dj-notes-panel">
+        <div><h2>DJ notes from the repo</h2>
+          <div class="ingest-detail" id="dj-notes-summary">Looking for new DJ notes…</div>
+          <div class="ingest-detail" id="dj-notes-said" role="status" aria-live="polite"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+          <button type="button" id="dj-notes-check" title="Read the dj_notes folder again, for example after a git pull">Check again</button>
+          <button type="button" id="dj-notes-add" class="primary" hidden>Add new notes</button>
+        </div>
+        <div class="dj-notes-list" id="dj-notes-list"></div>
+      </div>
       <div class="brain picks-anchor" id="brain-panel">
         <h2>Ask the DJ brain</h2>
         <div class="ingest-detail">Describe the set you want; an agent picks candidates. <strong>New music</strong> only searches the latest scan's additions; <strong>whole library</strong> searches everything (keyword pre-filtered, for briefs about music that's been here a while — eras, styles, genres). You review before anything is added. <strong>Suggest blends</strong> also lands results here.</div>
@@ -431,6 +450,7 @@
             <textarea id="mix-brief" placeholder="Leave blank to use your mix feel and DJ notes. Or try: Smooth R&amp;B, let the verses breathe." aria-label="Free-text mix description" aria-describedby="mix-brief-help"></textarea>
             <div class="ingest-detail" id="mix-brief-help">Your selected DJ brain reviews the order even with no direction. It may keep an order that already works.</div>
           </div>
+          <div class="banner" id="dj-notes-hint" hidden></div>
           <div class="builder-footer"><span class="ingest-detail">Optimizes the whole set, applies DJ notes, and checks the dry-run.</span><button id="build-mix" class="primary">Build mix plan</button></div>
           <div class="builder-safeguards" aria-label="Mix safeguards"><span>✓ Backbeat alignment</span><span>✓ Gentle fades</span><span>✓ Verse &amp; phrase boundaries</span><span>✓ Tempo &amp; key compatibility</span><span>✓ Stem layering checks</span><span>✓ DJ notes &amp; source limits</span></div>
           <details class="builder-advanced" id="mix-advanced">
@@ -1414,6 +1434,7 @@
     })();
   </script>
   <script type="module" src="/web/arrange.js"></script>
+  <script type="module" src="/web/dj_notes.js"></script>
   <script type="module">
     import { showStems } from '/web/stem_crate.js';
     window.clawdjShowStems = showStems;

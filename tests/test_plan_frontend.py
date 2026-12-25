@@ -28,6 +28,7 @@ MODULES = (
     "collection_picker.js",
     "stem_crate.js",
     "stems.js",
+    "dj_notes.js",
 )
 
 
@@ -333,7 +334,7 @@ setImmediate(async () => {
     def test_every_referenced_web_script_exists(self):
         html = (WEB / "playlist.html").read_text()
         sources = re.findall(r'<script[^>]+src="/web/([^"/]+)"', html)
-        self.assertEqual(sources, ["arrange.js"])
+        self.assertEqual(sources, ["arrange.js", "dj_notes.js"])
         for source in sources:
             self.assertTrue((WEB / source).is_file(), source)
 

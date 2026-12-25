@@ -68,7 +68,7 @@ def build(slug: str, *, profile=None, dj_format=None, seconds_per_track=None, ba
     if len(track_ids) != len(set(track_ids)):
         raise ValueError("plan playlist contains duplicate track ids")
     notes = {item.track_id: item.note for item in plan_notes.get_effective(slug, track_ids)}
-    constraints = order_constraints.from_activations(slug)
+    constraints = order_constraints.with_dj_notes(slug, rows, order_constraints.from_activations(slug))
     before = file_rev(paths.mix_plan)
     fd, temporary_name = tempfile.mkstemp(prefix=".mix-build-", suffix=".json", dir=paths.root)
     os.close(fd)
@@ -93,9 +93,12 @@ def build(slug: str, *, profile=None, dj_format=None, seconds_per_track=None, ba
             out=type(paths.mix_plan)(temporary_name),
             dj_notes_lookup=notes,
             fixed_groups=[list(group) for group in constraints.groups],
+            fixed_regions=list(constraints.regions),
             transition_beats_by_pair=beats_by_pair,
             **opts,
         )
+        if constraints.notes:
+            plan.setdefault("profile", {}).setdefault("order_notes", []).extend(constraints.notes)
         _validate_vocals_only_playback(plan, notes)
         built_ids = [track["track_id"] for track in plan.get("tracks", [])]
         expected = track_ids

@@ -62,11 +62,13 @@ _VERSION_STOP = {
 }
 
 REGION_SLICES = {
+    "near_start": (0.0, 0.2),
     "early": (0.0, 0.33),
     "first_half": (0.0, 0.5),
     "middle": (0.33, 0.67),
     "second_half": (0.5, 1.0),
     "late": (0.67, 1.0),
+    "near_end": (0.8, 1.0),
     "anywhere": (0.0, 1.0),
 }
 
@@ -275,18 +277,40 @@ def force_adjacent(
     return ids[:anchor_index] + pair + ids[anchor_index:]
 
 
-def place_block_in_region(order: list[str], block_ids: list[str], where: str) -> list[str]:
-    """Move a set of ids (kept contiguous if already adjacent) into a region window."""
-    wanted = [i for i in block_ids if i in order]
-    if not wanted:
+def place_block_in_region(
+    order: list[str],
+    block_ids: list[str],
+    where: str,
+    *,
+    score: Callable[[list[str]], float] | None = None,
+    ends: tuple[str | None, ...] = (),
+) -> list[str]:
+    """Move a set of ids (kept contiguous if already adjacent) into a region window.
+
+    A block already inside the window stays where it is. With `score` (higher is
+    better) it goes to the slot that blends best, otherwise to the middle.
+    `ends` are the pinned first and last songs; nothing is placed outside them.
+    """
+    wanted = {i for i in block_ids if i in order}
+    if not wanted or wanted.intersection(ends):
         return order
     # Pull wanted out, preserving their relative order in `order`.
-    block = [i for i in order if i in set(wanted)]
-    rest = [i for i in order if i not in set(wanted)]
+    block = [i for i in order if i in wanted]
+    rest = [i for i in order if i not in wanted]
     n = len(rest) + len(block)
     lo_frac, hi_frac = REGION_SLICES.get(where, (0.0, 1.0))
     lo = int(n * lo_frac)
     hi = max(lo + 1, int(n * hi_frac))
+    at = order.index(block[0])
+    if lo <= at and at + len(block) <= hi and order[at:at + len(block)] == block:
+        return order
+    if score is not None and rest:
+        slots = [
+            i for i in range(min(lo, len(rest)), min(max(lo, hi - len(block)), len(rest)) + 1)
+            if not (i == 0 and rest[0] in ends) and not (i == len(rest) and rest[-1] in ends)
+        ]
+        if slots:
+            return max((rest[:i] + block + rest[i:] for i in slots), key=score)
     # Prefer the middle of the window.
     insert_at = min(len(rest), max(0, (lo + hi) // 2 - len(block) // 2))
     # Keep insert_at inside [lo, hi) when possible.
@@ -382,7 +406,11 @@ def build_graph(rows: list[dict], snare_confidence: dict[str, float] | None = No
 
 
 def enforce_constraints(
-    order: list[str], id_map: dict[str, dict], constraints: dict
+    order: list[str],
+    id_map: dict[str, dict],
+    constraints: dict,
+    *,
+    score: Callable[[list[str]], float] | None = None,
 ) -> tuple[list[str], list[str], list[list[str]]]:
     """Apply region windows, adjacency groups and mashup payoffs to an order
     of short ids. Returns (order, notes, applied adjacency groups)."""
@@ -390,11 +418,12 @@ def enforce_constraints(
 
     notes: list[str] = []
     short_for_path = {row["track_id"]: sid for sid, row in id_map.items()}
+    ends = (constraints.get("opener_id"), constraints.get("closer_id"))
     for region in constraints.get("regions") or []:
         ids = [i for i in region.get("ids") or [] if i in order]
         where = region.get("where") or "anywhere"
         if ids and where != "anywhere":
-            order = place_block_in_region(order, ids, where)
+            order = place_block_in_region(order, ids, where, score=score, ends=ends)
             labels = [f"{id_map[i].get('title')}" for i in ids]
             notes.append(f"region {where}: {', '.join(labels)}")
 
@@ -481,7 +510,10 @@ def apply_constraints(
     if closer_path:
         ordered_paths.append(closer_path)
     order = [short_for_path[path] for path in ordered_paths]
-    order, enforce_notes, _ = enforce_constraints(order, {sid: id_map[sid] for sid in pool_ids}, constraints)
+    order, enforce_notes, _ = enforce_constraints(
+        order, {sid: id_map[sid] for sid in pool_ids}, constraints,
+        score=lambda ids: graph.objective([graph.index[path_for_short[sid]] for sid in ids]),
+    )
     notes.extend(enforce_notes)
     summary = order_summary(graph, [path_for_short[i] for i in order])
     notes.append(
@@ -548,8 +580,12 @@ def order_from_brief(
     engine: str = "none",
     ask: Callable[[str], str] | None = None,
     mix_context: dict | None = None,
+    regions: list[dict] | None = None,
 ) -> tuple[list[dict], list[str], dict]:
     """Resolve brief → (ordered rows, notes, constraints).
+
+    `regions` ({"ids": [track_id], "where": region}) come from the plan itself:
+    DJ notes and bunches. A place the brief asks for is applied after them.
 
     `engine` is "none" or a `brain.llm_providers` provider name. The
     whole-set optimizer always builds the order. With a provider, the model
@@ -584,6 +620,9 @@ def order_from_brief(
         }
     else:
         constraints = parse_constraints(ask(build_order_prompt(rows, text)), set(short_ids(rows)))
+    short = {row["track_id"]: sid for sid, row in short_ids(rows).items()}
+    planned = [{"ids": [short[i] for i in region["ids"] if i in short], "where": region["where"]} for region in regions or []]
+    constraints["regions"] = [region for region in planned if region["ids"]] + list(constraints.get("regions") or [])
     notes_prefix.extend(apply_note_endpoints(rows, constraints))
     ordered, notes = apply_constraints(rows, constraints)
     if engine != "none":

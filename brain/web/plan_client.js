@@ -234,6 +234,24 @@ export async function archiveBunch(bunchId) {
   return result;
 }
 
+// The versioned DJ notes, for the open mix. Every call answers with the whole
+// report. Switching an order note moves the plan's revision; Arrange re-reads it.
+export function djNotes() {
+  return request('/api/dj-notes');
+}
+
+export function addDjNotes(plan, keys) {
+  return request('/api/dj-notes/add', json('POST', {plan, ...(keys ? {keys} : {})}));
+}
+
+export function removeDjNotes(plan, keys) {
+  return request('/api/dj-notes/remove', json('POST', {plan, keys}));
+}
+
+export function followOrderNote(plan, key, enabled) {
+  return request('/api/dj-notes/order', json('POST', {plan, key, enabled}));
+}
+
 // Live transition audition in Mixxx (one at a time, app-wide). Starting one
 // plays audio, so callers only invoke startAudition from a button press.
 export function auditionStatus() {

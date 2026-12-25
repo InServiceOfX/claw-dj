@@ -87,6 +87,10 @@ function initialize() {
     else render();
   });
 
+  // Notes from the repo were added or switched on Curate: the notes shown here
+  // and this plan's revision are both old now.
+  document.addEventListener('clawdj:dj-notes-changed', () => refresh());
+
   document.addEventListener('clawdj:transition-changed', event => {
     if (event.detail?.slug !== state.slug) return;
     const pair = event.detail?.pair;
