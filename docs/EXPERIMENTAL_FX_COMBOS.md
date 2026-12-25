@@ -1,38 +1,41 @@
 # Experimental Phil Harris combos — audition guide
 
-## 2026-12-24 evening — Combo 1: Echo while deck 1 is still up (unheard)
+## Cheat sheet — combo 1 as a blend: Ernest's pick (2026-12-24)
 
-Ernest heard the two overlapped versions below (lead 16, lead 24) and **likes
-neither**. He wants deck 1 to stay up longer and its Echo clearly heard while
-deck 2 comes up. In both versions the Echo came on half-way down deck 1's
-fade, under a nearly full deck 2; Mixxx feeds a deck's Echo from behind its
-channel fader, so that is where it is weakest. It can now come on while deck 1
-is still at full:
+> "this sounds like fire and is fantastic" ... "please help me remember these
+> options!" ... "they serve as highly suggested guidelines"
 
 ```sh
 .venv/bin/python -m hands.audition_transition \
   --plan experiment-christina-milian-cool-dre-say-i-etc --transition 3 \
-  --incoming-lead-beats 32 --incoming-fade-beats 32 --fx-lead-beats 32 \
-  --fx-wet .75 --fx-feedback .5
+  --incoming-lead-beats 32 --incoming-fade-beats 32 --fx-lead-beats 24 \
+  --fx-wet .75 --fx-feedback .60
 ```
+
+What that plays, in beats: deck 2 enters and rises over 32; deck 1 stays at
+full for the first 16, its Echo and high-pass come on after 8, and it leaves
+over the last 16.
 
 Every count below is beats back from the moment deck 1 is gone; its fade is
 the last 16.
 
-| Turn this | To change | Range | Saved recipe |
+| Turn this | To change | Range | **His pick** |
 |---|---|---|---|
-| `--fx-lead-beats` | when the Echo starts (above 16: deck 1 still at full) | 4 to 48 | 8 |
-| `--incoming-lead-beats` | when deck 2 comes in; above 16 also holds deck 1 at full that much longer | 0 to 48, in fours above 16 | 0 |
-| `--incoming-fade-beats` | how slowly deck 2 rises | 16 to 64 | 16 |
-| `--fx-wet` | how loud the Echo is | 0 to .75 | .50 |
-| `--fx-feedback` | how long the repeats last | 0 to .65 | .35 |
-| `--fx-filter-rise-beats` | how slowly deck 1's bass is taken away | 1 to 64, not above `--fx-lead-beats` | 4 |
+| `--fx-lead-beats` | when the Echo starts (above 16: deck 1 still at full) | 4 to 48 | **24** |
+| `--incoming-lead-beats` | when deck 2 comes in; above 16 also holds deck 1 at full that much longer | 0 to 48, in fours above 16 | **32** |
+| `--incoming-fade-beats` | how slowly deck 2 rises | 16 to 64 | **32** |
+| `--fx-wet` | how loud the Echo is | 0 to .75 | **.75** |
+| `--fx-feedback` | how long the repeats last | 0 to .65 | **.60** |
+| `--fx-filter-rise-beats` | how slowly deck 1's bass is taken away | 1 to 64, not above `--fx-lead-beats` | 4 (left alone) |
 
+- He heard it on one pair, two instrumentals. Start from these numbers for any
+  combo 1 blend and change one only for a reason the records give: a song that
+  fades out on its own, a verse, a quiet passage.
+- Not liked, same pair, same evening: deck 2 up with the Echo only in the last
+  8 beats of deck 1's fade (`--incoming-lead-beats 16` or `24` alone). Mixxx
+  feeds a deck's Echo from behind its channel fader, so there it is buried.
 - The audition prints where the Echo switches on and where both faders stand
   then. Those are positions, not loudness.
-- The five anthology transitions in the next section have the same buried
-  Echo by the same estimate. Hold those auditions until a setting is picked
-  here, then re-time them.
 - Rebuild the player with `-p clawdj-cli`; `-p clawdj` builds only the library.
 
 Numbers, silent runs and limits:

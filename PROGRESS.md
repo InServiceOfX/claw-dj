@@ -1,16 +1,18 @@
 # PROGRESS — current state & next steps (for any agent harness)
 
-## 2026-12-24 evening — Combo 1: Echo while deck 1 is still up (unheard)
+## 2026-12-24 evening — Combo 1: Echo while deck 1 is still up (heard: "fire")
 
 Asked by Ernest after hearing this morning's overlapped versions of the Say I
 experiment's transition 3: **he likes neither** (lead 16, lead 24). He wants
 deck 1 brought down later and its Echo clearly heard while deck 2 comes up,
-and parameters to tune that. Branch `feat/combo1-echo-while-held`, stacked on
-`feat/anthology-combo1`, local, not merged. **Nobody has heard the new
-timing.** No saved plan was changed.
+and parameters to tune that. Merged to `master` by fast-forward on 2026-12-24
+at his word (from `feat/combo1-echo-while-held`, which carried
+`feat/anthology-combo1`); not pushed.
 
-- **Try it.**
-  `.venv/bin/python -m hands.audition_transition --plan experiment-christina-milian-cool-dre-say-i-etc --transition 3 --incoming-lead-beats 32 --incoming-fade-beats 32 --fx-lead-beats 32 --fx-wet .75 --fx-feedback .5`
+- **His pick, by ear, the same evening** ("this sounds like fire and is
+  fantastic"; "highly suggested guidelines"):
+  `--incoming-lead-beats 32 --incoming-fade-beats 32 --fx-lead-beats 24 --fx-wet .75 --fx-feedback .60`.
+  Cheat sheet: top of `docs/EXPERIMENTAL_FX_COMBOS.md`.
 - **New flags.** `--fx-lead-beats` (when the Echo starts), `--fx-feedback`
   (how long it repeats), `--fx-filter-rise-beats` (how slowly deck 1's bass
   goes). Table with ranges: top of `docs/EXPERIMENTAL_FX_COMBOS.md`.
@@ -25,13 +27,12 @@ timing.** No saved plan was changed.
   saved recipe hit its old times exactly.
 - **Rebuild the player with `cargo build --release -p clawdj-cli --offline`.**
   `-p clawdj` builds only the library and leaves the old player in place.
-- **The five anthology transitions share the buried timing.** Do not spend
-  Ernest's ear on them yet: once he picks a setting here, re-time all five.
+- **The five anthology transitions still have the buried timing.** He asked
+  for his pick to be applied to the plan; that is the next piece of work.
 - **Tests.** Python 1,114 with the same three failures as `master`; Rust 83,
   clippy and fmt clean; strict lint on the three edited prompts.
-- **Open.** The setting he picks; then save it into the Say I plan (backup
-  first; the feedback is shared, so change it on both of its combo 1 events)
-  and re-time the five.
+- **Open.** Save his pick into the Say I plan (its call-out at bed 38.26 s
+  falls inside the longer blend and has to move) and re-time the five.
 
 Request, numbers and limits:
 `docs/requirements/requests/2026-12-24-combo1-echo-while-held.md`.

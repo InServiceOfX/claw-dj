@@ -4,9 +4,12 @@ Received: 2026-12-24, evening. Action: add (the Echo may start while the
 outgoing is still at full; three audition flags; one readout) and record a
 verdict. Affected accepted intent: the overlapped versions of the same morning
 (`2026-12-24-combo1-overlap-keeps-level.md`), which Ernest has now heard.
-Status: implemented on local branch `feat/combo1-echo-while-held` (stacked on
-`feat/anthology-combo1`); run silently on the decks; **nobody has heard the
-new timing**. No saved plan was changed.
+Status: implemented; merged to `master` by fast-forward on 2026-12-24 at
+Ernest's word (from `feat/combo1-echo-while-held`, which carried
+`feat/anthology-combo1`); not pushed. **Verdict, same evening:** he tuned it
+himself to lead 32, rise 32, Echo 24, wet .75, feedback .60 and says "this
+sounds like fire and is fantastic"; "they serve as highly suggested
+guidelines". Heard on this one pair only.
 
 ## Original intent (exact)
 
@@ -114,7 +117,8 @@ it was restored only after all decks were confirmed stopped.
 
 ## Limits and what is not claimed
 
-- No listening verdict exists for the new timing.
+- One setting has a listening verdict (Status, above), on two instrumentals.
+  The other shapes that were run here have none.
 - The estimate decodes the two originals, applies Mixxx's stored ReplayGain,
   the faders, a high-pass and a feedback delay fed after the fader, and
   compares K-weighted level per bar. It ranks recipes. It is not a
