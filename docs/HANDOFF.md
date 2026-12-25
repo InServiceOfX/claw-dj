@@ -1,5 +1,49 @@
 # Handoff / continuation notes
 
+## 2026-12-25 — the 224-song anthology is built; why blends were "so close"; the old voice over the next beat
+
+Ernest, 2026-12-24 at 23:37 and 23:42: merge and clean up, double-check the
+transitions that got built, keep Deep Cover → Twinz and The Message → Dead
+Presidents II together, build the mix from the songs he added, and judge six
+TikTok videos. **Nobody has heard the new mix or the new technique.** Two local
+branches, stacked, not merged, not pushed: `fix/anthology-224-songs`, then
+`feat/voice-over-next-beat`.
+
+- **Done at his word.** `feat/versioned-dj-notes` is in `master` (`ff9acdb`); the
+  212 junk test bunches are out of his library (backup:
+  `Data/claw-dj-backups/library-before-test-bunch-cleanup-2026-12-24/`).
+- **The mix.** `hip-hop-anthology-vol-01`: 224 songs, 223 blends, built with "Mix
+  to listen", every noted start, limit, passage and pair in place. 205 blends
+  measure together. For his ear: 21, 93, 94, 97, 113, 114, 122, 124, 130, 153,
+  154, 183, 186, 187, 190, 193, 211, 212. Before tonight's changes:
+  `Data/claw-dj-backups/hip-hop-anthology-vol-01-as-built-2026-12-25/`.
+- **Why "so close".** The snares one count apart was only one cause. In 11 blends
+  Mixxx's beat lines sit 70 to 360 ms beside the music, a full mix started 8 of
+  12 blends a bar early or up to two bars late, and a nudge landed 60 ms short.
+  All three are fixed. On the decks, silently: 25 of 25 blends started on the
+  planned beat, and the nudges land within 0.1 ms.
+- **The merge matters for the whole mix.** The player on `master` still starts
+  blends beside their planned beat and lands a nudge about 60 ms short. It refuses
+  or gets wrong the nudges of 87, 147, 148, 161 and 212, so in the plan those five
+  are still as built. The complete plan:
+  `Data/claw-dj-reviews/anthology-224-2026-12-25/complete.json`.
+- **The videos.** Six write-ups in `docs/research/tiktok-dj-transitions/`. One
+  idea was worth building: the old song's voice stays over the next song's beat
+  and leaves on the Echo. `audition_transition --voice-lead-beats N`, 8 to 32. It
+  needs no change to Mixxx. Run silently on the decks, start to finish, on 143
+  (Hey AZ → The Pressure) and 167 (I'll Be There For You → One Love Remix): voice,
+  drums and Echo each moved on their beat. How it sounds is open. Settings:
+  `docs/EXPERIMENTAL_FX_COMBOS.md`.
+- **After the merge.** Rebuild the player (`cd core-rust && cargo build --release
+  --offline -p clawdj-cli`), put the complete plan in place, and restart the
+  editor before pressing anything: an editor from before still has the old Build.
+- **Written down.** `docs/requirements/requests/2026-12-25-anthology-224-songs-double-check.md`,
+  `docs/requirements/requests/2026-12-25-voice-over-the-next-beat.md`, rules BL1
+  to BL6 in `docs/requirements/backbeat-start-safety.md`. Prompts edited by hand
+  with code and tests; no PDD apply, sync or certification was run.
+- **Tests.** 1,236 Python tests (1 skipped) and 85 Rust tests pass.
+- **Not possible yet.** Lifting vocals and treble for one passage, repeating a line.
+
 ## 2026-12-24 late — versioned DJ notes; Build settles one-beat misses
 
 Ernest liked all five anthology echo transitions (36, 52, 53, 68, 99: "even
@@ -8,7 +52,7 @@ great") and asked for versioned DJ notes that agents and the GUI pick up.
 Merged to `master` the same night at Ernest's word, with
 `feat/combo1-ernest-pick` below it; not pushed.
 
-- **Notes.** `dj_notes/*.toml`: 58 songs and 10 order notes, his 35 typed
+- **Notes.** `dj_notes/*.toml`: 58 songs and 10 order notes (11 now), his 35 typed
   library notes included. `python -m brain.shared_notes status | add | save`;
   the editor has them under Curate set. Rules: `AGENTS.md`, "DJ notes".
 - **Already in his library** (added 2026-12-24; typed notes unchanged). Backup:
@@ -19,20 +63,16 @@ Merged to `master` the same night at Ernest's word, with
   has heard it. A start from a note never slides.
 - **Echo handoffs** get 8 beats to prepare instead of 2; his first try of 36
   had missed its beat. Checked silently on the decks.
-- **His real plan is untouched and not rebuilt.** He is removing duplicates in
-  the GUI. Build drops hand edits; the five echo transitions each join two
-  versions of one song, so they go when the duplicates go.
+- **His real plan** was rebuilt later that night, at his word (entry above). Build
+  drops hand edits; the five echo transitions each joined two versions of one
+  song, so they went with the duplicates.
 - **Written down.** His exact words and the evidence:
   `docs/requirements/requests/2026-12-24-versioned-dj-notes.md`. The rule for
   corrections in a Build: `docs/requirements/backbeat-start-safety.md`, SR1-SR7.
   Prompts, `architecture.json`, a user story and the guides are up to date; no
   PDD apply, sync or certification was run.
-- **Open, his to decide.** The Look Of Love must be added to the plan before it
-  can sit by Can I Live. 212 test bunches sit in his live library from an old
-  test leak (fixed); deleting them needs his word.
-- **Next.** Merge, restart the editor, take the duplicates out, add new notes,
-  Build with "Mix to listen", then listen to the blends marked "check by ear".
-  Not possible yet: lifting vocals and treble for one passage, repeating a line.
+- **Done since:** The Look Of Love is in, the 212 test bunches are deleted.
+- **Not possible yet:** lifting vocals and treble for one passage, repeating a line.
 
 ## 2026-12-24 night — Ernest's combo 1 setting is in both plans (one pair heard)
 
