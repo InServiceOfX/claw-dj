@@ -28,6 +28,9 @@ MIN_BEATS_PER_SLOT = 2
 MIN_BEAT_PRESENCE = 0.5
 # A read this sure, that agrees with the whole song, is used without a second look.
 SURE = 0.8
+# Heard beats needed, and how closely they must agree, before a grid is called out of line.
+MIN_HEARD_BEATS = 10
+STEADY = 0.8
 
 
 def _sigmoid(values):
@@ -97,6 +100,41 @@ def read(frames, *, bpm: float, first_beat_seconds: float, start_beat: int, beat
         "bar_margin": round(float(down[phase] - down[(phase + 4) % 8]), 3),
         "presence": round(presence, 2),
     }
+
+
+def beat_lines(frames, *, bpm: float, first_beat_seconds: float, start_beat: int, beats: int) -> dict | None:
+    """How far the song's own beat sits from Mixxx's beat lines, between two grid beats.
+
+    ``{"beats", "ms"}``: positive when the song's beat comes after the line.
+    Mixxx locks two songs by their lines, so a grid that is out by a third of a
+    beat plays the song a third of a beat out, and no whole-beat move repairs
+    that. A grid can be half a beat out for a whole song or only for its intro,
+    or drift through a song because its tempo is slightly wrong.
+
+    None when there is no steady beat to compare with.
+    """
+    if frames is None:
+        return None
+    logits = np.asarray(frames[0], dtype=np.float64)
+    period = 60.0 / float(bpm)
+    begins = float(first_beat_seconds) + max(0, int(start_beat)) * period - period / 2.0
+    low = max(3, int(round(begins * FPS)))
+    high = min(len(logits) - 3, int(round((begins + (int(beats) + min(0, int(start_beat))) * period) * FPS)))
+    heard = []
+    for frame in range(low, high):
+        if logits[frame] <= 0.0 or logits[frame] < logits[frame - 3:frame + 4].max():
+            continue
+        left, here, right = logits[frame - 1:frame + 2]
+        curve = left - 2.0 * here + right
+        heard.append((frame + (0.5 * (left - right) / curve if curve < 0 else 0.0)) / FPS)
+    if len(heard) < MIN_HEARD_BEATS:
+        return None
+    turns = np.exp(2j * np.pi * (np.asarray(heard) - float(first_beat_seconds)) / period)
+    mean = turns.mean()
+    if abs(mean) < STEADY:
+        return None
+    offset = float(np.angle(mean) / (2.0 * np.pi))
+    return {"beats": offset, "ms": round(offset * period * 1000.0, 1), "steady": round(float(abs(mean)), 3), "heard": len(heard)}
 
 
 def settled(window: dict | None, song: dict | None) -> bool:

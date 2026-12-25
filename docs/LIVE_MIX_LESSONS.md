@@ -88,12 +88,25 @@ refining other seams; do not force a rejected pair to work with cuts or nudges.
      window**. A live or vinyl record wanders, so a reading from elsewhere
      in the song doesn't hold.
    - Nudge the incoming by the difference.
-   - Check the runner's `measured lead … ms after sync` line. Mixxx's
-     quantize used to snap the nudge back without anyone noticing.
+   - Check the runner's `measured lead … ms after sync` line. Until 2026-12-25
+     a nudge was a seek from the slider position and landed about 60 ms short.
+     It is a beat jump by part of a beat now, exact to 0.1 ms.
+   - `brain.backbeat_check` measures this for a whole mix and asks for two
+     measurements that agree. Cherry Pie → Paradise came out at 147 and 145 ms.
    - Two syncopated songs can blend well if their backbeats really line up.
      Here both were the same band and key at about 99 BPM.
    - When one side has no steady backbeat in that window (*Sorry*'s intro),
      there's nothing to line up. Re-pair instead.
+   - A whole song can sit half a beat beside its lines (*Welcome To The
+     Terrordome*, *Coolie High*), and an outro can drift 0.8% off them (*For Da
+     Brothaz*). No whole-beat move repairs either.
+6. **An audition is not proof for the full mix.** An audition loads nothing on
+   the way. In the full mix the last blend settles and the next song loads
+   first, so a counted ride ended a bar early or up to two bars late on 8 of 12
+   blends (2026-12-25). Such rides now go by the song's own clock
+   (`land_on_planned_beat`), in an audition too, where 4 of 18 had begun a bar
+   late. When a blend sounds right alone and wrong in the mix, look at which beat
+   it started on.
 
 ## Pitch
 

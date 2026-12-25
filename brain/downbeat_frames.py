@@ -152,10 +152,28 @@ def compute(track_ids: list[str], path: Path | None = None, *, progress=print) -
 
 
 def plan_track_ids(plan_argument: str) -> list[str]:
+    """The songs chosen for the plan now, then those of its last Build, each once.
+
+    A song added since the last Build is only in the plan's selection. Until
+    2026-12-24 this read the built mix alone, so new songs were measured after
+    the Build that needed them: 26 of Ernest's 36 additions that evening.
+    """
+    from brain import plan_paths
+    from brain.playlist import load_selection
     from hands.run_mix_plan import resolve_plan_argument
 
-    plan = json.loads(Path(resolve_plan_argument(plan_argument)).read_text())
-    return [t["track_id"] for t in plan.get("tracks") or [] if t.get("track_id")]
+    given = Path(plan_argument).expanduser()
+    folder = given if given.is_dir() else None
+    if len(given.parts) == 1 and not given.suffix:
+        try:
+            folder = plan_paths.resolve(given.name).root
+        except (plan_paths.PlanNotFound, ValueError):
+            pass
+    chosen = load_selection(folder / "selection.json") if folder else []
+    if chosen and not (folder / "mix_plan.json").is_file():
+        return list(dict.fromkeys(chosen))  # never built yet
+    built = json.loads(Path(resolve_plan_argument(plan_argument)).read_text())
+    return list(dict.fromkeys([*chosen, *(t["track_id"] for t in built.get("tracks") or [] if t.get("track_id"))]))
 
 
 def main(argv: list[str] | None = None) -> None:

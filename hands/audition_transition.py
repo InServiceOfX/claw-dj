@@ -624,6 +624,8 @@ def plan_audition(
         lead_body["phase_anchor"] = guard_anchor
     if (body or {}).get('source_clock_anchor'):
         lead_body['source_clock_anchor'] = True
+    if (body or {}).get("land_on_planned_beat") and guard_anchor is phase_anchor:
+        lead_body["land_on_planned_beat"] = True  # what is auditioned is what the full mix plays
     if ramp_beats and body.get("exit_bpm_target") is not None:
         lead_body["tempo_ramp_beats"] = ramp_beats
         lead_body["exit_bpm_target"] = body["exit_bpm_target"]

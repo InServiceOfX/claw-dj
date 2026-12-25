@@ -1597,6 +1597,7 @@ class MixPlanTest(TestCase):
         self.assertIn("phase_anchor", body)
         # entry 0 + prev_fade 0 + body 10 + 1 = 11
         self.assertEqual(body["phase_anchor"]["planned_anchor_beat_index"], 11)
+        self.assertNotIn("land_on_planned_beat", body)  # a count locked by ear is played as it was heard
         self.assertEqual(body["phase_anchor"]["target_beat_mod4"], 11 % 4)
 
     def test_double_time_grid_allows_long_trusted_ride(self) -> None:
@@ -1629,6 +1630,21 @@ class MixPlanTest(TestCase):
         body = next(event for event in plan["events"] if event["op"] == "play_body")
         self.assertEqual(body["beats"], 640)
         self.assertTrue(body.get("trust_ride_beats"))
+
+    def test_a_plain_ride_is_marked_to_end_on_its_planned_beat(self) -> None:
+        # Loading and tempo settling take 9 to 13 beats, so a counted ride ended a bar or two beside the plan (2026-12-25).
+        def body(note):
+            tracks = [{"track_id": "/m/a.mp3", "artist": "A", "title": "One", "bpm": 100.0, "key": "Am", "duration_seconds": 240.0, "dj_notes": note},
+                      {"track_id": "/m/b.mp3", "artist": "B", "title": "Two", "bpm": 100.0, "key": "Am", "dj_notes": "cue_seconds=0"}]
+            beats = {track["track_id"]: {"snare_parity": 1, "confidence": 0.5, "bpm": 100.0, "first_beat_seconds": 0.0} for track in tracks}
+            plan = build_plan(tracks, count=2, seconds_per_track=20.0, affinity_lookup={}, beat_phase_lookup=beats)
+            return next(event for event in plan["events"] if event["op"] == "play_body")
+        self.assertIs(body("cue_seconds=0; ride_beats=32").get("land_on_planned_beat"), True)
+        for note in ("ride_beats=32; trust_ride_beats", "skip_from_seconds=30; skip_to_seconds=60; mandatory_skip; ride_beats=120", "ride_beats=64; exit_bpm=94"):
+            with self.subTest(note=note):
+                ride = body("cue_seconds=0; " + note)
+                self.assertIn("phase_anchor", ride)
+                self.assertNotIn("land_on_planned_beat", ride)
 
     def test_transition_beat_overrides_feed_next_phase_anchor(self) -> None:
         # Post-build patching used to set transition_beats=64 while the next

@@ -418,6 +418,21 @@ class PlanAuditionTests(TestCase):
         # A settled entry plays at native tempo: no bpm_target at all.
         self.assertNotIn("bpm_target", plan_audition(make_plan(), 3)["events"][0])
 
+    def test_lead_in_ends_on_the_planned_beat_when_the_full_mix_does(self) -> None:
+        plan = make_plan()
+        self.assertNotIn("land_on_planned_beat", self._lead_body(plan, 1))
+        for event in plan["events"]:
+            if event["op"] == "play_body":
+                event["land_on_planned_beat"] = True
+        self.assertIs(self._lead_body(plan, 1)["land_on_planned_beat"], True)
+        # a lead-in on an estimated beat has nothing to land on
+        next(e for e in plan["events"] if e["op"] == "play_body")["handoff"] = {"to_deck": 2, "after_beats": 8, "skip_to_seconds": 20.0}
+        self.assertNotIn("land_on_planned_beat", self._lead_body(plan, 1))
+
+    @staticmethod
+    def _lead_body(plan, number):
+        return next(e for e in plan_audition(plan, number)["events"] if e["op"] == "play_body")
+
     def test_lead_in_never_starts_before_the_outgoing_entry(self) -> None:
         spec = plan_audition(make_plan(), 1, lead_bars=40)
         out = spec["outgoing"]

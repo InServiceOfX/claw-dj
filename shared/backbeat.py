@@ -7,6 +7,22 @@ from __future__ import annotations
 
 import math
 
+# Half a beat at 67 BPM. Mixxx's beat lines can sit up to half a beat off a song's own beat in a stretch of it
+# (2026-12-25), and a nudge of up to that much brings two beats together. More would be a whole-beat move.
+MAX_NUDGE_MS = 450.0
+
+
+def is_plain_ride(body: dict) -> bool:
+    """A ride that is only counted, towards a beat the plan names.
+
+    Not one whose count was locked by ear, nor one that skips, hands over to a
+    second copy, changes tempo on the way or already goes by the song's clock.
+    """
+    if any(body.get(key) for key in ("trust_ride_beats", "source_clock_anchor", "handoff", "skip_beats", "tempo_ramp_beats")):
+        return False
+    anchor = body.get("phase_anchor")
+    return isinstance(anchor, dict) and anchor.get("planned_anchor_beat_index") is not None and body.get("beats") is not None
+
 
 def approved_launch_delay(spec: dict) -> int:
     """A heard launch adjustment is distinct from a detected snare phase."""

@@ -129,9 +129,18 @@ check: its second snare read moves what it hears a beat apart and marks what it
 cannot call "check by ear" (2026-12-24; right on all 21 blends it called out of
 27 Ernest judged). It only knows songs that were measured, so after songs are
 added run `uv run --with beat-this --with soundfile python -m
-brain.downbeat_frames --plan <slug>` first. Then
-check the exact recording, actual cue, current grid, real musical cadence and
-blend-window snare timing. Do not infer a one-beat jump from that description.
+brain.downbeat_frames --plan <slug>` first. Then, for a mix **nobody has heard
+yet**, let it listen to the drums alone where it could not tell:
+`python -m brain.backbeat_check --plan <slug> --drums --settle` (a few minutes,
+nothing plays, a copy of the plan is kept). A mix he has heard gets `--write`,
+which changes far less.
+"So close" and never quite right is often not a count at all: in that stretch
+Mixxx's beat lines sit beside the music (2026-12-25). The check measures it and
+sets `incoming_nudge_ms`, only when two measurements agree. Never write such a
+number by feel, and never call it heard.
+For one blend by hand, check the exact recording, actual cue, current grid, real
+musical cadence and blend-window snare timing. Do not infer a one-beat jump from
+his description.
 The shared measured `backbeat_start` / `source_clock_anchor` path preserves
 the original cue and verifies snare phase before fading; ordinary grid sync
 is not proof of backbeat identity. Keep existing ear-approved `snare_align`

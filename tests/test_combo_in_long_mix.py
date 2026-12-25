@@ -231,3 +231,108 @@ class SourceClockRideTest(TestCase):
     def test_an_audition_or_a_direct_call_still_sees_the_error(self):
         with self.assertRaises(CueVerificationError):
             self.ride(self.mixxx_at(162.3), carry_on=False)
+
+
+class PlannedBeatRideTest(TestCase):
+    """A plain ride marked ``land_on_planned_beat`` ends on the plan's own beat, however long loading took.
+
+    The anchor is grid beat 280 of a 90 BPM song: 187.17 s.
+    """
+
+    RIDE = {"op": "play_body", "deck": 2, "beats": 139, "track": "A", "phase_anchor": dict(ANCHOR), "land_on_planned_beat": True}
+    BLEND = {"op": "transition", "from_deck": 2, "to_deck": 1, "technique": "smooth_blend", "transition_beats": 32,
+             "moves": ["sync", "crossfade"]}
+
+    def mixxx_at(self, seconds, *, duration=300.0):
+        mixxx = FakeMixxx()
+        for key, value in {"duration": duration, "playposition": seconds / duration, "bpm": 90.0, "file_bpm": 90.0, "play": 1.0}.items():
+            mixxx.values[("[Channel2]", key)] = value
+        return mixxx
+
+    def by_clock(self, ride=None, *, at=100.0, duration=300.0, blend=32):
+        return runner.ride_by_the_songs_clock(self.mixxx_at(at, duration=duration), ride or self.RIDE, next_transition_beats=blend)
+
+    def test_the_mark_turns_a_count_into_a_ride_by_the_songs_clock(self):
+        ride = self.by_clock()
+        self.assertEqual((ride["source_clock_anchor"], ride["source_clock_ready_beats"]), (True, runner.HAND_OVER_BEATS))
+        self.assertAlmostEqual(runner.source_clock_anchor(ride), 0.5 + 280 * 60 / 90)
+        self.assertNotIn("source_clock_anchor", self.RIDE)  # the plan itself is not changed
+
+    def test_every_other_ride_is_counted_as_before(self):
+        self.assertIsNone(self.by_clock({k: v for k, v in self.RIDE.items() if k != "land_on_planned_beat"}))
+        for extra in ({"trust_ride_beats": True}, {"source_clock_anchor": True}, {"skip_beats": 32, "skip_after_beats": 8},
+                      {"tempo_ramp_beats": 8}, {"handoff": {"to_deck": 1}}, {"phase_anchor": None}, {"beats": None},
+                      {"phase_anchor": {**ANCHOR, "target_beat_mod4": 1}},   # moved in the bar since: the bar outranks the beat
+                      {"phase_anchor": {**ANCHOR, "grid_bpm": 0.0}}):
+            with self.subTest(extra=extra):
+                self.assertIsNone(self.by_clock({**self.RIDE, **extra}))
+
+    def test_a_beat_that_is_too_close_or_gone_is_not_chased(self):
+        self.assertIsNotNone(self.by_clock(at=185.0))
+        for late in (185.5, 187.2, 200.0):
+            self.assertIsNone(self.by_clock(at=late))
+
+    def test_the_song_must_be_long_enough_for_the_blend(self):
+        # 32 beats are 21.33 s, so the blend needs the song to last until 208.5 s
+        self.assertIsNotNone(self.by_clock(duration=208.6))
+        self.assertIsNone(self.by_clock(duration=208.4))
+
+    def run_ride(self, mixxx, *, ride=None, clock=None, combo_failure=None):
+        seen, out = [], io.StringIO()
+        with patch.object(runner, "wait_for_source_anchor", side_effect=clock) as waited, patch.object(runner, "wait_for_beats") as counted, \
+                patch.object(runner, "perform_transition", side_effect=lambda *a, **k: seen.append(dict(k["context"]["ride"]))), \
+                patch.object(runner, "apply_moves"), patch.object(runner, "settle_rate"), redirect_stdout(out):
+            runner._run_events_impl(mixxx, [ride or dict(self.RIDE), dict(self.BLEND)], {}, port=9995, combo_failure=combo_failure)
+        return waited, counted, seen[0], out.getvalue()
+
+    def test_a_full_mix_waits_for_the_beat_and_neither_counts_nor_shortens(self):
+        # 212 s long: the end-of-song guard would have taken a bar off the count
+        waited, counted, ride, text = self.run_ride(self.mixxx_at(100.0, duration=212.0))
+        self.assertEqual(waited.call_args.kwargs["ready_beats"], runner.HAND_OVER_BEATS)
+        counted.assert_not_called()
+        self.assertEqual(ride, {"phase_anchor": ANCHOR, "guarded": True})
+        self.assertNotIn("shortening", text)
+
+    def test_when_the_clock_fails_the_beats_left_are_counted_in_an_audition_too(self):
+        error = CueVerificationError("source clock stalled before its fade anchor")
+        for mode in (None, "stop", "continue"):
+            _, counted, ride, text = self.run_ride(self.mixxx_at(162.3), clock=error, combo_failure=mode)
+            self.assertEqual(counted.call_args.args[:3], (9995, "[Channel2]", 37))
+            self.assertIs(ride["guarded"], True)
+            self.assertIn("counting the beats that are left", text)
+
+    def test_a_deck_that_stops_on_the_way_is_started_again_and_the_mix_goes_on(self):
+        # The counted ride restarts such a deck too. Without this, counting refused a stopped deck and the whole mix ended.
+        mixxx = self.mixxx_at(162.3)
+        mixxx.values[("[Channel2]", "play")] = 1.0
+        states = []
+
+        def stops(*_, **__):
+            mixxx.values[("[Channel2]", "play")] = 0.0
+            raise CueVerificationError("outgoing source stopped during the measured ride")
+
+        out = io.StringIO()
+        with patch.object(runner, "wait_for_source_anchor", side_effect=stops), \
+                patch.object(runner, "wait_for_beats", side_effect=lambda *a, **k: states.append((a[2], mixxx.get("[Channel2]", "play")))), \
+                redirect_stdout(out):
+            self.assertIs(runner.ride_to_source_anchor(mixxx, self.by_clock(at=162.3), port=9995, carry_on=True), True)
+        self.assertEqual(states, [(37, 1.0)])
+        self.assertIn("deck 2 was stopped unexpectedly", out.getvalue())
+
+    def test_a_ride_without_the_mark_still_counts(self):
+        waited, counted, _, _ = self.run_ride(self.mixxx_at(100.0), ride={k: v for k, v in self.RIDE.items() if k != "land_on_planned_beat"})
+        waited.assert_not_called()
+        self.assertEqual(counted.call_args.args[:3], (9995, "[Channel2]", 139))
+
+    def test_the_clock_is_read_seldom_far_from_the_beat_and_often_close_to_it(self):
+        mixxx, naps = self.mixxx_at(100.0), []
+
+        def nap(seconds):
+            naps.append(seconds)
+            mixxx.values[("[Channel2]", "playposition")] += seconds / 300.0
+        with patch.object(runner.time, "sleep", side_effect=nap), patch.object(runner.time, "monotonic", return_value=0.0), redirect_stdout(io.StringIO()):
+            runner.wait_for_source_anchor(mixxx, self.by_clock(), ready_beats=runner.HAND_OVER_BEATS)
+        end = mixxx.get("[Channel2]", "playposition") * 300.0
+        self.assertEqual((naps[0], naps[-1]), (.5, .025))
+        self.assertLess(len(naps), 220)                         # 86.6 s took 3,464 looks before
+        self.assertTrue(0.0 <= end - (187.1667 - .6) < .026)    # .9 beat before the anchor, never early

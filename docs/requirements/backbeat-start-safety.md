@@ -343,3 +343,91 @@ reads disagree. Where it does not call a blend, the planner's read was right on
   after a move; 57 not called.
 - **Not heard.** The songs must have been measured once
   (`brain.downbeat_frames`); Build says how many are missing.
+
+## 2026-12-25 follow-up — "so close" and still off: beats beside their lines, and rides that miss their beat
+
+Ernest, 2026-12-24, about the mix built that evening: "could you also take a
+look and double check the transitions that got built? ... this transition from
+loungin to firm family is off by 1 count." Request:
+`docs/requirements/requests/2026-12-25-anthology-224-songs-double-check.md`.
+
+### What was measured
+
+- **Mixxx's beat lines can sit beside the music.** Mixxx locks two grids. In 11
+  of the anthology's 223 blends one of the songs plays 70 to 360 ms off its own
+  lines in that stretch, for example a loop that was sampled half a beat late
+  (Coming Of Age, Coolie High, Welcome To The Terrordome). No whole-beat move
+  repairs that, which is why such a blend stays close and never locks. Cherry
+  Pie → Paradise, which Ernest corrected by ear with 140 ms, measures 147 and 145.
+- **A full mix did not start its blends where the plan was measured.** A counted
+  ride starts counting when the last blend has settled (8 beats) and the next
+  song is loaded (1 to 5 more); the plan counts from the end of that blend. The
+  bar guard corrects the count, not the bar, and the end-of-song guard cut some
+  rides short. On the decks 4 of 12 blends started on their planned beat; the
+  others a bar early or up to two bars late. An audition loads nothing on the way
+  and did better, not always: 4 of 18 silent ones began a bar late.
+- **A nudge landed about 60 ms short.** It was a seek from the slider position,
+  which Mixxx refreshes 15 times a second. So did its own correction.
+
+### Contract
+
+- BL1. The check asks first whether the beats fall together in the middle 32
+  beats of a blend. The beat tracker's distance of each song from its own grid
+  lines counts only with at least 10 clearly heard beats that agree. Less than
+  60 ms is left alone: Ernest approved blends up to 43 ms apart.
+- BL2. A song is moved by part of a beat only when a second measurement names the
+  same distance within 40 ms; the nudge is the middle of the two. The second one
+  is the hits of both songs laid over each other. A shift of about half a beat
+  looks the same to hits as none. There the drums are separated, and the snare
+  must be at least 3 dB louder between the beat lines than on them.
+- BL3. When the second one disagrees or cannot tell, nothing moves and the blend
+  is "check by ear". While a quarter of a beat or more is in doubt, nobody says on
+  which beat its snare falls either.
+- BL4. A nudge counts in played time, is at most 450 ms (it was 250), and never
+  starts a song before its first second. A larger one, or one that is not a number,
+  is refused before anything plays. Of two nudges that fit, the one that
+  needs no whole-beat move as well is taken. An FX handoff and a ride locked by
+  ear are only reported; a measured start is not judged.
+- BL5. Where the frames cannot call a blend (SR4), the drums of those seconds are
+  separated once and heard alone, on request (`--drums`; only levels are kept,
+  never audio). Both songs must be clear. A sure planner read against it leaves
+  the blend to an ear. Where the blend and the stretch beside it differ, the beat
+  model decides if it names the clear one.
+- BL6. The player nudges with Mixxx's beat jump by that part of a beat, which
+  counts from where the deck is at that instant. A plain ride with
+  `land_on_planned_beat` ends on `planned_anchor_beat_index` by the song's own
+  clock. Every other ride is counted as before: one locked by ear, one with a
+  skip, a handoff, a tempo ramp or its own source clock, a plan without the mark,
+  a beat that is too close or gone, and a song too short to carry the blend.
+- SR7, amended. A mix that is already built is changed only by an explicit
+  command. `backbeat_check --write` is for one that has been heard and still
+  needs both reads. `backbeat_check --drums --settle` is for one **nobody has
+  heard yet**: it does what the end of a Build does and keeps a copy beside it.
+
+A measured nudge is not a listening approval. Every one is recorded with its
+distance, its source and "not yet heard". The rule against inventing a
+millisecond nudge stands: a number needs two measurements, or an ear.
+
+### Evidence
+
+- `tests/test_backbeat_check.py`, `tests/test_drum_hits.py`,
+  `tests/test_drum_snares.py`: the two measurements, the half beat, played time,
+  the choice between two nudges, doubt, the drums-only read, `--settle`.
+  `tests/test_mix_runner.py`, `tests/test_combo_in_long_mix.py`: the nudge, the
+  ride to the planned beat, every ride that stays counted, a deck that stops on
+  the way, an impossible nudge refused before anything plays.
+- On the decks, silently, whole stretches of the mix with the full-mix player:
+  12 of 12 blends in a row (108 to 119) started on their planned beat, against 4
+  of 12 before the change; then 13 of 13 in four more stretches chosen for grids
+  that count twice and for nudges (8 to 10, 86 to 88, 146 to 149, 160 to 162).
+- The nudges of 41, 70, 87, 105, 113, 147, 148, 161, 173, 174, 191 and 212 on the
+  decks: within 0.1 ms of what was asked, read independently of the player.
+- The half-beat rule on every stretch of the same mix whose drums could be read:
+  the snare is 4 dB or more louder between the lines for all 4 songs the tracker
+  puts there, and 3 dB or more for 1 of the 352 stretches it puts on the lines
+  (All I Need). That one stays, because the tracker has to say so too.
+- An independent comparison of the separated drums of all 222 blends; see the
+  request document. It agreed with Ernest's ear on 18 of the 20 blends it was sure
+  about.
+- **Not heard.** Nobody has listened to a blend moved by these rules, except Cherry
+  Pie → Paradise, which he had nudged himself.

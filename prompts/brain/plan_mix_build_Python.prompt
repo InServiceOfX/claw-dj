@@ -286,3 +286,14 @@ live playback.
 - BACKBEAT-SECOND-3. Each blend records `backbeat.second_read` (`together`, `corrected`, `apart` or `unsure`) and the plan `backbeat_check`, with the songs that have no frames yet. Where the read cannot call a blend, nothing moves and the editor says "check by ear", whatever the planner's own read says. A corrected blend is measured, never described as heard or approved.
 - BACKBEAT-SECOND-4. The step works on a copy. If it fails, the finished plan is kept as it was and the reason is printed. A missing measurement never fails a Build.
 - BACKBEAT-SECOND-5. `backbeat_check --write` on a mix that is already built is stricter: it changes the jump only, and only where both reads agree.
+
+Beats beside their grid lines, and rides that end where the plan was measured
+(2026-12-25). Request:
+`docs/requirements/requests/2026-12-25-anthology-224-songs-double-check.md`.
+Rules: `docs/requirements/backbeat-start-safety.md`, BL1 to BL6. No automatic
+live playback.
+
+- BACKBEAT-SECOND-6. Before the snares, `settle_new_build` compares the beats of each blend. When two measurements agree that they fall 60 ms or more apart, the incoming song gets `incoming_nudge_ms` (at most `shared.backbeat.MAX_NUDGE_MS`, never before the song's first second), and of the nudges that fit the one that needs no whole-beat move as well. When they do not agree, nothing moves and the blend is `unsure`. `backbeat.checked` says what was measured and ends with "not yet heard"; `backbeat_check.nudged` lists the blends.
+- BACKBEAT-SECOND-7. Build itself separates no audio. It uses drum levels that are already on file and lists the blends that lack them in `backbeat_check.drums_not_measured`, with the command that measures them (`backbeat_check --plan <slug> --drums --settle`). That command is for a mix nobody has heard yet; it keeps a copy beside the plan.
+- RIDE-CLOCK-1. Every ride that is only a count (`shared.backbeat.is_plain_ride`) gets `land_on_planned_beat: true`, from the planner and from `settle_new_build`. The runner then ends it on `planned_anchor_beat_index` by the song's own clock. A ride locked by ear, with a skip, a handoff, a tempo ramp or a source clock of its own is never marked.
+- SHORT-SONG-1. `over_too_soon(plan, rows)` names every song that is over before its blend out would start. Build prints it as `[length]` and adds it to the plan's order notes, which the editor shows. It removes no song by itself.

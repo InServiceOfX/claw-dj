@@ -25,6 +25,7 @@ from pathlib import Path
 from brain.mix_graph import bpm_compatibility, key_compatibility, parse_key
 from brain.phrase_analysis import seekable_cue_seconds, usable_first_beat_seconds
 from brain.verse import fill_segment_lookup, respect_verse_entry, respect_verse_exit, song_exit_seconds
+from shared.backbeat import is_plain_ride
 from shared.gentle_faders import gentle_beats
 
 DATA_DIR = Path(__file__).parent / "data"
@@ -2890,6 +2891,11 @@ def build_plan(
                 min(ride_beats, directive["tempo_ramp_beats"] or 16),
             )
             body_event["native_bpm"] = outgoing.get("bpm")
+        if is_plain_ride(body_event):
+            # Loading the next song and settling the tempo take 9 to 13 beats, so a
+            # counted ride ends a bar or more away from this beat. The runner then
+            # goes by the song's own clock instead.
+            body_event["land_on_planned_beat"] = True
         events.append(body_event)
         if "handoff" in body_event:
             # The song now continues on the copy deck; the next song was loaded

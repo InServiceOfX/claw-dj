@@ -307,6 +307,23 @@ class PlanFoundationTest(TestCase):
             built = plan_mix_build.build(meta.slug)
         self.assertEqual([event["op"] for event in built["events"]], ["load", "transition"])
 
+    def test_13aa_a_song_that_is_over_before_its_blend_is_named_in_the_plan(self):
+        meta = self._plan("Short Skit")
+        paths = plan_paths.resolve(meta.slug)
+        rows = [{"track_id": "a", "artist": "A", "title": "Skit", "bpm": 90, "key": "Am", "duration_seconds": 11.2},
+                {"track_id": "b", "artist": "B", "title": "B", "bpm": 90, "key": "Am", "duration_seconds": 200.0},
+                {"track_id": "c", "artist": "C", "title": "C", "bpm": 90, "key": "Am"}]
+        paths.playlist.write_text(json.dumps(rows))
+        anchor = {"grid_bpm": 90.0, "first_beat_seconds": 0.5, "planned_anchor_beat_index": 33}
+
+        def fake_compose(**kwargs):
+            bodies = [{"op": "play_body", "track_id": track, "track": name, "phase_anchor": dict(anchor)} for track, name in (("a", "A — Skit"), ("b", "B — B"), ("c", "C — C"))]
+            return {"version": 2, "track_count": 3, "tracks": rows, "segments": [{}, {}], "events": bodies + [{"op": "play_body", "track_id": "a", "track": "A — Skit"}]}
+        with patch.object(plan_mix_build, "compose_mix_plan", fake_compose):
+            built = plan_mix_build.build(meta.slug, second_snare_read=False)
+        self.assertEqual(built["profile"]["order_notes"], [
+            "A — Skit is over after 11s, before its blend out at 22s: the mix would go quiet there. Leave it out of the set."])
+
     def test_13b_real_plan_build_preserves_complete_pool_and_atomic_bunch(self):
         meta = self._plan("Real Build")
         paths = plan_paths.resolve(meta.slug)

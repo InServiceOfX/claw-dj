@@ -1064,7 +1064,7 @@
     // Build's last step: a second, independent snare read on the finished plan.
     const SECOND_READ_LABELS = {
       together: ['snare ✓', 'The second snare read hears the snares together'],
-      corrected: ['snare ✓ · moved', 'The second snare read heard the snares apart, so Build moved this start by a beat or so until they met. Nobody has heard it yet.'],
+      corrected: ['snare ✓ · moved', 'The second snare read heard this blend off, so it was moved by a beat or so, or by a part of a beat, until it fell together. Nobody has heard it yet.'],
       apart: ['snares apart', 'The second snare read hears the snares apart, and Build could not move them together. Listen to this blend.'],
       unsure: ['check by ear', 'The second snare read cannot call this blend, and on its own the first one is often wrong. Listen to it.'],
     };
@@ -1082,7 +1082,7 @@
       if (!blend) return '<span title="No backbeat data for this blend">—</span>';
       const second = blend.status !== 'listener_locked' && SECOND_READ_LABELS[blend.second_read];
       const [label, hint] = second || BACKBEAT_LABELS[blend.status] || [blend.status, ''];
-      if (second) return `<span${['apart', 'unsure'].includes(blend.second_read) ? ' style="color:#b45309;font-weight:600"' : ''} title="${esc(hint)}">${esc(label)}</span>`;
+      if (second) return `<span${['apart', 'unsure'].includes(blend.second_read) ? ' style="color:#b45309;font-weight:600"' : ''} title="${esc(hint + (blend.checked ? ' · ' + blend.checked : ''))}">${esc(label)}</span>`;
       const cls = blend.status === 'unverified' ? ' style="color:#b45309;font-weight:600"' : '';
       return `<span${cls} title="${esc(hint + (blend.reason ? ' · ' + blend.reason : ''))}">${esc(label)}</span>`;
     }

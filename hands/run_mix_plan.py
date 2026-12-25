@@ -24,6 +24,7 @@ import time
 from pathlib import Path
 
 from brain import plan_paths
+from shared.backbeat import MAX_NUDGE_MS, is_plain_ride
 from shared.gentle_faders import GENTLE_BLEND_BEATS, is_gentle_blend
 from hands.mixxx_control import DEFAULT_PORT, MixxxControl
 from hands.transition import crossfader_target, deck_group, smoothstep, wait_for_beats, wait_for_next_beat
@@ -33,6 +34,8 @@ LOAD_TIMEOUT_S = 30.0
 # and 0.2-0.4 s more when both song files must be read from the disk again. With the
 # two beats it had (1.3 s) a first try could miss its beat and a second one ran.
 COMBO_READY_BEATS = 8.0
+# An ordinary blend starts on the next beat edge and needs most of a beat to get ready.
+HAND_OVER_BEATS = 0.9
 
 EQ_GROUP = "[EqualizerRack1_{channel}_Effect1]"
 FILTER_GROUP = "[QuickEffectRack1_{channel}]"
@@ -429,7 +432,6 @@ def held_fader_position(progress: float, start_cf: float, end_cf: float, hold_fr
     return end_cf * min(1.0, (progress - ramp - hold_fraction) / ramp)
 
 
-MAX_NUDGE_MS = 250.0
 # Mixxx applies control writes on its engine thread a buffer or two later.
 SEEK_SETTLE_S = 0.08
 NUDGE_TOLERANCE_MS = 12.0
@@ -444,55 +446,65 @@ def phase_lead_ms(mixxx: MixxxControl, out_deck: int, in_deck: int) -> float | N
     Read from Mixxx's beat_distance (how far each deck is toward its next
     grid beat). 0 = ticks together, as beatsync leaves them; positive = the
     incoming ticks arrive earlier. None when the outgoing deck has no BPM.
+    Where one grid counts twice per beat, both are counted in its beats.
     """
-    bpm = mixxx.get(deck_group(out_deck), "bpm")
+    out_group, in_group = deck_group(out_deck), deck_group(in_deck)
+    bpm = mixxx.get(out_group, "bpm")
     if bpm <= 0:
         return None
-    lead = mixxx.get(deck_group(in_deck), "beat_distance") - mixxx.get(deck_group(out_deck), "beat_distance")
-    return ((lead + 0.5) % 1.0 - 0.5) * 60000.0 / bpm
+    out_step, in_step = _grid_steps(bpm, mixxx.get(in_group, "bpm"))
+    lead = mixxx.get(in_group, "beat_distance") * in_step - mixxx.get(out_group, "beat_distance") * out_step
+    return ((lead + 0.5) % 1.0 - 0.5) * 60000.0 / (bpm * out_step)
+
+
+def _grid_steps(out_bpm: float, in_bpm: float) -> tuple[int, int]:
+    """Beats of the finer grid in one beat of the outgoing and of the incoming grid."""
+    from hands.landing import tempo_ratio
+
+    ratio = tempo_ratio(in_bpm, out_bpm)
+    return (2, 1) if ratio == 2.0 else (1, 2) if ratio == 0.5 else (1, 1)
 
 
 def nudge_incoming(mixxx: MixxxControl, deck: int, nudge_ms: float, *, from_deck: int | None = None) -> float | None:
-    """Seek the incoming deck by a few milliseconds after sync.
+    """Move the incoming deck by a few milliseconds after sync.
 
     Mixxx syncs grid ticks; when a record's hits sit off its grid (Prince's
     intro hits land ~112 ms after his ticks, 2026-10-15) the ear needs a
     millisecond nudge, not a whole beat. Positive = the incoming deck jumps
-    ahead, so its hits arrive earlier.
+    ahead, so its hits arrive earlier. brain.backbeat_check measures it.
 
-    Quantize would snap the seek back onto the grid phase, so it stays off
-    until the engine has applied the seek. Restoring it in the same instant
-    (before 2026-10-17) could undo the nudge. With `from_deck`, the deck
-    phase is measured after the seek, corrected once if it missed, and the
-    measured lead is printed and returned.
+    The move is Mixxx's own beat jump, by part of a beat: it counts from where
+    the deck is at that instant and leaves quantize out of it. Until 2026-12-25
+    it was a seek from the slider position, which Mixxx refreshes only 15 times
+    a second. On the decks five of six such nudges landed about 60 ms short, and
+    so did the correction. With `from_deck`, the deck phase is measured after
+    the jump, corrected once if it missed, and the measured lead is printed and
+    returned.
     """
     if abs(nudge_ms) > MAX_NUDGE_MS:
         raise ValueError(f"unsafe nudge {nudge_ms:+g} ms; plan limit is ±{MAX_NUDGE_MS:g} ms")
     group = deck_group(deck)
-    duration = mixxx.get(group, "duration")
-    if duration <= 0:
-        print(f"  (no duration on deck {deck}; {nudge_ms:+g} ms nudge skipped)")
+    bpm = mixxx.get(group, "bpm")
+    if bpm <= 0:
+        print(f"  (no tempo on deck {deck}; {nudge_ms:+g} ms nudge skipped)")
         return None
-    quantize = mixxx.get(group, "quantize")
-    mixxx.set(group, "quantize", 0)
 
-    def seek(ms: float) -> None:
-        position = mixxx.get(group, "playposition")
-        mixxx.set(group, "playposition", min(1.0, max(0.0, position + ms / 1000.0 / duration)))
+    def jump(ms: float) -> None:
+        mixxx.set(group, "beatjump", ms * bpm / 60000.0)
         time.sleep(SEEK_SETTLE_S)
 
     before = phase_lead_ms(mixxx, from_deck, deck) if from_deck else None
-    seek(nudge_ms)
+    jump(nudge_ms)
     after = phase_lead_ms(mixxx, from_deck, deck) if from_deck else None
     if before is not None and after is not None:
         # beatsync leaves the ticks together, so the target lead is the nudge;
         # the lead wraps at half a beat, so compare modulo one beat
-        beat_ms = 60000.0 / mixxx.get(deck_group(from_deck), "bpm")
+        out_bpm = mixxx.get(deck_group(from_deck), "bpm")
+        beat_ms = 60000.0 / (out_bpm * _grid_steps(out_bpm, bpm)[0])
         miss = (nudge_ms - after + beat_ms / 2) % beat_ms - beat_ms / 2
         if NUDGE_TOLERANCE_MS < abs(miss) <= MAX_NUDGE_MS:
-            seek(miss)
+            jump(miss)
             after = phase_lead_ms(mixxx, from_deck, deck)
-    mixxx.set(group, "quantize", quantize)
     if after is None:
         print(f"  nudged deck {deck} {nudge_ms:+g} ms (plan incoming_nudge_ms)")
     else:
@@ -646,6 +658,17 @@ def cue_options(event: dict) -> dict:
     return {"cue_tolerance_ms": value}
 
 
+def planned_nudge_ms(event: dict) -> float:
+    """The part of a beat a blend moves its incoming song by. Checked before anything plays: refused halfway, it ends a mix."""
+    value = event.get("incoming_nudge_ms")
+    if value is None:
+        return 0.0
+    if (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or abs(value) > MAX_NUDGE_MS):
+        raise ValueError(f"incoming_nudge_ms of {event.get('from_track')} -> {event.get('to_track')} must be a number "
+                         f"within ±{MAX_NUDGE_MS:g}, not {value!r}")
+    return float(value)
+
+
 def backbeat_options(event: dict) -> dict | None:
     """Only explicitly measured seams opt in; heard legacy recipes are unchanged."""
     if 'backbeat_start' not in event:
@@ -776,8 +799,44 @@ def _wait_for_source_anchor(mixxx: MixxxControl, event: dict, *, ready_beats: fl
             break
         if time.monotonic() > deadline:
             raise CueVerificationError('source clock stalled before its fade anchor')
-        time.sleep(.025)
+        # Far from the beat a look every half second is enough; close to it, one every 25 ms.
+        time.sleep(min(.5, max(.025, (ready - current) / rate / 2)))
     print(f'  source-clock ride: fade anchor {target:.4f}s; ready at {current:.4f}s')
+
+
+def ride_by_the_songs_clock(mixxx: MixxxControl, event: dict, *, next_transition_beats: int) -> dict | None:
+    """The same ride by the song's own clock, when the plan wants its very beat (``land_on_planned_beat``).
+
+    A counted ride starts counting once the last blend has settled (8 beats) and
+    the next song is loaded (1 to 5 more); the plan counts from the end of that
+    blend. The bar guard corrects the count, not the bar. So on the decks a blend
+    came in two bars late, or a bar early where the end-of-song guard then cut
+    the ride (2026-12-25). An audition, which loads nothing on the way, mostly
+    played it as planned.
+
+    None means: count this ride as before. That is so without the mark, for
+    every ride that is more than a count, when the beat is too close or already
+    gone, and when the song could not carry the blend from there.
+    """
+    if event.get("land_on_planned_beat") is not True or not is_plain_ride(event):
+        return None
+    ride = {**event, "source_clock_anchor": True, "source_clock_ready_beats": HAND_OVER_BEATS}
+    anchor = event["phase_anchor"]
+    try:
+        target = source_clock_anchor(ride)
+        beat = 60.0 / float(anchor["grid_bpm"])
+        if int(anchor.get("target_beat_mod4", anchor["planned_anchor_beat_index"])) % 4 != int(anchor["planned_anchor_beat_index"]) % 4:
+            return None  # edited since: the place in the bar outranks the beat number
+        group = deck_group(int(event["deck"]))
+        duration = mixxx.get(group, "duration")
+        position = mixxx.get(group, "playposition") * duration
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(position) or duration <= 0:
+        return None
+    if position > target - (HAND_OVER_BEATS + 2) * beat or target + next_transition_beats * beat > duration:
+        return None
+    return ride
 
 
 def ride_to_source_anchor(
@@ -808,6 +867,7 @@ def ride_to_source_anchor(
     except Exception:
         left = 0
     if left > 0:
+        ensure_deck_playing(mixxx, int(event["deck"]))      # a stopped deck is one reason why the clock was not kept
         wait_for_beats(port, group, left, timeout_s=max(90.0, left * 1.5), phase_anchor=anchor)
     return left > 0
 
@@ -2152,7 +2212,7 @@ def check_landing(
                 planned_anchor_seconds=planned,
                 cue_grid_seconds=float(cue["grid_beat_seconds"]),
                 jump_beats=jump_beats,
-                nudge_ms=float(event.get("incoming_nudge_ms") or 0.0),
+                nudge_ms=planned_nudge_ms(event),
                 anchor_time=anchor_time,
                 clock=time.perf_counter,  # the clock anchor_time was taken on
             )
@@ -2783,6 +2843,7 @@ def run_plan(
     for event in events:
         album_segue(event)  # a bad segue refuses the plan before anything plays
         cue_options(event)  # validate explicit tolerances before connecting/playing
+        planned_nudge_ms(event)
         backbeat_options(event)
         source_clock_anchor(event)
         cue_options((event.get("handoff") or {}).get("then_load") or {})
@@ -2933,8 +2994,16 @@ def _run_events_impl(
             ))
         elif op == "play_body":
             last_ride[int(event["deck"])] = {"phase_anchor": event.get("phase_anchor"), "guarded": False}
+            upcoming = next((e for e in events[i:] if e.get('op') == 'transition'), {})
+            by_clock = ride_by_the_songs_clock(mixxx, event, next_transition_beats=int(upcoming.get("transition_beats", 16)))
+            if by_clock:
+                ensure_deck_playing(mixxx, int(event["deck"]))
+                print(f"  riding {event.get('track')} to its planned beat")
+                last_ride[int(event["deck"])]["guarded"] = ride_to_source_anchor(
+                    mixxx, by_clock, port=port, ready_beats=HAND_OVER_BEATS, carry_on=True,
+                )
+                continue
             if event.get('source_clock_anchor'):
-                upcoming = next((e for e in events[i:] if e.get('op') == 'transition'), {})
                 # Preparation is not the fade: an FX handoff gets time for its last
                 # checks, then waits on the SAME anchor.
                 before_combo = 'fx_combo' in upcoming and upcoming.get('from_deck') == event.get('deck')

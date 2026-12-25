@@ -130,6 +130,7 @@ assert.equal(backbeatTotals({backbeat: {matched: 4}, backbeat_check: read([3], [
 assert.equal(backbeatTotals({backbeat: {matched: 4}, backbeat_check: read([], [], [], [1], ['x', 'y'])}), '4 matched · 0 unverified');
 assert.match(backbeatBadge({status: 'matched', second_read: 'unsure'}), /b45309.*check by ear/);
 assert.match(backbeatBadge({status: 'unverified', second_read: 'corrected'}), /^<span title.*snare ✓ · moved/);
+assert.match(backbeatBadge({status: 'matched', second_read: 'corrected', checked: 'the incoming song is nudged +145 ms'}), /title=".* · the incoming song is nudged \+145 ms">snare ✓ · moved/);
 assert.match(backbeatBadge({status: 'matched', second_read: 'apart'}), /b45309.*snares apart/);
 assert.match(backbeatBadge({status: 'listener_locked', second_read: 'apart'}), /locked/);
 assert.match(backbeatBadge({status: 'matched'}), /snare ✓</);

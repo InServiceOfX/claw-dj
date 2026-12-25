@@ -1,3 +1,5 @@
+import io
+from contextlib import redirect_stdout
 from unittest import TestCase
 from unittest.mock import MagicMock, patch
 
@@ -101,16 +103,14 @@ class MixRunnerTests(TestCase):
     @patch("hands.run_mix_plan.wait_for_next_beat")
     @patch("hands.run_mix_plan.time.sleep")
     @patch("hands.run_mix_plan.time.monotonic", side_effect=[0.0, 0.0, 30.0, 30.0])
-    def test_incoming_nudge_ms_seeks_after_phase_sync_with_quantize_off(
+    def test_an_incoming_nudge_is_a_beat_jump_by_part_of_a_beat_after_phase_sync(
         self, _monotonic, _sleep, _wait_for_next_beat
     ) -> None:
         # Prince's intro hits sit ~112 ms after his grid ticks (2026-10-15).
         mixxx = FakeMixxx()
         mixxx.values[("[Channel1]", "bpm")] = 108.98
         mixxx.values[("[Channel1]", "play")] = 1.0
-        mixxx.values[("[Channel2]", "duration")] = 200.0
-        mixxx.values[("[Channel2]", "playposition")] = 0.01
-        mixxx.values[("[Channel2]", "quantize")] = 1.0
+        mixxx.values[("[Channel2]", "bpm")] = 106.51
         with patch("hands.run_mix_plan.set_bpm_target"):
             perform_transition(
                 mixxx,
@@ -126,47 +126,60 @@ class MixRunnerTests(TestCase):
                 port=9995,
             )
         sync_at = mixxx.writes.index(("[Channel2]", "beatsync_phase", 1))
-        seek_at = next(i for i, w in enumerate(mixxx.writes) if w[:2] == ("[Channel2]", "playposition"))
-        self.assertGreater(seek_at, sync_at)
-        self.assertAlmostEqual(mixxx.writes[seek_at][2], 0.01 + 0.1 / 200.0)
-        self.assertEqual(mixxx.writes[seek_at - 1], ("[Channel2]", "quantize", 0))
-        restore_at = mixxx.writes.index(("[Channel2]", "quantize", 1.0))
-        self.assertGreater(restore_at, seek_at)
+        jump_at = next(i for i, w in enumerate(mixxx.writes) if w[:2] == ("[Channel2]", "beatjump"))
+        self.assertGreater(jump_at, sync_at)
+        self.assertAlmostEqual(mixxx.writes[jump_at][2], 0.1 * 106.51 / 60.0)
+        # Never from the slider position: Mixxx refreshes that 15 times a second, too coarse for milliseconds.
+        self.assertFalse([w for w in mixxx.writes if w[:2] in {("[Channel2]", "playposition"), ("[Channel2]", "quantize")}])
 
-    def test_incoming_nudge_refuses_more_than_a_quarter_second(self) -> None:
-        from hands.run_mix_plan import nudge_incoming
+    def test_incoming_nudge_refuses_more_than_half_a_slow_beat(self) -> None:
+        # Up to half a beat is needed where Mixxx's beat lines sit between a song's beats (Coolie High, 2026-12-25).
+        from hands.run_mix_plan import MAX_NUDGE_MS, nudge_incoming
 
-        with self.assertRaises(ValueError):
-            nudge_incoming(FakeMixxx(), 2, 400.0)  # type: ignore[arg-type]
+        self.assertEqual(MAX_NUDGE_MS, 450.0)
+        for nudge in (500.0, -460.0):
+            with self.assertRaises(ValueError):
+                nudge_incoming(FakeMixxx(), 2, nudge)  # type: ignore[arg-type]
+
+    def test_an_impossible_nudge_is_refused_before_anything_plays(self) -> None:
+        # Halfway through a mix the same refusal would end it.
+        from hands.run_mix_plan import run_plan
+
+        def plan(nudge):
+            return {"events": [{"op": "transition", "from_deck": 1, "to_deck": 2, "from_track": "Out", "to_track": "In",
+                                "technique": "smooth_blend", "transition_beats": 32, "moves": ["sync", "crossfade"],
+                                "incoming_nudge_ms": nudge}]}
+
+        with redirect_stdout(io.StringIO()):
+            for fine in (None, 0, -285.0, 450):
+                run_plan(plan(fine), port=9995, dry_run=True, max_events=None)
+        for bad in (500.0, -451, float("nan"), True, "95"):
+            for dry_run in (True, False):
+                with self.subTest(bad=bad, dry_run=dry_run), patch("hands.run_mix_plan.MixxxControl") as connection, \
+                        redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "Out -> In must be a number within ±450"):
+                    run_plan(plan(bad), port=9995, dry_run=dry_run, max_events=None)
+                connection.assert_not_called()
 
     class PhaseMixxx(FakeMixxx):
-        """Deck 2's beat_distance follows its playposition; deck 1 sits on a tick."""
+        """Deck 2 is on a tick until it jumps; deck 1 sits on a tick."""
 
-        def __init__(self, *, ignore_first_seek: bool = False) -> None:
+        def __init__(self, *, out_bpm: float = 100.0, in_bpm: float = 100.0, drops: int = 0) -> None:
             super().__init__()
             self.values.update({
-                ("[Channel1]", "bpm"): 100.0,
-                ("[Channel1]", "beat_distance"): 0.0,
-                ("[Channel2]", "duration"): 300.0,
-                ("[Channel2]", "playposition"): 0.1,  # 30 s = beat 50 at 100 BPM, on a tick
-                ("[Channel2]", "quantize"): 1.0,
+                ("[Channel1]", "bpm"): out_bpm, ("[Channel1]", "beat_distance"): 0.0, ("[Channel2]", "bpm"): in_bpm,
             })
-            self.ignore_first_seek = ignore_first_seek
-            self.quantize_during_seeks: list[float] = []
+            self.beats, self.drops, self.jumps = 50.0, drops, 0
 
         def get(self, group: str, key: str) -> float:
             if (group, key) == ("[Channel2]", "beat_distance"):
-                seconds = self.values[("[Channel2]", "playposition")] * 300.0
-                return (seconds / 0.6) % 1.0
+                return self.beats % 1.0
             return super().get(group, key)
 
         def set(self, group: str, key: str, value: float) -> None:
-            if (group, key) == ("[Channel2]", "playposition"):
-                self.quantize_during_seeks.append(self.values[("[Channel2]", "quantize")])
-                if self.ignore_first_seek:
-                    self.ignore_first_seek = False
-                    self.writes.append((group, key, value))
-                    return  # Mixxx snapped this seek back onto the grid
+            if (group, key) == ("[Channel2]", "beatjump"):
+                self.jumps += 1
+                if self.jumps > self.drops:
+                    self.beats += value
             super().set(group, key, value)
 
     @patch("hands.run_mix_plan.time.sleep")
@@ -176,19 +189,40 @@ class MixRunnerTests(TestCase):
         mixxx = self.PhaseMixxx()
         lead = nudge_incoming(mixxx, 2, 140.0, from_deck=1)  # type: ignore[arg-type]
         self.assertAlmostEqual(lead, 140.0, places=3)
-        self.assertEqual(mixxx.quantize_during_seeks, [0])
-        self.assertEqual(mixxx.values[("[Channel2]", "quantize")], 1.0)
+        self.assertEqual(mixxx.jumps, 1)
 
     @patch("hands.run_mix_plan.time.sleep")
-    def test_incoming_nudge_reseeks_when_mixxx_drops_the_first_seek(self, _sleep) -> None:
-        # Ernest, 2026-10-17: #199 with +140 ms still sounded off by more than
-        # an eighth note; the old nudge restored quantize before the seek landed.
+    def test_an_incoming_nudge_that_did_not_happen_is_made_again(self, _sleep) -> None:
+        # Ernest, 2026-10-17: #199 with +140 ms still sounded off by more than an eighth note; the move had been lost.
         from hands.run_mix_plan import nudge_incoming
 
-        mixxx = self.PhaseMixxx(ignore_first_seek=True)
+        mixxx = self.PhaseMixxx(drops=1)
         lead = nudge_incoming(mixxx, 2, -220.0, from_deck=1)  # type: ignore[arg-type]
         self.assertAlmostEqual(lead, -220.0, places=3)
-        self.assertEqual(mixxx.quantize_during_seeks, [0, 0])
+        self.assertEqual(mixxx.jumps, 2)
+
+    @patch("hands.run_mix_plan.time.sleep")
+    def test_a_deck_without_a_tempo_is_not_nudged(self, _sleep) -> None:
+        from hands.run_mix_plan import nudge_incoming
+
+        mixxx = self.PhaseMixxx(in_bpm=0.0)
+        self.assertIsNone(nudge_incoming(mixxx, 2, 140.0, from_deck=1))  # type: ignore[arg-type]
+        self.assertEqual(mixxx.jumps, 0)
+
+    @patch("hands.run_mix_plan.time.sleep")
+    def test_a_nudge_is_measured_right_when_one_grid_counts_twice(self, _sleep) -> None:
+        # Firm Family (170 BPM grid) -> Coming Of Age (87): the outgoing beat counter turns twice as fast,
+        # and comparing the two as they are would have "corrected" a nudge that was already right.
+        from hands.run_mix_plan import nudge_incoming, phase_lead_ms
+
+        for out_bpm, in_bpm, nudge in ((200.0, 100.0, 325.0), (200.0, 100.0, -100.0), (100.0, 200.0, 140.0), (100.0, 200.0, -90.0)):
+            with self.subTest(out_bpm=out_bpm, in_bpm=in_bpm, nudge=nudge):
+                mixxx = self.PhaseMixxx(out_bpm=out_bpm, in_bpm=in_bpm)
+                nudge_incoming(mixxx, 2, nudge, from_deck=1)  # type: ignore[arg-type]
+                self.assertEqual(mixxx.jumps, 1)                               # right at once: no second jump
+                self.assertAlmostEqual(mixxx.beats, 50.0 + nudge * in_bpm / 60000.0, places=6)
+                finer = 300.0                                                  # one beat of the 200 BPM grid
+                self.assertAlmostEqual((phase_lead_ms(mixxx, 1, 2) - nudge + finer / 2) % finer - finer / 2, 0.0, places=3)
 
     def test_cue_deck_retries_when_the_first_seek_is_ignored(self) -> None:
         # Live: Back Down rode to end-of-track, then loading Magic Stick

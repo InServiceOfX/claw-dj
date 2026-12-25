@@ -9,17 +9,19 @@ import os
 import tempfile
 from pathlib import Path
 from unittest import TestCase
+from unittest.mock import patch
 
 import numpy as np
 
-from brain import backbeat_check, downbeat_frames, snare_lattice
+from brain import backbeat_check, downbeat_frames, drum_hits, drum_snares, snare_lattice
 from brain.downbeat_frames import FPS
 
 
-def frames(*, bpm, first, downbeat_at, beats_per_grid=1, seconds=240.0, quiet_until=0.0):
+def frames(*, bpm, first, downbeat_at, beats_per_grid=1, seconds=240.0, quiet_until=0.0, late=0.0, late_until=1e9):
     """Activations for a song whose musical beat is ``beats_per_grid`` grid beats long.
 
     ``downbeat_at``: grid index of a bar's "1". ``quiet_until``: no beat before this second.
+    ``late``: the song's beat comes this many seconds after the grid line, until ``late_until``.
     """
     n = int(seconds * FPS)
     beat, down = np.full(n, -8.0, dtype=np.float32), np.full(n, -8.0, dtype=np.float32)
@@ -27,6 +29,7 @@ def frames(*, bpm, first, downbeat_at, beats_per_grid=1, seconds=240.0, quiet_un
     index = downbeat_at % (4 * beats_per_grid) - 4 * beats_per_grid
     while True:
         t = first + index * period
+        t += late if t < late_until else 0.0
         if t >= seconds - 1:
             break
         if t >= max(0.0, quiet_until) and (index - downbeat_at) % beats_per_grid == 0:
@@ -84,6 +87,36 @@ class SnareLatticeTest(TestCase):
         self.assertFalse(snare_lattice.settled(other, song))
         self.assertFalse(snare_lattice.settled({"ok": False, "why": "x"}, song))
         self.assertFalse(snare_lattice.settled(same, None))
+
+
+class BeatLinesTest(TestCase):
+    """How far a song's own beat sits from Mixxx's beat lines (2026-12-25)."""
+
+    def lines(self, fr, bpm=90.0, start=64, beats=32):
+        return snare_lattice.beat_lines(fr, bpm=bpm, first_beat_seconds=0.4, start_beat=start, beats=beats)
+
+    def test_a_beat_on_its_lines_reads_zero_and_one_beside_them_reads_the_distance(self):
+        for late in (0.0, 0.14, -0.12, 0.3, -0.3):
+            found = self.lines(frames(bpm=90.0, first=0.4, downbeat_at=0, late=late))
+            self.assertAlmostEqual(found["ms"], late * 1000.0, delta=12.0)       # the tracker works in steps of 20 ms
+            self.assertAlmostEqual(found["beats"], late * 90.0 / 60.0, delta=0.02)
+            self.assertGreater(found["steady"], 0.95)
+
+    def test_only_the_stretch_that_is_asked_about_counts(self):
+        # Survival Of The Fittest: the intro sits half a beat out, the rest of the song does not.
+        fr = frames(bpm=90.0, first=0.4, downbeat_at=0, late=0.3, late_until=20.0)
+        self.assertAlmostEqual(self.lines(fr, start=0, beats=28)["ms"], 300.0, delta=12.0)
+        self.assertAlmostEqual(self.lines(fr, start=64)["ms"], 0.0, delta=12.0)
+
+    def test_a_beat_that_is_heard_on_every_second_line_is_still_on_its_lines(self):
+        fr = frames(bpm=170.0, first=0.4, downbeat_at=1, beats_per_grid=2)
+        self.assertAlmostEqual(self.lines(fr, bpm=170.0, beats=64)["ms"], 0.0, delta=12.0)
+
+    def test_no_steady_beat_no_answer(self):
+        self.assertIsNone(self.lines(None))
+        self.assertIsNone(self.lines(frames(bpm=90.0, first=0.4, downbeat_at=0, quiet_until=200.0)))
+        # The tracker counts twice as fast as the grid: on the lines and between them, so neither is "the" beat.
+        self.assertIsNone(self.lines(frames(bpm=180.0, first=0.4, downbeat_at=0)))
 
 
 class SeamOffsetTest(TestCase):
@@ -153,6 +186,27 @@ class FrameStoreTest(TestCase):
             song.unlink()
             self.assertIsNotNone(downbeat_frames.load(str(song), store))
 
+    def test_songs_added_since_the_last_build_are_measured_too(self):
+        # 2026-12-24: 35 songs were added in the editor; --plan saw only the old Build.
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "selection.json").write_text(json.dumps({"track_ids": ["/m/new.mp3", "/m/kept.mp3"]}))
+            self.assertEqual(downbeat_frames.plan_track_ids(str(root)), ["/m/new.mp3", "/m/kept.mp3"])
+            (root / "mix_plan.json").write_text(json.dumps({"tracks": [{"track_id": "/m/kept.mp3"}, {"track_id": "/m/gone.mp3"}]}))
+            wanted = ["/m/new.mp3", "/m/kept.mp3", "/m/gone.mp3"]
+            self.assertEqual(downbeat_frames.plan_track_ids(str(root)), wanted)
+            # A built file given by its path is that file, nothing else.
+            self.assertEqual(downbeat_frames.plan_track_ids(str(root / "mix_plan.json")), ["/m/kept.mp3", "/m/gone.mp3"])
+
+    def test_a_plan_given_by_name_uses_its_own_selection(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "sunday-set"
+            root.mkdir()
+            (root / "plan.json").write_text("{}")
+            (root / "selection.json").write_text(json.dumps({"track_ids": ["/m/new.mp3"]}))
+            with patch("brain.plan_paths.DEFAULT_PLANS_DIR", Path(folder)):
+                self.assertEqual(downbeat_frames.plan_track_ids("sunday-set"), ["/m/new.mp3"])
+
 
 OUT_ID, IN_ID = "/music/out.mp3", "/music/in.mp3"
 
@@ -175,6 +229,19 @@ def plan(*, anchor=400, cue_beat=0, moves=("sync", "crossfade"), body_extra=None
     }
 
 
+def hits_of(stored, *, beside=0.0, asked=None):
+    """A reader of drum hits that fall where the frames hear each song's beat, or ``beside`` seconds off for the incoming one."""
+    def reader(track_id, *, per_beat=1, **at):
+        if asked is not None:
+            asked.append(track_id)
+        heard = snare_lattice.beat_lines(stored.get(track_id), **at) or {"beats": 0.0}
+        beat = (heard["beats"] + (beside * at["bpm"] / 60.0 if track_id == IN_ID else 0.0)) / per_beat
+        distance = (np.arange(drum_hits.STEPS) / drum_hits.STEPS - beat + 0.5) % 1.0 - 0.5
+        pattern = np.exp(-((distance / 0.03) ** 2))
+        return (pattern - pattern.mean()) / pattern.std()
+    return reader
+
+
 def run_check(the_plan, *, out_downbeat=0, in_downbeat=0, planner=None, with_frames=True, out_bpm=90.0, in_bpm=90.0):
     """planner: (outgoing parity, incoming parity, confidence) for the drum read, or None for a weak one."""
     out_parity, in_parity, confidence = planner or (0, 0, 0.0)
@@ -188,7 +255,7 @@ def run_check(the_plan, *, out_downbeat=0, in_downbeat=0, planner=None, with_fra
     }
     return backbeat_check.check(
         the_plan, beat_phase=beat_phase, window_reader=lambda track, grid, beat: None,
-        frames_loader=(store.get if with_frames else (lambda track: None)),
+        frames_loader=(store.get if with_frames else (lambda track: None)), drums_loader=lambda item: None,
     )
 
 
@@ -294,7 +361,7 @@ class BackbeatCheckTest(TestCase):
             row = run_check(self.combo_plan(anchor=400, **kw), planner=(1, 1, 0.6))[0]
             self.assertEqual(row["verdict"], "skipped", msg=str(kw))
 
-    def settle(self, the_plan, *, planner=None, with_frames=True, in_downbeat=0, in_bpm=90.0, stored=None):
+    def settle(self, the_plan, *, planner=None, with_frames=True, in_downbeat=0, in_bpm=90.0, stored=None, drums=None, hits=None):
         """What a fresh Build does. The readers are those of run_check."""
         out_parity, in_parity, confidence = planner or (0, 0, 0.0)
         beat_phase = {
@@ -308,7 +375,8 @@ class BackbeatCheckTest(TestCase):
         the_plan["tracks"] = [{"track_id": track, "cue_seconds": 0.2, "bpm": in_bpm} for track in (OUT_ID, IN_ID)]
         return backbeat_check.settle_new_build(
             the_plan, stamp="2026-12-24", beat_phase=beat_phase, window_reader=lambda track, grid, beat: None,
-            frames_loader=store.get if with_frames else (lambda track: None))
+            frames_loader=store.get if with_frames else (lambda track: None), drums_loader=drums or (lambda item: None),
+            hits_reader=hits or hits_of(store))
 
     def test_a_fresh_build_follows_the_second_read_even_against_the_drum_read(self):
         for planner in (None, (1, 1, 0.6), (1, 0, 0.6)):  # no call, agrees, disagrees
@@ -319,9 +387,11 @@ class BackbeatCheckTest(TestCase):
                 self.assertEqual(the_plan["events"][3]["moves"], ["sync", "snare_align", "crossfade"])
                 self.assertEqual(the_plan["events"][2]["backbeat"]["second_read"], "corrected")
                 self.assertIs(the_plan["backbeat_check"], summary)
-                self.assertIn("snares together on 1 blends (1 of them after a small move just now)", backbeat_check.in_plain_words(summary))
-                # Building on the result changes nothing more.
-                self.assertEqual(self.settle(the_plan, planner=planner)["together"], [1])
+                self.assertIn("snares together on 1 blends (1 of them after a small move)", backbeat_check.in_plain_words(summary))
+                # Settling the result again changes nothing more and still says that it was moved.
+                moves = list(the_plan["events"][3]["moves"])
+                self.assertEqual(self.settle(the_plan, planner=planner)["corrected"], [1])
+                self.assertEqual(the_plan["events"][3]["moves"], moves)
 
     def test_a_fresh_build_never_moves_a_song_on_the_drum_read_alone(self):
         the_plan = plan(anchor=401)
@@ -402,6 +472,308 @@ class BackbeatCheckTest(TestCase):
                 self.assertEqual(self.settle_double_time(the_plan, 3)["apart"], [1])
                 self.assertEqual((the_plan["events"][1]["cue_beat_index"], the_plan["events"][4]["beats"]), (0, 200))
 
+    # --- Mixxx's beat lines off the song's own beat (2026-12-25)
+
+    def out_of_line(self, *, late, out_late=0.0, in_downbeat=0, late_until=1e9):
+        return {OUT_ID: frames(bpm=90.0, first=0.4, downbeat_at=0, seconds=400.0, late=out_late),
+                IN_ID: frames(bpm=90.0, first=0.2, downbeat_at=in_downbeat, seconds=400.0, late=late, late_until=late_until)}
+
+    def test_a_song_beside_its_beat_lines_is_nudged_by_the_measured_distance(self):
+        for late, out_late, nudge in ((0.14, 0.0, 140.0), (0.02, -0.12, 140.0), (0.26, 0.0, 260.0)):
+            with self.subTest(late=late, out_late=out_late):
+                the_plan = plan(anchor=400)
+                summary = self.settle(the_plan, stored=self.out_of_line(late=late, out_late=out_late))
+                event, ride = the_plan["events"][3], the_plan["events"][2]
+                self.assertAlmostEqual(event["incoming_nudge_ms"], nudge, delta=12.0)
+                self.assertEqual((summary["corrected"], summary["nudged"], event["moves"]), ([1], [1], ["sync", "crossfade"]))
+                self.assertIn("Mixxx's beat lines are off here", ride["backbeat"]["checked"])
+                self.assertIn("1 songs nudged by a part of a beat", backbeat_check.in_plain_words(summary))
+
+    def test_a_few_hundredths_of_a_second_are_left_alone(self):
+        # Ernest approved blends up to 43 ms apart.
+        the_plan = plan(anchor=400)
+        summary = self.settle(the_plan, stored=self.out_of_line(late=0.04))
+        self.assertEqual((summary["together"], summary["nudged"]), ([1], []))
+        self.assertNotIn("incoming_nudge_ms", the_plan["events"][3])
+
+    def test_beats_come_together_first_and_then_the_snares(self):
+        the_plan = plan(anchor=401)
+        summary = self.settle(the_plan, stored=self.out_of_line(late=0.14))
+        self.assertEqual((summary["corrected"], summary["nudged"], summary["apart"]), ([1], [1], []))
+        self.assertEqual(the_plan["events"][3]["moves"], ["sync", "snare_align", "crossfade"])
+        self.assertAlmostEqual(the_plan["events"][3]["incoming_nudge_ms"], 140.0, delta=12.0)
+        self.assertIn("nudged", the_plan["events"][2]["backbeat"]["checked"])
+        self.assertIn("one beat apart", the_plan["events"][2]["backbeat"]["checked"])
+        # A second time there is nothing left to do.
+        before = json.dumps(the_plan["events"])
+        self.settle(the_plan, stored=self.out_of_line(late=0.14))
+        self.assertEqual(json.dumps(the_plan["events"]), before)
+
+    def test_a_beat_that_comes_early_is_nudged_back_unless_the_song_would_have_to_start_before_zero(self):
+        # Coming in on beat 0 at 0.2 s there is no room for 0.25 s; the same beats also meet one beat later.
+        for cue_beat, nudge in ((4, -250.0), (0, 1000.0 * 60.0 / 90.0 - 250.0)):
+            with self.subTest(cue_beat=cue_beat):
+                the_plan = plan(anchor=400, cue_beat=cue_beat)
+                summary = self.settle(the_plan, stored=self.out_of_line(late=-0.25))
+                self.assertAlmostEqual(the_plan["events"][3]["incoming_nudge_ms"], nudge, delta=12.0)
+                self.assertEqual(summary["apart"], [])
+                self.assertEqual(summary["corrected"], [1])
+
+    def test_a_plain_ride_is_told_to_end_on_the_beat_that_was_measured(self):
+        stored = self.out_of_line(late=0.0)
+        the_plan = plan(anchor=400)
+        self.settle(the_plan, stored=stored)
+        self.assertIs(the_plan["events"][2]["land_on_planned_beat"], True)
+        for extra in ({"trust_ride_beats": True}, {"skip_beats": 32}, {"source_clock_anchor": True}):
+            the_plan = plan(anchor=400, body_extra=extra)
+            self.settle(the_plan, stored=stored)
+            self.assertNotIn("land_on_planned_beat", the_plan["events"][2])
+
+    def test_a_nudge_counts_in_played_time(self):
+        # An 80 BPM song in a 90 BPM blend plays an eighth faster, and so does the distance to its beat. Found on the
+        # decks: It's A Shame -> Coolie High landed 39 ms out with the distance measured in the song's own time.
+        stored = {OUT_ID: frames(bpm=90.0, first=0.4, downbeat_at=0, seconds=400.0),
+                  IN_ID: frames(bpm=80.0, first=0.2, downbeat_at=0, seconds=400.0, late=0.18)}
+        the_plan = plan(anchor=400, in_bpm=80.0)
+        self.settle(the_plan, stored=stored, in_bpm=80.0)
+        self.assertAlmostEqual(the_plan["events"][3]["incoming_nudge_ms"], 160.0, delta=6.0)
+        self.assertEqual(self.settle(the_plan, stored=stored, in_bpm=80.0)["nudged"], [1])      # and it stays there
+        self.assertAlmostEqual(the_plan["events"][3]["incoming_nudge_ms"], 160.0, delta=6.0)
+
+    def test_a_song_without_a_steady_beat_is_taken_to_sit_on_its_lines(self):
+        stored = self.out_of_line(late=0.0, out_late=-0.14)
+        stored[IN_ID] = frames(bpm=90.0, first=0.2, downbeat_at=0, seconds=400.0, quiet_until=390.0)
+        the_plan = plan(anchor=400)
+        summary = self.settle(the_plan, stored=stored)
+        self.assertAlmostEqual(the_plan["events"][3]["incoming_nudge_ms"], 140.0, delta=12.0)
+        self.assertEqual((summary["nudged"], summary["unsure"]), ([1], [1]))      # the snares are still for an ear
+
+    def test_what_an_ear_or_an_author_decided_is_reported_and_never_nudged(self):
+        locked = plan(anchor=400, body_extra={"backbeat": {"status": "listener_locked"}})
+        combo = self.combo_plan(anchor=400, hold=8, lead=24)
+        for the_plan in (locked, combo):
+            self.assertEqual(self.settle(the_plan, stored=self.out_of_line(late=0.2))["apart"], [1])
+            self.assertNotIn("incoming_nudge_ms", the_plan["events"][3])
+        stored = self.out_of_line(late=0.2)
+        rows = backbeat_check.check(plan(anchor=400), beat_phase={
+            OUT_ID: {"snare_parity": 1, "confidence": 0.9, "bpm": 90.0, "first_beat_seconds": 0.4},
+            IN_ID: {"snare_parity": 1, "confidence": 0.9, "bpm": 90.0, "first_beat_seconds": 0.2},
+        }, window_reader=lambda *a: None, frames_loader=stored.get, drums_loader=lambda item: None, hits_reader=hits_of(stored))
+        self.assertEqual(rows[0]["verdict"], "out_of_line")
+        self.assertFalse(backbeat_check.fixable(rows[0]))
+        self.assertRegex(backbeat_check.report(rows), r"beats fall 2\d\d ms apart.*incoming_nudge_ms \+2\d\d brings them together")
+
+    def test_an_approved_nudge_counts_as_played(self):
+        # Cherry Pie -> Paradise: Ernest approved 140 ms; the measurement alone says 147.
+        the_plan = plan(anchor=400)
+        the_plan["events"][3]["incoming_nudge_ms"] = 140
+        rows = backbeat_check.check(the_plan, beat_phase={
+            OUT_ID: {"snare_parity": 1, "confidence": 0.0, "bpm": 90.0, "first_beat_seconds": 0.4},
+            IN_ID: {"snare_parity": 1, "confidence": 0.0, "bpm": 90.0, "first_beat_seconds": 0.2},
+        }, window_reader=lambda *a: None, frames_loader=self.out_of_line(late=0.147).get, drums_loader=lambda item: None,
+            hits_reader=lambda *a, **k: self.fail("a blend that is in line needs no second measurement"))
+        self.assertEqual((rows[0]["verdict"], rows[0]["lines"]["nudge_ms"]), ("likely_together", None))
+        self.assertLess(abs(rows[0]["lines"]["missing_ms"]), 20.0)
+
+    def test_a_nudge_needs_a_second_measurement_and_lands_between_the_two(self):
+        stored = self.out_of_line(late=0.14)
+        for beside, nudge in ((0.03, 155.0), (-0.03, 125.0)):
+            the_plan = plan(anchor=400)
+            self.settle(the_plan, stored=stored, hits=hits_of(stored, beside=beside))
+            self.assertAlmostEqual(the_plan["events"][3]["incoming_nudge_ms"], nudge, delta=8.0)
+        # The hits put the beats somewhere else, or there is no sound to measure: nothing moves and an ear decides.
+        for hits, says in ((hits_of(stored, beside=-0.13), r"the hits of the two songs say \+\d+ ms"),
+                           (lambda track, **at: None, "the hits of the two songs do not match well enough to tell")):
+            the_plan = plan(anchor=400)
+            before = json.dumps(the_plan["events"][3])
+            summary = self.settle(the_plan, stored=stored, hits=hits)
+            self.assertEqual((summary["unsure"], summary["nudged"], summary["corrected"]), ([1], [], []))
+            self.assertEqual(json.dumps(the_plan["events"][3]), before)
+            rows = self.rows(stored, hits=hits)
+            self.assertNotEqual(rows[0]["verdict"], "out_of_line")
+            self.assertRegex(backbeat_check.report(rows), r"the beat itself is in doubt.*\n.*Out -> In\n.*hears the beats \+1\d\d ms apart, but " + says)
+
+    def rows(self, stored, *, anchor=400, hits=None, drums=None):
+        grids = {track: {"snare_parity": 0, "confidence": 0.0, "bpm": 90.0, "first_beat_seconds": first}
+                 for track, first in ((OUT_ID, 0.4), (IN_ID, 0.2))}
+        return backbeat_check.check(plan(anchor=anchor), beat_phase=grids, window_reader=lambda *a: None, frames_loader=stored.get,
+                                    drums_loader=drums or (lambda item: None), hits_reader=hits or hits_of(stored))
+
+    def test_while_the_beat_is_in_doubt_by_a_quarter_beat_nobody_says_which_beat_the_snare_is_on(self):
+        stored, elsewhere = self.out_of_line(late=0.25), lambda track, **at: None
+        self.assertEqual(self.rows(stored, anchor=401, hits=elsewhere)[0]["verdict"], "unknown")
+        # A tenth of a beat does not rename a beat: the snares are still one count apart, and that is still repaired.
+        self.assertEqual(self.rows(self.out_of_line(late=0.07), anchor=401, hits=elsewhere)[0]["verdict"], "likely_apart")
+
+    def crack_between(self, louder_by):
+        """The drums of a blend whose incoming song cracks this much louder between Mixxx's lines than on them."""
+        full = self.drums()
+
+        def load(item):
+            levels = full(item)
+            if item["track_id"] == IN_ID and abs(item["first_beat_seconds"] - 0.2) > 0.1:
+                levels = {**levels, "snap": [level + louder_by for level in levels["snap"]]}
+            return levels
+        return load
+
+    def test_hits_cannot_confirm_half_a_beat_and_the_loudness_of_the_snare_can(self):
+        stored = self.out_of_line(late=0.32)            # half a beat is 333 ms
+        asked = []
+        the_plan = plan(anchor=400)
+        summary = self.settle(the_plan, stored=stored, drums=self.crack_between(8.0), hits=hits_of(stored, asked=asked))
+        self.assertAlmostEqual(the_plan["events"][3]["incoming_nudge_ms"], 320.0, delta=12.0)
+        self.assertEqual((summary["nudged"], summary["unsure"], asked), ([1], [], []))
+        # The snare is as loud on Mixxx's own lines, or louder: the tracker heard the off-beat, and the song stays.
+        for louder_by in (2.0, 0.0, -8.0):
+            the_plan = plan(anchor=400)
+            summary = self.settle(the_plan, stored=stored, drums=self.crack_between(louder_by))
+            self.assertEqual((summary["nudged"], summary["unsure"]), ([], [1]))
+        # Nobody has listened to the drums yet: both sets of lines are asked for.
+        row = self.rows(stored)[0]
+        self.assertEqual([item["first_beat_seconds"] for item in row["lines"]["to_measure"]], [0.2, 0.52])
+        self.assertIn("the drums alone do not confirm it", backbeat_check.report([row]))
+        self.assertEqual(self.settle(plan(anchor=400), stored=stored)["drums_not_measured"], [1])
+
+    def test_of_two_nudges_that_fit_the_one_that_needs_no_whole_beat_move_is_taken(self):
+        # Half a beat out, a song meets the beat 320 ms earlier or 347 ms later. Only one of them also puts snare on snare.
+        # Found on Hardcore -> Welcome To The Terrordome and It's A Shame -> Coolie High.
+        stored = self.out_of_line(late=0.32)
+        for anchor, cue_beat, nudge, moves in (
+            (400, 4, 320.0, ["sync", "crossfade"]),
+            (401, 4, -347.0, ["sync", "crossfade"]),
+            (401, 0, 320.0, ["sync", "snare_align", "crossfade"]),      # no room for 347 ms before this start
+        ):
+            with self.subTest(anchor=anchor, cue_beat=cue_beat):
+                the_plan = plan(anchor=anchor, cue_beat=cue_beat)
+                summary = self.settle(the_plan, stored=stored, drums=self.crack_between(8.0))
+                event = the_plan["events"][3]
+                self.assertAlmostEqual(event["incoming_nudge_ms"], nudge, delta=12.0)
+                self.assertEqual((event["moves"], summary["nudged"], summary["apart"]), (moves, [1], []))
+                # A second time there is nothing left to do.
+                before = json.dumps(the_plan["events"])
+                self.settle(the_plan, stored=stored, drums=self.crack_between(8.0))
+                self.assertEqual(json.dumps(the_plan["events"]), before)
+
+    # --- the drums alone, where the frames cannot call a blend
+
+    def drums(self, *, out_snare=1, in_snare=1, out_sure=True, in_sure=True, wanted=None):
+        """A loader of per-beat levels: a loud snare on one of two beats, a kick on the other."""
+        def load(item):
+            if wanted is not None:
+                wanted.append(item)
+            snare, clear = (out_snare, out_sure) if item["track_id"] == OUT_ID else (in_snare, in_sure)
+            if clear is None:
+                return None
+            wobble = [((k * 7) % 5 - 2) * 0.4 for k in range(item["beats"])]
+            on = [(item["start_beat"] + k) % 2 == snare for k in range(item["beats"])]
+            gap = 14.0 if clear else 0.0
+            level = lambda k, loud: round(-12.0 - (0.0 if loud else gap) + wobble[k], 2)
+            return {"kick": [level(k, not hit) for k, hit in enumerate(on)], "body": [level(k, hit) for k, hit in enumerate(on)],
+                    "snap": [level(k, hit) for k, hit in enumerate(on)]}
+        return load
+
+    def unheard(self):
+        """Songs whose bar the frames cannot tell."""
+        return {OUT_ID: frames(bpm=90.0, first=0.4, downbeat_at=0, seconds=400.0, quiet_until=390.0),
+                IN_ID: frames(bpm=90.0, first=0.2, downbeat_at=0, seconds=400.0, quiet_until=390.0)}
+
+    def test_the_drums_alone_settle_what_the_frames_cannot(self):
+        the_plan = plan(anchor=401)
+        summary = self.settle(the_plan, stored=self.unheard(), drums=self.drums())
+        self.assertEqual((summary["corrected"], summary["unsure"], summary["drums_not_measured"]), ([1], [], []))
+        self.assertIn("snare_align", the_plan["events"][3]["moves"])
+        level = plan(anchor=400)
+        self.assertEqual(self.settle(level, stored=self.unheard(), drums=self.drums())["together"], [1])
+
+    def test_unclear_drums_or_a_sure_planner_against_them_leave_it_to_an_ear(self):
+        for case, want in (
+            (dict(drums=self.drums(in_sure=False)), "one side is not clear"),
+            (dict(drums=self.drums(), planner=(0, 1, 0.7)), "the planner's sure read disagrees"),
+        ):
+            with self.subTest(want):
+                the_plan = plan(anchor=401)
+                summary = self.settle(the_plan, stored=self.unheard(), **case)
+                self.assertEqual((summary["unsure"], summary["corrected"]), ([1], []))
+                self.assertEqual(the_plan["events"][3]["moves"], ["sync", "crossfade"])
+
+    def test_the_frames_come_first_and_the_drums_are_not_even_asked(self):
+        asked = []
+        self.settle(plan(anchor=400), drums=self.drums(wanted=asked))
+        self.assertEqual(asked, [])
+
+    def test_the_beat_model_decides_between_two_stretches_whose_drums_differ(self):
+        # The World Is Yours: a faint read of the blend itself against a clear one just before it.
+        def drums(item):
+            here = item["start_beat"] == 368
+            wobble = [((k * 7) % 5 - 2) * (4.0 if here else 0.4) for k in range(item["beats"])]
+            snare, gap = (0, 4.5) if here else (1, 14.0)
+            on = [(item["start_beat"] + k) % 2 == snare for k in range(item["beats"])]
+            level = lambda k, loud: -12.0 - (0.0 if loud else gap) + wobble[k]
+            return {"kick": [level(k, not hit) - 2 * wobble[k] for k, hit in enumerate(on)],
+                    "body": [level(k, hit) for k, hit in enumerate(on)], "snap": [level(k, hit) for k, hit in enumerate(on)]}
+
+        def use(frames_say):
+            return backbeat_check._drums_of(OUT_ID, bpm=90.0, first=0.4, start=368, beats=64, beside=-1, loader=drums, frames=frames_say)
+
+        near, beside = use(None)["near"], use(None)["beside"]
+        self.assertFalse(drum_snares.sure(near))
+        self.assertGreater(near["sureness"], drum_snares.WEAK)
+        self.assertTrue(drum_snares.sure(beside))
+        self.assertNotEqual(near["residue"], beside["residue"])
+        heard = {"ok": True, "mult": 1, "residue": 1, "modulus": 2, "confidence": 0.95}
+        self.assertEqual(use(heard)["use"], {**beside, "deeper": True})
+        for says_nothing in (None, {"ok": False, "why": "no steady beat heard"}, {**heard, "residue": 0}, {**heard, "modulus": 4}):
+            self.assertIsNone(use(says_nothing)["use"])
+
+    def test_listening_to_the_drums_takes_the_blend_first_and_the_stretch_beside_it_when_that_is_unclear(self):
+        heard, asked = {}, []
+        full = self.drums(out_sure=True, in_sure=True)
+        unclear = self.drums(out_sure=True, in_sure=False)
+
+        def measure(items, progress):
+            asked.append([(item["track_id"], item["start_beat"], item["beats"]) for item in items])
+            for item in items:      # the incoming song's first 64 beats have no clear snare; the next 64 do
+                heard[json.dumps(item, sort_keys=True)] = (unclear if item["start_beat"] == 0 else full)(item)
+            return len(items)
+
+        the_plan = plan(anchor=400)
+        the_plan["tracks"] = []
+        rows = backbeat_check.listen_to_drums(
+            the_plan, measure=measure, progress=lambda text: None, window_reader=lambda *a: None,
+            beat_phase={OUT_ID: {"snare_parity": 0, "confidence": 0.0, "bpm": 90.0, "first_beat_seconds": 0.4},
+                        IN_ID: {"snare_parity": 0, "confidence": 0.0, "bpm": 90.0, "first_beat_seconds": 0.2}},
+            frames_loader=self.unheard().get, drums_loader=lambda item: heard.get(json.dumps(item, sort_keys=True)))
+        self.assertEqual(asked, [[(OUT_ID, 368, 64), (IN_ID, 0, 64)], [(IN_ID, 64, 64)]])
+        self.assertEqual((rows[0]["verdict"], rows[0]["lattice"]["from"]), ("likely_together", "drums"))
+        self.assertTrue(rows[0]["drums"]["incoming"]["use"]["deeper"])
+
+    def test_the_settle_command_keeps_a_backup_and_says_what_it_did(self):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+
+        the_plan = plan(anchor=401)
+        the_plan["tracks"] = []
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "mix_plan.json"
+            path.write_text(json.dumps(the_plan, indent=2))
+            said, note = io.StringIO(), io.StringIO()
+            with patch("brain.build_mix_plan.load_beat_phase_lookup", return_value={
+                OUT_ID: {"snare_parity": 0, "confidence": 0.0, "bpm": 90.0, "first_beat_seconds": 0.4},
+                IN_ID: {"snare_parity": 0, "confidence": 0.0, "bpm": 90.0, "first_beat_seconds": 0.2},
+            }), patch("brain.build_mix_plan.BlendWindowReader", return_value=lambda *a: None), \
+                    patch.object(downbeat_frames, "load", {
+                        OUT_ID: frames(bpm=90.0, first=0.4, downbeat_at=0, seconds=400.0),
+                        IN_ID: frames(bpm=90.0, first=0.2, downbeat_at=0, seconds=400.0)}.get), \
+                    redirect_stdout(said), redirect_stderr(note):
+                backbeat_check.main(["--plan", str(path), "--settle"])
+            self.assertIn("snares together on 1 blends (1 of them after a small move)", said.getvalue())
+            self.assertIn("snare_align", json.loads(path.read_text())["events"][3]["moves"])
+            backup = next(p for p in Path(folder).iterdir() if "before-backbeat-check" in p.name)
+            self.assertEqual(json.loads(backup.read_text()), the_plan)
+            self.assertIn(backup.name, note.getvalue())
+            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                backbeat_check.main(["--plan", str(path), "--settle", "--write"])
+
     def test_neither_read_is_unknown(self):
         rows = run_check(plan(), planner=None, with_frames=False)
         self.assertEqual(rows[0]["verdict"], "unknown")
@@ -417,7 +789,7 @@ class BackbeatCheckTest(TestCase):
             IN_ID: frames(bpm=170.0, first=0.2, downbeat_at=1, beats_per_grid=2, seconds=400.0),
         }
         row = backbeat_check.check(the_plan, beat_phase=beat_phase, window_reader=lambda *a: None,
-                                   frames_loader=store.get)[0]
+                                   frames_loader=store.get, drums_loader=lambda item: None)[0]
         self.assertIsNone(row["planner"])  # odd/even does not apply to that grid
         self.assertEqual(row["ratio"], 2.0)
         self.assertEqual(row["verdict"], "likely_together")
@@ -435,10 +807,10 @@ class BackbeatCheckTest(TestCase):
             path.write_text(json.dumps(the_plan, indent=2))
             rows = run_check(json.loads(path.read_text()), planner=(1, 1, 0.6))
             import io
-            from contextlib import redirect_stdout
-            from unittest.mock import patch
+            from contextlib import redirect_stderr, redirect_stdout
 
-            with patch.object(backbeat_check, "check", return_value=rows), redirect_stdout(io.StringIO()):
+            with patch.object(backbeat_check, "check", return_value=rows), redirect_stdout(io.StringIO()), \
+                    redirect_stderr(io.StringIO()):
                 backbeat_check.main(["--plan", str(path), "--write"])
             written = path.read_text()
             self.assertFalse(written.endswith("\n"))  # the file had no trailing newline: keep it so

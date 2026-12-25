@@ -44,6 +44,26 @@ def check_segue_end(event: dict, outgoing_note: str, outgoing_label: str = "") -
         )
 
 
+def over_too_soon(plan: dict, rows: list[dict]) -> list[str]:
+    """A line for each song that is over before the plan blends out of it.
+
+    An eleven-second skit cannot carry a lead-in and a blend: its deck runs dry
+    and the mix goes quiet until the next song starts (2026-12-25).
+    """
+    lengths = {row["track_id"]: row.get("duration_seconds") for row in rows}
+    lines = []
+    for event in plan.get("events") or []:
+        anchor = event.get("phase_anchor") if event.get("op") == "play_body" else None
+        length = lengths.get(event.get("track_id"))
+        if not isinstance(anchor, dict) or not anchor.get("grid_bpm") or not length:
+            continue
+        leaves = float(anchor["first_beat_seconds"]) + int(anchor["planned_anchor_beat_index"]) * 60.0 / float(anchor["grid_bpm"])
+        if leaves >= float(length):
+            lines.append(f"{event.get('track') or event['track_id']} is over after {float(length):.0f}s, before its blend out "
+                         f"at {leaves:.0f}s: the mix would go quiet there. Leave it out of the set.")
+    return lines
+
+
 def second_read(plan: dict) -> dict:
     """The plan with the one-beat misses of the planner's own drum read settled.
 
@@ -170,6 +190,9 @@ def build(
         for layer in mix_stem_layers.attach(plan, notes):
             state = "measured layer" if layer["measured"] else f"beatsync layer ({layer.get('reason')})"
             print(f"  [stems] {layer['vocal']} over {layer['instrumental']}: {state}")
+        for line in over_too_soon(plan, rows):
+            print(f"  [length] {line}")
+            plan.setdefault("profile", {}).setdefault("order_notes", []).append(line)
         if second_snare_read:
             plan = second_read(plan)
         plan = upgrade(plan, paths.root / "advanced_mix.json", slug=slug)
