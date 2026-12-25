@@ -1,0 +1,44 @@
+<pdd-reason>Ernest works in the editor. New notes from the repository have to be visible and one press away there, beside the songs they are about, and Build has to say when it would miss one.</pdd-reason>
+<pdd-interface>
+{
+  "type": "component",
+  "component": {
+    "props": [
+      {
+        "name": "#dj-notes-panel",
+        "type": "HTMLElement",
+        "description": "the panel under Curate: summary, Check again, Add new notes, the list"
+      },
+      {
+        "name": "#dj-notes-hint",
+        "type": "HTMLElement",
+        "description": "one line beside Build mix plan, hidden unless a Build would miss or change something"
+      }
+    ]
+  }
+}
+</pdd-interface>
+<pdd-dependency>brain/web/plan_client_JavaScript.prompt</pdd-dependency>
+<pdd-dependency>brain/api/api_dj_notes_Python.prompt</pdd-dependency>
+
+% Role
+
+You are maintaining `brain/web/dj_notes.js` in claw-dj: the browser module of
+the "DJ notes from the repo" panel. Vanilla ES module, no build step.
+
+Story: `user_stories/story__when_new_dj_notes_arrive_my_ai_and_the_gui_pick_them_up.md`.
+
+% Requirements
+
+1. Draw only what the last answer from the server says. Show the notes in groups: new for this set, new for other songs, followed in this set, left the way you changed them, added for other songs. Groups that were open stay open.
+2. Each note shows the song, its strength with an explanation on hover, what the planner will do in plain words, the original words with who and when, and any setting of the person's own that wins over it. Escape every value.
+3. Offer Add for a new, changed or taken-out note, Take out for an added one, and "Follow in this mix" for an added order note whose songs are in the open mix. Say which songs an order note still waits for.
+4. After adding, say that notes count from the next Build and that a built mix does not change.
+5. The hint beside Build appears only when notes for this set are not added yet, or when songs got a note after the mix was built.
+6. While a request runs, disable the panel's controls. Drop an answer that a newer request has overtaken, so another mix's notes never show under this one. Show an error's message in the panel.
+7. After a change, refresh the page's songs and send `clawdj:dj-notes-changed`. Read again on `clawdj:plan-switched`.
+8. Never add, take out or build without a press.
+
+% Tests
+
+`tests/dj_notes_frontend.cjs`, run by `tests/test_shared_notes.py` where Node is installed.

@@ -124,7 +124,8 @@
           "--dj-format",
           "--provider",
           "--brief",
-          "--base-rev"
+          "--base-rev",
+          "--no-second-snare-read"
         ]
       },
       {
@@ -167,6 +168,8 @@ Build passes --provider as order_engine and --brief as mix_brief through the
 same plan-aware builder used by the GUI. Provider choices are none and the
 shared provider registry; defaults remain optimizer-only and empty direction.
 Optional --base-rev is checked by the builder before model calls or writes.
+--no-second-snare-read leaves every blend where the planner's own drum read put
+it; without it the CLI and the GUI both end a Build with the second read.
 Existing command families and legacy build callers remain compatible. Agent
 edits retain explicit attribution/revision checks and named-plan scope. Authored
 performances remain protected from generic Build and use performance_cli instead.

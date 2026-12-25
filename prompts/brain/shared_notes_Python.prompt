@@ -1,0 +1,88 @@
+<pdd-reason>Versioned notes help only when they reach the songs on this computer. An agent, the editor and a person at the command line need one shared way to see what is new, add it, take it out again, and write typed notes back, without ever touching what a person typed.</pdd-reason>
+<pdd-interface>
+{
+  "type": "module",
+  "module": {
+    "functions": [
+      {
+        "name": "status",
+        "signature": "status(index: Path | None = None, *, directory: Path | None = None) -> Report",
+        "returns": "every versioned note with its state in this library; changes nothing"
+      },
+      {
+        "name": "add",
+        "signature": "add(keys: list[str] | None = None, *, index: Path | None = None, directory: Path | None = None, dry_run: bool = False) -> list[Item]",
+        "returns": "the notes it added or updated",
+        "sideEffects": "one transaction on tracks.dj_notes and shared_dj_notes",
+        "errors": [
+          "KeyError"
+        ]
+      },
+      {
+        "name": "remove",
+        "signature": "remove(keys: list[str], *, index: Path | None = None, directory: Path | None = None) -> list[Item]",
+        "sideEffects": "takes out only the added line and remembers that",
+        "errors": [
+          "KeyError"
+        ]
+      },
+      {
+        "name": "save",
+        "signature": "save(*, index: Path | None = None, directory: Path | None = None, dry_run: bool = False) -> list[str]",
+        "sideEffects": "rewrites dj_notes/from-library.toml; commits nothing"
+      },
+      {
+        "name": "added_orders",
+        "signature": "added_orders(index: Path | None = None) -> list[Order]",
+        "returns": "the order notes this library follows, strongest first"
+      },
+      {
+        "name": "added_since",
+        "signature": "added_since(when: float, track_ids: list[str], index: Path | None = None) -> int"
+      },
+      {
+        "name": "planner_settings",
+        "signature": "planner_settings(song: Song, shift: float = 0.0) -> list[str]"
+      },
+      {
+        "name": "split_note",
+        "signature": "split_note(text: str) -> tuple[re.Match | None, str]",
+        "returns": "(the added line, everything typed by hand)"
+      },
+      {
+        "name": "main",
+        "signature": "main(argv: list[str] | None = None) -> int"
+      }
+    ]
+  }
+}
+</pdd-interface>
+<pdd-dependency>brain/note_files_Python.prompt</pdd-dependency>
+<pdd-dependency>brain/library_index_Python.prompt</pdd-dependency>
+<pdd-dependency>brain/plan_bunch_activation_Python.prompt</pdd-dependency>
+
+% Role
+
+You are maintaining `brain/shared_notes.py` in claw-dj. It adds the versioned
+DJ notes to the songs in the local library, and is the command line
+`python -m brain.shared_notes status | add | remove | order | save | check`.
+
+Story: `user_stories/story__when_new_dj_notes_arrive_my_ai_and_the_gui_pick_them_up.md`.
+Request: `docs/requirements/requests/2026-12-24-versioned-dj-notes.md`.
+
+% Requirements
+
+1. A note becomes ONE line at the top of the song's library note (`tracks.dj_notes`), because the planner, the agents and the editor already read that. The line holds each note's label and words, then the planner settings, then a mark: `[dj_notes/<files> <8 hex digits>]`. The digits are a digest of the text before the mark.
+2. What a person typed stays below the line, byte for byte. The planner takes the last value it finds, so typed settings win. `own_settings` lists the settings where that happens.
+3. States of a song: `new`; `changed` (the added line is intact, the file has a newer text); `edited` (the line no longer fits its mark, so a person changed it); `removed` (it was added once and is gone); `typed` (the note was saved from this very library); `added`; `missing`. The report shows the first of these that any local copy has.
+4. `add` without keys takes only `new` and `changed`. With keys it also brings back a removed note. It MUST NOT overwrite an edited line, a typed note or another recording. A second `add` changes nothing. An unknown key raises `KeyError` before anything is written.
+5. `add` and `remove` read and write inside one `BEGIN IMMEDIATE` transaction and roll back on any error. `dry_run` does the same work and rolls back. `status` creates no table.
+6. Settings: `start` becomes `cue_seconds`, and a start of 0:00 also `trust_cue_seconds`, so it is not moved to the first grid beat. `never_before` becomes `mandatory_start_seconds` only when the note is a `must`. The earlier of `leave_by` and `never_after` becomes `exit_before_seconds`. `skip` becomes the skip pair, plus `mandatory_skip` for a `must`. `play_through` becomes its pair. On a copy every time moves by the copy's shift, raw `..._seconds` settings included, except a start at 0:00.
+7. The table `shared_dj_notes` (note key, track id, state, digest, payload, time) remembers what was added or taken out. Order notes belong to no single song, so their whole text is kept there and `added_orders` reads them back from it.
+8. `save` writes every typed note into `dj_notes/from-library.toml` with its words and settings apart. Notes from other computers and `[[song.copy]]` blocks added by hand stay. An entry that did not change keeps its text. It commits nothing.
+9. The command line says what will happen in plain words, that a mix already built does not change, and which entries cannot be used. `check` needs no library and returns 1 when a file has a problem.
+10. Nothing here reads or writes audio, starts Mixxx, builds a mix or changes a plan, except `order on|off`, which records the switch through `brain.plan_bunch_activation.set_order_note`.
+
+% Tests
+
+`tests/test_shared_notes.py`, on throwaway libraries only: a note reaches the planner and adding twice changes nothing; typed text stays and wins; a newer file text replaces the line only; edited and deleted notes stay that way; take out and bring back; dry run; a shifted copy; saving, copies kept, other computers' notes kept. The real library is never opened by a test.

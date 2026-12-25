@@ -31,6 +31,16 @@
         "name": "plans_activating",
         "signature": "plans_activating(bunch_id: int) -> list[str]",
         "returns": "slugs whose bunches.json references this bunch"
+      },
+      {
+        "name": "disabled_ids",
+        "signature": "disabled_ids(slug: str) -> set[str]",
+        "returns": "what is switched off for this mix: bunch ids and order-note keys"
+      },
+      {
+        "name": "set_order_note",
+        "signature": "set_order_note(slug: str, key: str, enabled: bool, *, actor: str = 'gui') -> None",
+        "sideEffects": "one journal entry"
       }
     ]
   }
@@ -59,6 +69,11 @@ Implement and maintain `brain/plan_bunch_activation.py` as the Per-plan activati
 % Architecture detail
 
 Per-plan activation records at plans/<slug>/bunches.json. THE DISJOINTNESS GATE LIVES HERE AND NOWHERE ELSE: an activation intersecting an already-enabled bunch is rejected naming the conflicting bunch_id and the shared track_ids, so the caller can render the conflict rather than a generic error. region is validated against the imported mix_order_brief.REGION_SLICES rather than a re-spelled copy. Activating an archived bunch is returned with a warning flag, not pruned. Every successful activate/deactivate appends EXACTLY ONE journal entry with rev_before/rev_after; a rejected activation appends NONE, because a 409 changed nothing. plans_activating(bunch_id) is a reverse lookup scanning plans/*/bunches.json so a library-level bunch edit or archive can journal into every plan it actually constrains; without it, archiving a bunch silently changes N plans with no trace in any of their journals.
+
+% Order notes (2026-12-24)
+
+- ORDER-SWITCH-1. An order note from `dj_notes/` is followed in every mix unless it is switched off there. Only "off" is recorded in `bunches.json`, under the note's key with `enabled: false`; switching it on removes the record. It is therefore part of the plan's revision, like a bunch.
+- ORDER-SWITCH-2. A switched-off note is not a bunch: `list_active` never returns it, and it takes no part in the disjointness check.
 
 % Output
 

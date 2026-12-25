@@ -620,6 +620,16 @@
             "name": "plans_activating",
             "signature": "plans_activating(bunch_id: int) -> list[str]",
             "returns": "slugs whose bunches.json references this bunch"
+          },
+          {
+            "name": "disabled_ids",
+            "signature": "disabled_ids(slug: str) -> set[str]",
+            "returns": "what is switched off for this mix: bunch ids and order-note keys"
+          },
+          {
+            "name": "set_order_note",
+            "signature": "set_order_note(slug: str, key: str, enabled: bool, *, actor: str = 'gui') -> None",
+            "sideEffects": "one journal entry"
           }
         ]
       }
@@ -750,7 +760,10 @@
     "description": "The riskiest module in the feature: the only one that changes behaviour inside working, ear-tested ordering code. CONTRACT BUNCHES INTO SUPERNODES, DO NOT PENALIZE EDGES. The textbook clustered-TSP reduction adds a large constant M to inter-cluster edges, but that guarantee holds only for an EXACT solver; greedy_mix_order is a nearest-neighbour tour, so a greedy pass can strand a member no matter how big M is. contract(rows, groups) collapses each n-ary group to one pseudo-track whose entry features come from the first member and exit features from the last, which makes non-contiguity structurally impossible AND fixes the real defect: the seams finally get scored, because the in-edge scores against the head and the out-edge against the tail. expand(order, table) restores members and NO PSEUDO ID MAY APPEAR IN ANY RETURNED ORDER. assert_intact raises on non-contiguity as a post-condition check, which the current code has none of. merge_groups(pairs) promotes pairwise constraints to n-ary groups so chaining (A,B) then (B,C) yields [A,B,C] and DOES NOT STRAND A, the verified defect at mix_order_brief.py:199 where both members are pulled out and reinserted. Replaces the pairwise implementation behind the existing dict shape so mix_order_brief's callers are unchanged.",
     "dependencies": [
       "brain/plan_types_Python.prompt",
-      "brain/bunch_store_Python.prompt"
+      "brain/bunch_store_Python.prompt",
+      "brain/plan_bunch_activation_Python.prompt",
+      "brain/note_files_Python.prompt",
+      "brain/shared_notes_Python.prompt"
     ],
     "priority": 11,
     "filename": "brain/order_constraints_Python.prompt",
@@ -785,6 +798,11 @@
           {
             "name": "from_activations",
             "signature": "from_activations(slug: str) -> OrderConstraints"
+          },
+          {
+            "name": "with_dj_notes",
+            "signature": "with_dj_notes(slug: str, rows: list[dict], constraints: OrderConstraints) -> OrderConstraints",
+            "returns": "the constraints plus the order notes this library follows"
           },
           {
             "name": "merge_groups",
@@ -904,8 +922,13 @@
         "functions": [
           {
             "name": "build",
-            "signature": "build(slug: str, *, profile=None, dj_format=None, seconds_per_track=None, base_rev=None, **opts) -> dict",
+            "signature": "build(slug: str, *, profile=None, dj_format=None, seconds_per_track=None, base_rev=None, second_snare_read=True, **opts) -> dict",
             "sideEffects": "writes plans/<slug>/mix_plan.json, one journal entry"
+          },
+          {
+            "name": "second_read",
+            "signature": "second_read(plan: dict) -> dict",
+            "returns": "the plan with measured one-beat misses settled, or the same plan when the check fails"
           },
           {
             "name": "playlist_path",
@@ -2203,7 +2226,8 @@
               "--dj-format",
               "--provider",
               "--brief",
-              "--base-rev"
+              "--base-rev",
+              "--no-second-snare-read"
             ]
           },
           {
@@ -2244,7 +2268,8 @@
       "brain/api/api_plan_transitions_Python.prompt",
       "brain/api/api_plan_bunches_Python.prompt",
       "brain/api/api_bunches_collection_Python.prompt",
-      "brain/api/api_bunch_item_Python.prompt"
+      "brain/api/api_bunch_item_Python.prompt",
+      "brain/api/api_dj_notes_Python.prompt"
     ],
     "priority": 32,
     "filename": "brain/web/plan_client_JavaScript.prompt",
@@ -2372,6 +2397,24 @@
           {
             "name": "stopAudition",
             "signature": "stopAudition() -> Promise<AuditionStatus>"
+          },
+          {
+            "name": "djNotes",
+            "signature": "djNotes() -> Promise<NotesReport>"
+          },
+          {
+            "name": "addDjNotes",
+            "signature": "addDjNotes(plan, keys) -> Promise<NotesReport>",
+            "sideEffects": "adds the named notes to the library, or every new one without keys"
+          },
+          {
+            "name": "removeDjNotes",
+            "signature": "removeDjNotes(plan, keys) -> Promise<NotesReport>"
+          },
+          {
+            "name": "followOrderNote",
+            "signature": "followOrderNote(plan, key, enabled) -> Promise<NotesReport>",
+            "sideEffects": "moves the plan's revision"
           }
         ]
       }
@@ -4103,6 +4146,229 @@
             "signature": "(plan: dict, notes: dict[str, str] | None = None, *, plan_layer=None, exists=os.path.exists) -> list[dict]",
             "returns": "the plan's stem_layers summary",
             "sideEffects": "mutates the given plan dict only"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "filename": "brain/note_files_Python.prompt",
+    "filepath": "brain/note_files.py",
+    "reason": "What Ernest hears (where a song really starts, what must never play, which songs belong together) lived only in one computer's library, and some of it was lost when the music moved to another drive. Plain files in git outlive a library and can be reviewed.",
+    "description": "Reads and checks dj_notes/*.toml: songs with what somebody heard about them (start, limits, skips, passages to play in full), copies of a recording that run earlier or later, and order notes. Decides whether a local file is the recording a note was heard on (artist, title and length within 0.35 s). A broken entry is reported and hides nothing. Opens no database and no audio.",
+    "dependencies": [],
+    "tags": [
+      "backend",
+      "dj-notes"
+    ],
+    "interface": {
+      "type": "module",
+      "module": {
+        "functions": [
+          {
+            "name": "load",
+            "signature": "load(directory: Path | None = None) -> NoteBook",
+            "returns": "songs, orders and problems from every dj_notes/*.toml file"
+          },
+          {
+            "name": "seconds",
+            "signature": "seconds(value) -> float",
+            "errors": [
+              "ValueError"
+            ]
+          },
+          {
+            "name": "clock",
+            "signature": "clock(value: float, *, decimals: int = 2) -> str"
+          },
+          {
+            "name": "shift_for",
+            "signature": "shift_for(song: Song, artist: str, title: str, length: float | None) -> float | None",
+            "returns": "seconds to add to the note's times in this file, or None for another recording"
+          },
+          {
+            "name": "same_recording",
+            "signature": "same_recording(song: Song, artist: str, title: str, length: float | None) -> bool"
+          },
+          {
+            "name": "same_song",
+            "signature": "same_song(name: SongName, artist: str, title: str, album: str = '') -> bool"
+          },
+          {
+            "name": "songs_here",
+            "signature": "songs_here(order: Order, rows: list[dict]) -> tuple[dict[str, str], list[str]]",
+            "returns": "({track_id: title in the note}, titles that are not among the rows)"
+          },
+          {
+            "name": "known_settings",
+            "signature": "known_settings() -> frozenset[str]"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "filename": "brain/shared_notes_Python.prompt",
+    "filepath": "brain/shared_notes.py",
+    "reason": "Versioned notes help only when they reach the songs on this computer. An agent, the editor and a person at the command line need one shared way to see what is new, add it, take it out again, and write typed notes back, without ever touching what a person typed.",
+    "description": "Adds the versioned DJ notes to the songs in the local library as one marked line above whatever a person typed, so the planner, the agents and the editor read them where they already look. status, add, remove, save and the command line python -m brain.shared_notes. A line edited or taken out by hand stays that way; typed settings win; order notes are kept in the shared_dj_notes table.",
+    "dependencies": [
+      "brain/note_files_Python.prompt",
+      "brain/library_index_Python.prompt",
+      "brain/plan_bunch_activation_Python.prompt"
+    ],
+    "tags": [
+      "backend",
+      "cli",
+      "dj-notes",
+      "library"
+    ],
+    "interface": {
+      "type": "module",
+      "module": {
+        "functions": [
+          {
+            "name": "status",
+            "signature": "status(index: Path | None = None, *, directory: Path | None = None) -> Report",
+            "returns": "every versioned note with its state in this library; changes nothing"
+          },
+          {
+            "name": "add",
+            "signature": "add(keys: list[str] | None = None, *, index: Path | None = None, directory: Path | None = None, dry_run: bool = False) -> list[Item]",
+            "returns": "the notes it added or updated",
+            "sideEffects": "one transaction on tracks.dj_notes and shared_dj_notes",
+            "errors": [
+              "KeyError"
+            ]
+          },
+          {
+            "name": "remove",
+            "signature": "remove(keys: list[str], *, index: Path | None = None, directory: Path | None = None) -> list[Item]",
+            "sideEffects": "takes out only the added line and remembers that",
+            "errors": [
+              "KeyError"
+            ]
+          },
+          {
+            "name": "save",
+            "signature": "save(*, index: Path | None = None, directory: Path | None = None, dry_run: bool = False) -> list[str]",
+            "sideEffects": "rewrites dj_notes/from-library.toml; commits nothing"
+          },
+          {
+            "name": "added_orders",
+            "signature": "added_orders(index: Path | None = None) -> list[Order]",
+            "returns": "the order notes this library follows, strongest first"
+          },
+          {
+            "name": "added_since",
+            "signature": "added_since(when: float, track_ids: list[str], index: Path | None = None) -> int"
+          },
+          {
+            "name": "planner_settings",
+            "signature": "planner_settings(song: Song, shift: float = 0.0) -> list[str]"
+          },
+          {
+            "name": "split_note",
+            "signature": "split_note(text: str) -> tuple[re.Match | None, str]",
+            "returns": "(the added line, everything typed by hand)"
+          },
+          {
+            "name": "main",
+            "signature": "main(argv: list[str] | None = None) -> int"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "filename": "brain/api/api_dj_notes_Python.prompt",
+    "filepath": "brain/api/api_dj_notes.py",
+    "reason": "The editor must show which versioned DJ notes are new for the music here and add them with one button, with the same rules an agent follows on the command line.",
+    "description": "Routes behind the 'DJ notes from the repo' panel: show every note with its state here and whether it concerns the open mix, add notes, take them out, and follow an order note in one mix or not. Every answer is the whole report.",
+    "dependencies": [
+      "brain/shared_notes_Python.prompt",
+      "brain/note_files_Python.prompt",
+      "brain/plan_bunch_activation_Python.prompt",
+      "brain/api_router_Python.prompt"
+    ],
+    "tags": [
+      "backend",
+      "api",
+      "dj-notes"
+    ],
+    "interface": {
+      "type": "api",
+      "api": {
+        "endpoints": [
+          {
+            "method": "GET",
+            "path": "/api/dj-notes",
+            "auth": "none",
+            "requestSchema": "?plan=<slug>, default the active plan",
+            "responseSchema": "{plan, counts, items: [{key, kind, label, words, strength, by, date, file, does, state, songs, other_versions, only_in, in_set, waits_for?, followed?}], problems, behind}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/dj-notes/add",
+            "auth": "none",
+            "requestSchema": "{keys?, plan?}",
+            "responseSchema": "the report plus touched: [label]",
+            "errors": [
+              "400 keys_required"
+            ]
+          },
+          {
+            "method": "POST",
+            "path": "/api/dj-notes/remove",
+            "auth": "none",
+            "requestSchema": "{keys, plan?}",
+            "responseSchema": "the report plus touched: [label]",
+            "errors": [
+              "400 keys_required"
+            ]
+          },
+          {
+            "method": "POST",
+            "path": "/api/dj-notes/order",
+            "auth": "none",
+            "requestSchema": "{plan, key, enabled}",
+            "responseSchema": "the report",
+            "errors": [
+              "404 unknown plan",
+              "404 note_not_found"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "filename": "brain/web/dj_notes_JavaScript.prompt",
+    "filepath": "brain/web/dj_notes.js",
+    "reason": "Ernest works in the editor. New notes from the repository have to be visible and one press away there, beside the songs they are about, and Build has to say when it would miss one.",
+    "description": "Vanilla ES module for the Curate panel that lists new, followed, changed and missing DJ notes with their words and what the planner does with them, and for the one-line hint beside Build. Draws only what the server answered; changes something only when a button is pressed.",
+    "dependencies": [
+      "brain/web/plan_client_JavaScript.prompt",
+      "brain/api/api_dj_notes_Python.prompt"
+    ],
+    "tags": [
+      "frontend",
+      "browser",
+      "dj-notes"
+    ],
+    "interface": {
+      "type": "component",
+      "component": {
+        "props": [
+          {
+            "name": "#dj-notes-panel",
+            "type": "HTMLElement",
+            "description": "the panel under Curate: summary, Check again, Add new notes, the list"
+          },
+          {
+            "name": "#dj-notes-hint",
+            "type": "HTMLElement",
+            "description": "one line beside Build mix plan, hidden unless a Build would miss or change something"
           }
         ]
       }

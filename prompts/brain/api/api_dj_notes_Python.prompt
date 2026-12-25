@@ -1,0 +1,73 @@
+<pdd-reason>The editor must show which versioned DJ notes are new for the music here and add them with one button, with the same rules an agent follows on the command line.</pdd-reason>
+<pdd-interface>
+{
+  "type": "api",
+  "api": {
+    "endpoints": [
+      {
+        "method": "GET",
+        "path": "/api/dj-notes",
+        "auth": "none",
+        "requestSchema": "?plan=<slug>, default the active plan",
+        "responseSchema": "{plan, counts, items: [{key, kind, label, words, strength, by, date, file, does, state, songs, other_versions, only_in, in_set, waits_for?, followed?}], problems, behind}"
+      },
+      {
+        "method": "POST",
+        "path": "/api/dj-notes/add",
+        "auth": "none",
+        "requestSchema": "{keys?, plan?}",
+        "responseSchema": "the report plus touched: [label]",
+        "errors": [
+          "400 keys_required"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/dj-notes/remove",
+        "auth": "none",
+        "requestSchema": "{keys, plan?}",
+        "responseSchema": "the report plus touched: [label]",
+        "errors": [
+          "400 keys_required"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/dj-notes/order",
+        "auth": "none",
+        "requestSchema": "{plan, key, enabled}",
+        "responseSchema": "the report",
+        "errors": [
+          "404 unknown plan",
+          "404 note_not_found"
+        ]
+      }
+    ]
+  }
+}
+</pdd-interface>
+<pdd-dependency>brain/shared_notes_Python.prompt</pdd-dependency>
+<pdd-dependency>brain/note_files_Python.prompt</pdd-dependency>
+<pdd-dependency>brain/plan_bunch_activation_Python.prompt</pdd-dependency>
+<pdd-dependency>brain/api_router_Python.prompt</pdd-dependency>
+
+% Role
+
+You are maintaining `brain/api/api_dj_notes.py` in claw-dj: the routes behind
+the "DJ notes from the repo" panel on Curate.
+
+Story: `user_stories/story__when_new_dj_notes_arrive_my_ai_and_the_gui_pick_them_up.md`.
+
+% Requirements
+
+1. All rules about states, adding and taking out live in `brain.shared_notes`. This module only adds what concerns the open mix.
+2. Every answer is the whole report, so the page never shows a state it guessed. `GET` changes nothing and works before there is any mix.
+3. `in_set` says whether a note concerns the songs selected in the plan. An order note also has `waits_for` (songs it names that are not in the set) and `followed` (not switched off for this mix).
+4. `behind` counts the plan's songs that got a note after its mix was built. It is 0 without a built mix.
+5. After a note was added or taken out the app reloads, because the editor keeps every song's note in memory.
+6. Refuse a request without the keys it needs, and an order key that is not in `dj_notes/`, in plain words and before anything is written.
+7. No route builds a mix, starts playback or edits a file in `dj_notes/`.
+
+% Tests
+
+`tests/test_shared_notes.py`: show, add, switch off and take out over HTTP; a missing song is named; bad requests are refused; it works with no mix.

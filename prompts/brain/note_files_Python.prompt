@@ -1,0 +1,75 @@
+<pdd-reason>What Ernest hears (where a song really starts, what must never play, which songs belong together) lived only in one computer's library, and some of it was lost when the music moved to another drive. Plain files in git outlive a library and can be reviewed.</pdd-reason>
+<pdd-interface>
+{
+  "type": "module",
+  "module": {
+    "functions": [
+      {
+        "name": "load",
+        "signature": "load(directory: Path | None = None) -> NoteBook",
+        "returns": "songs, orders and problems from every dj_notes/*.toml file"
+      },
+      {
+        "name": "seconds",
+        "signature": "seconds(value) -> float",
+        "errors": [
+          "ValueError"
+        ]
+      },
+      {
+        "name": "clock",
+        "signature": "clock(value: float, *, decimals: int = 2) -> str"
+      },
+      {
+        "name": "shift_for",
+        "signature": "shift_for(song: Song, artist: str, title: str, length: float | None) -> float | None",
+        "returns": "seconds to add to the note's times in this file, or None for another recording"
+      },
+      {
+        "name": "same_recording",
+        "signature": "same_recording(song: Song, artist: str, title: str, length: float | None) -> bool"
+      },
+      {
+        "name": "same_song",
+        "signature": "same_song(name: SongName, artist: str, title: str, album: str = '') -> bool"
+      },
+      {
+        "name": "songs_here",
+        "signature": "songs_here(order: Order, rows: list[dict]) -> tuple[dict[str, str], list[str]]",
+        "returns": "({track_id: title in the note}, titles that are not among the rows)"
+      },
+      {
+        "name": "known_settings",
+        "signature": "known_settings() -> frozenset[str]"
+      }
+    ]
+  }
+}
+</pdd-interface>
+
+% Role
+
+You are maintaining `brain/note_files.py` in claw-dj. It reads and checks the
+versioned DJ notes in `dj_notes/*.toml` and decides whether two songs are the
+same recording. It opens no database and no audio; `brain.shared_notes` puts
+the notes into a library.
+
+Story: `user_stories/story__when_new_dj_notes_arrive_my_ai_and_the_gui_pick_them_up.md`.
+Request: `docs/requirements/requests/2026-12-24-versioned-dj-notes.md`.
+Format for people: `dj_notes/README.md`. Keep it in step with this module.
+
+% Requirements
+
+1. A file holds `[[song]]` and `[[order]]` entries. `load` reads every `*.toml` file in name order. A broken entry, an unknown field or an unreadable file becomes one line in `problems`, naming the file, the entry and the song, and never hides the good entries beside it.
+2. A song has `artist`, `title`, optional `album`, `length` and `also` (other titles), one or more `[[song.note]]`, and optional `[[song.copy]]`. A note needs `words`. It may have `strength` (`must`, `should`, the default, or `maybe`), `start`, `never_before`, `leave_by`, `never_after`, `skip` and `play_through` (two times each), `settings`, `measured`, `by`, `date`.
+3. Times are `"minutes:seconds"` with an optional fraction, or plain seconds. A note with any time needs the song's `length`, and no time may lie past the end. `never_before` needs a `start` at or after it. `start` must lie before every end.
+4. `words`, `measured` and `by` are plain language. Refuse `=`, underscore-joined words and square brackets there: the planner searches the whole library note for its settings, so a sentence quoting one would switch it on. `settings` accepts only names from `known_settings()` (what `brain.build_mix_plan.track_directives` parses, plus a short list other parts read), with a value the planner can read.
+5. The same recording means: the artist and title agree after guests, punctuation, case and "the" are dropped (a compilation's "Artist - Title" title counts too), AND the length agrees within `SAME_LENGTH_SECONDS` (0.35). Measured reason: Deep Cover on two albums differs by 0.5 s in length and its bass line by 0.95 s.
+6. A `[[song.copy]]` gives another file's `length` and the `shift` in seconds by which its music runs later. The nearest known length decides the shift. A local file of unknown length matches only a note without a length.
+7. An order note names two or more songs with `together` (`any order`, the default, or `this order`), or exactly one song with a `place` (`near the start`, `first half`, `middle`, `second half`, `near the end`). `only_in` limits it to named plans. Its key comes from the songs and the kind of wish, so editing the words keeps the key.
+8. An order note means the song on any album or pressing. A remix, an instrumental or an a cappella is another song. `album` in a song name narrows it where a title alone is not enough.
+9. The same recording noted in several files becomes one song whose notes are sorted by date; the newest value of a field decides. The newest of two order notes with one key stays.
+
+% Tests
+
+`tests/test_shared_notes.py`: the repository's own notes load without problems; clock and seconds round-trip; a broken entry is reported alone; an unreadable file is reported; a time fits only its recording; tag spellings agree; an order note ignores pressings but not remixes. No library, audio, model or network.

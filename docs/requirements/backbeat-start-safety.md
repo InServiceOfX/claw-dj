@@ -292,3 +292,54 @@ and jump code on real seams of `hip-hop-anthology-vol-01`:
   upstream (PR 16086, merged 2026-03-04). That fix is in the fork's source.
   Whether the installed July build contains it was not established, and the
   two guards above do not depend on it.
+
+## 2026-12-24 follow-up — Build settles one-count misses with a second read
+
+Ernest, 2026-12-23, asked to "both suggest and implement a fix" for blends that
+are one count off. The two guards above fix a run that slips from its plan. This
+is about a plan that is itself one count off. Until now Build left those alone
+(BG1, BG2), and the corrections made afterwards by hand were lost at the next
+Build. He is about to need one, because he is taking duplicates out of the
+anthology.
+
+### Why this fits BG1
+
+BG1 forbids turning an ambiguous count into a correction. The planner's own drum
+read is ambiguous by itself, and there BG1 stands unchanged. The snare lattice
+from Beat This! frames is a second, independent measurement of where the snares
+are at the exact beats of that blend. Against the 27 blends Ernest had judged by
+ear by then, it was right on all 21 it called, including both where the two
+reads disagree. Where it does not call a blend, the planner's read was right on
+2 of the 5 it was sure about, so that read alone never moves anything.
+
+### Contract
+
+- SR1. The last step of a Build that may move a blend measures every beat-locked
+  blend as it will play. Only a read that is settled on both songs counts: the
+  blend's own window and the whole song agree.
+- SR2. Snares one beat apart are brought together with the smallest move: the
+  incoming one-beat jump, or the blend one outgoing beat earlier. On a grid that
+  counts twice, half a musical beat can be made up on either song. Then the
+  blend is measured again.
+- SR3. A start that a person or a DJ note chose never moves, by the jump either.
+  Only the outgoing song leaves a beat earlier. A ride locked by ear, a measured
+  start, a layer and an FX handoff are not touched.
+- SR4. What the read cannot call stays where the planner put it and is shown as
+  "check by ear", also when the planner's own read says "matched".
+- SR5. A corrected blend is a measurement, never a listening approval. The words
+  used are "together", "corrected", "apart" and "unsure".
+- SR6. A failure of this step keeps the finished plan and prints the reason.
+  `plan_cli build --no-second-snare-read` leaves it out.
+- SR7. A mix that is already built is not changed by any of this.
+  `backbeat_check --write` there still needs both reads.
+
+### Evidence
+
+- `tests/test_backbeat_check.py`: the moves, the chosen starts, what is left
+  alone. `tests/test_plan_foundation.py`: the step inside a Build, leaving it
+  out, and keeping the plan when it fails.
+- Trial Build on a copy of Ernest's data, 189 songs, 188 blends: both reads found
+  37 one beat apart before the step and none after it; 129 together, 47 of them
+  after a move; 57 not called.
+- **Not heard.** The songs must have been measured once
+  (`brain.downbeat_frames`); Build says how many are missing.

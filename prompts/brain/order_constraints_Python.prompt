@@ -9,6 +9,11 @@
         "signature": "from_activations(slug: str) -> OrderConstraints"
       },
       {
+        "name": "with_dj_notes",
+        "signature": "with_dj_notes(slug: str, rows: list[dict], constraints: OrderConstraints) -> OrderConstraints",
+        "returns": "the constraints plus the order notes this library follows"
+      },
+      {
         "name": "merge_groups",
         "signature": "merge_groups(pairs: list[tuple[str, str]]) -> list[list[str]]",
         "returns": "n-ary groups; chained pairs coalesce"
@@ -36,6 +41,9 @@
 </pdd-interface>
 <pdd-dependency>brain/plan_types_Python.prompt</pdd-dependency>
 <pdd-dependency>brain/bunch_store_Python.prompt</pdd-dependency>
+<pdd-dependency>brain/plan_bunch_activation_Python.prompt</pdd-dependency>
+<pdd-dependency>brain/note_files_Python.prompt</pdd-dependency>
+<pdd-dependency>brain/shared_notes_Python.prompt</pdd-dependency>
 
 % Goal
 
@@ -55,6 +63,16 @@ Implement and maintain `brain/order_constraints.py` as the The riskiest module i
 % Architecture detail
 
 The riskiest module in the feature: the only one that changes behaviour inside working, ear-tested ordering code. CONTRACT BUNCHES INTO SUPERNODES, DO NOT PENALIZE EDGES. The textbook clustered-TSP reduction adds a large constant M to inter-cluster edges, but that guarantee holds only for an EXACT solver; greedy_mix_order is a nearest-neighbour tour, so a greedy pass can strand a member no matter how big M is. contract(rows, groups) collapses each n-ary group to one pseudo-track whose entry features come from the first member and exit features from the last, which makes non-contiguity structurally impossible AND fixes the real defect: the seams finally get scored, because the in-edge scores against the head and the out-edge against the tail. expand(order, table) restores members and NO PSEUDO ID MAY APPEAR IN ANY RETURNED ORDER. assert_intact raises on non-contiguity as a post-condition check, which the current code has none of. merge_groups(pairs) promotes pairwise constraints to n-ary groups so chaining (A,B) then (B,C) yields [A,B,C] and DOES NOT STRAND A, the verified defect at mix_order_brief.py:199 where both members are pulled out and reinserted. Replaces the pairwise implementation behind the existing dict shape so mix_order_brief's callers are unchanged.
+
+% Order notes from `dj_notes/` (2026-12-24)
+
+Request: `docs/requirements/requests/2026-12-24-versioned-dj-notes.md`.
+
+- ORDER-NOTE-1. `with_dj_notes` takes the order notes the library follows, strongest and oldest first, and keeps the songs that are in this mix. Skip a note meant only for other mixes, and one switched off for this mix.
+- ORDER-NOTE-2. A bunch activated for this mix comes first and is never broken. Link a note's songs to it where they fit on its free ends. In "any order", try every arrangement of up to seven songs (`MAX_ARRANGEMENTS`); in "this order", only the one given. When not all fit, link as many as do.
+- ORDER-NOTE-3. The result is chains of songs that stay adjacent; no song is ever in two chains. A `place` becomes a region for the song and whatever chain it is in.
+- ORDER-NOTE-4. Say what happened to every note in `notes`: together, in its place, switched off, waiting for a named song, or not followed because a song is tied to another here.
+- ORDER-NOTE-5. An order note never fails a Build and never adds or drops a song.
 
 % Output
 
