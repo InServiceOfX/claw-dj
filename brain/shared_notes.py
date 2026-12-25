@@ -635,6 +635,10 @@ def _show(report: Report, *, plan: str | None = None) -> None:
         print(f"\nCannot use: {problem}")
 
 
+def _count(items: list) -> str:
+    return f"{len(items)} note" if len(items) == 1 else f"{len(items)} notes"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -691,14 +695,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "remove":
         touched = remove(keys)
-        print(f"Took out {len(touched)} notes" + (":" if touched else "."))
+        print(f"Took out {_count(touched)}" + (":" if touched else "."))
     else:
         touched = add(keys, dry_run=args.dry_run)
-        print(f"{'Would add' if args.dry_run else 'Added'} {len(touched)} notes" + (":" if touched else ". Nothing new."))
+        print(f"{'Would add' if args.dry_run else 'Added'} {_count(touched)}" + (":" if touched else ". Nothing new."))
     for item in touched:
         print(f"  {item.label}  ({'; '.join(item.does) or 'words only'})")
     if touched and args.command == "add" and not args.dry_run:
-        print("They count from the next Build. A mix that is already built does not change.")
+        print("Counts from the next Build. A mix that is already built does not change.")
     for problem in report.problems:
         print(f"Cannot use: {problem}")
     return 0

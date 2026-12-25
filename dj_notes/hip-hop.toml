@@ -221,6 +221,11 @@ never_before = "1:05.9"
 by = "Ernest"
 date = 2026-08-28
 
+[[song.copy]]
+album = "Life of The Infamous... The Best of Mobb Deep"
+length = "5:14.5"
+shift = -0.32
+
 [[song]]
 artist = "The Notorious B.I.G."
 title = "My Downfall (featuring DMC)"
