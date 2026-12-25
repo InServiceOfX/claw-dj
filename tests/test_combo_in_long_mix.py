@@ -66,15 +66,17 @@ class OriginalBlendFallbackTest(TestCase):
         self.assertIn("not waiting for the planned beat", text)
         self.assertTrue(blend.call_args.kwargs["context"]["ride"]["guarded"])
 
-    def test_without_a_saved_blend_the_plain_gentle_one_is_used_as_before(self):
+    def test_without_a_saved_blend_a_plain_gentle_one_starts_on_the_planned_beat(self):
         event = {k: v for k, v in COMBO.items() if k != "fx_combo_fallback"}
         blend, waited, text = self.carry_on(event)
         plain = blend.call_args.args[1]
         self.assertEqual(plain["moves"], ["sync", "crossfade"])
         self.assertEqual(plain["transition_beats"], 16)
         self.assertNotIn("fx_combo", plain)
-        waited.assert_not_called()
         self.assertIn("plain 16-count blend instead", text)
+        # the handoff got ready early: this blend starts on the beat the handoff was planned for
+        self.assertEqual(waited.call_args.args[1]["phase_anchor"]["planned_anchor_beat_index"], 279)
+        self.assertEqual(blend.call_args.kwargs["context"]["ride"], {"phase_anchor": COMBO["outgoing_phase_anchor"], "guarded": True})
 
     def test_a_saved_blend_shorter_than_sixteen_counts_is_lengthened(self):
         event = dict(COMBO, fx_combo_fallback={**ORIGINAL, "transition_beats": 8})
@@ -139,6 +141,21 @@ class SourceClockRideTest(TestCase):
         mixxx.values[("[Channel2]", "playposition")] = seconds / 300.0
         return mixxx
 
+    def test_the_clock_accepts_the_room_an_fx_handoff_gets_and_no_more(self):
+        # at 176.0 s the anchor (187.17 s) is 16.8 beats away; eight beats before it is 181.83 s
+        mixxx = self.mixxx_at(176.0)
+        for key, value in {"file_bpm": 90.0, "bpm": 90.0, "play": 1.0}.items():
+            mixxx.values[("[Channel2]", key)] = value
+
+        def advance(_):
+            mixxx.values[("[Channel2]", "playposition")] += 1.0 / 300.0
+        out = io.StringIO()
+        with patch.object(runner.time, "sleep", side_effect=advance), redirect_stdout(out):
+            runner.wait_for_source_anchor(mixxx, dict(self.RIDE), ready_beats=runner.COMBO_READY_BEATS)
+        self.assertIn("fade anchor 187.1667s; ready at 182.0000s", out.getvalue())
+        with self.assertRaisesRegex(CueVerificationError, "preparation lead"):
+            runner.wait_for_source_anchor(mixxx, dict(self.RIDE), ready_beats=runner.COMBO_READY_BEATS + 1)
+
     def ride(self, mixxx, *, carry_on, error=CueVerificationError("source clock stalled before its fade anchor")):
         out = io.StringIO()
         with patch.object(runner, "wait_for_source_anchor", side_effect=error) as clock, \
@@ -194,10 +211,10 @@ class SourceClockRideTest(TestCase):
         # the anchor went by: nothing to vouch for
         seen, _ = self.run_rides([dict(self.RIDE, source_clock_ready_beats=.9), blend], kept=False)
         self.assertFalse(seen[0]["guarded"])
-        # before an FX handoff the ride still gives it two full beats and leaves the judging to the handoff
+        # before an FX handoff the ride gives it time to get ready and leaves the judging to the handoff
         combo = dict(COMBO)
         seen, readies = self.run_rides([dict(self.RIDE, source_clock_ready_beats=.9), combo])
-        self.assertEqual((readies, seen[0]["guarded"]), ([2.], False))
+        self.assertEqual((readies, seen[0]["guarded"]), ([runner.COMBO_READY_BEATS], False))
 
     def test_a_long_set_counts_the_beats_that_are_left_under_the_bar_guard(self):
         # anchor = 0.5 + 280 * (60 / 90) = 187.1667 s; at 162.3 s there are 37.3 beats left

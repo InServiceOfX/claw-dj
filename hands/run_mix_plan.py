@@ -29,6 +29,10 @@ from hands.mixxx_control import DEFAULT_PORT, MixxxControl
 from hands.transition import crossfader_target, deck_group, smoothstep, wait_for_beats, wait_for_next_beat
 
 LOAD_TIMEOUT_S = 30.0
+# What an FX handoff gets before its start beat. Its last checks take about 1.1 s,
+# and 0.2-0.4 s more when both song files must be read from the disk again. With the
+# two beats it had (1.3 s) a first try could miss its beat and a second one ran.
+COMBO_READY_BEATS = 8.0
 
 EQ_GROUP = "[EqualizerRack1_{channel}_Effect1]"
 FILTER_GROUP = "[QuickEffectRack1_{channel}]"
@@ -751,8 +755,8 @@ def _wait_for_source_anchor(mixxx: MixxxControl, event: dict, *, ready_beats: fl
     if abs(mixxx.get(group, 'file_bpm') - float(grid['grid_bpm'])) > .01:
         raise CueVerificationError('source-clock grid changed since the blend was measured')
     # Return shortly before the desired beat, for the existing next-edge gate.
-    if not math.isfinite(ready_beats) or not .35 <= ready_beats <= 4:
-        raise ValueError('source-clock preparation lead must be .35..4 beats')
+    if not math.isfinite(ready_beats) or not .35 <= ready_beats <= COMBO_READY_BEATS:
+        raise ValueError(f'source-clock preparation lead must be .35..{COMBO_READY_BEATS:g} beats')
     ready = target - ready_beats * 60 / float(grid['grid_bpm'])
     start = mixxx.get(group, 'playposition') * duration
     if not math.isfinite(start) or not 0 <= start < target:
@@ -2028,6 +2032,7 @@ def carry_on_after_failed_combo(
         in_playing = mixxx.get(in_g, "play") >= 0.5
         if out_playing and not in_playing:
             saved = event.get("fx_combo_fallback")
+            anchor = event.get("outgoing_phase_anchor")
             if isinstance(saved, dict) and saved.get("moves") and "fx_combo" not in saved:
                 # The blend this transition was before the effect was added: the
                 # same recipe, started on the beat it was planned for.
@@ -2036,15 +2041,6 @@ def carry_on_after_failed_combo(
                     plain.setdefault(key, event.get(key))
                 plain["transition_beats"] = max(GENTLE_BLEND_BEATS, int(plain.get("transition_beats", GENTLE_BLEND_BEATS)))
                 anchor = saved.get("phase_anchor")
-                if isinstance(anchor, dict):
-                    # Judge the start against that planned beat, so a late start is put back on its bar.
-                    context = {**(context or {}), "ride": {"phase_anchor": anchor, "guarded": True}}
-                    try:
-                        wait_for_source_anchor(mixxx, {
-                            "op": "play_body", "deck": from_deck, "source_clock_anchor": True, "phase_anchor": anchor,
-                        })
-                    except Exception as late:
-                        print(f"  (not waiting for the planned beat: {late})")
                 print(f"  its original {plain['transition_beats']}-count blend instead")
             else:
                 plain = {k: v for k, v in event.items() if k not in ("fx_combo", "fx_combo_fallback")}
@@ -2056,6 +2052,16 @@ def carry_on_after_failed_combo(
                 for key in ("backbeat_start", "incoming_bpm_target", "incoming_nudge_ms"):
                     plain.pop(key, None)
                 print(f"  plain {plain['transition_beats']}-count blend instead")
+            if isinstance(anchor, dict):
+                # The handoff got ready some beats early. Wait for the planned beat, and judge
+                # the start against it, so a late start is put back on its bar.
+                context = {**(context or {}), "ride": {"phase_anchor": anchor, "guarded": True}}
+                try:
+                    wait_for_source_anchor(mixxx, {
+                        "op": "play_body", "deck": from_deck, "source_clock_anchor": True, "phase_anchor": anchor,
+                    })
+                except Exception as late:
+                    print(f"  (not waiting for the planned beat: {late})")
             perform_transition(mixxx, plain, port=port, context=context)
             return
         if in_playing:
@@ -2929,12 +2935,12 @@ def _run_events_impl(
             last_ride[int(event["deck"])] = {"phase_anchor": event.get("phase_anchor"), "guarded": False}
             if event.get('source_clock_anchor'):
                 upcoming = next((e for e in events[i:] if e.get('op') == 'transition'), {})
-                # Preparation is not the fade: before an FX handoff give SQL/hash/native
-                # guards a full two beats, then the handoff waits on the SAME anchor.
+                # Preparation is not the fade: an FX handoff gets time for its last
+                # checks, then waits on the SAME anchor.
                 before_combo = 'fx_combo' in upcoming and upcoming.get('from_deck') == event.get('deck')
                 hand_over = source_clock_ready_beats(event)
                 on_anchor = ride_to_source_anchor(
-                    mixxx, event, port=port, ready_beats=2. if before_combo else (hand_over or .35),
+                    mixxx, event, port=port, ready_beats=COMBO_READY_BEATS if before_combo else (hand_over or .35),
                     carry_on=combo_failure_mode(combo_failure) == "continue",
                 )
                 # A ride that hands over to an ordinary blend vouches for its anchor
