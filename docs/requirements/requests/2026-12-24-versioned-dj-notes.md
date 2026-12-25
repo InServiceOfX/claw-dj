@@ -4,9 +4,9 @@ Received: 2026-12-24, about 20:10. Action: add (new feature, plus the notes
 themselves), and record a verdict on five transitions. Affected accepted
 intent: `user_stories/story__when_i_add_a_song_note_i_control_how_that_recording_is_played.md`,
 `user_stories/story__when_a_track_opens_with_a_skit_i_skip_it.md`,
-`docs/requirements/backbeat-start-safety.md`. Status: done on branch
-`feat/versioned-dj-notes`, local, not merged. **Nobody has heard a mix built
-this way.** The notes are in Ernest's library; his real mix was not rebuilt.
+`docs/requirements/backbeat-start-safety.md`. Status: done; merged to `master`
+on 2026-12-24 at Ernest's word, not pushed. **Nobody had heard a mix built this
+way by then.** The notes are in Ernest's library; his real mix was not rebuilt.
 
 ## Original intent (exact)
 

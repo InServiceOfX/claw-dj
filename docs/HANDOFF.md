@@ -5,8 +5,8 @@
 Ernest liked all five anthology echo transitions (36, 52, 53, 68, 99: "even
 where it's not perfect, it's fine, largely because the backbeat matching is
 great") and asked for versioned DJ notes that agents and the GUI pick up.
-Worktree `../claw-dj-dj-notes`, branch `feat/versioned-dj-notes`, stacked on
-`feat/combo1-ernest-pick`; both local, not merged.
+Merged to `master` the same night at Ernest's word, with
+`feat/combo1-ernest-pick` below it; not pushed.
 
 - **Notes.** `dj_notes/*.toml`: 58 songs and 10 order notes, his 35 typed
   library notes included. `python -m brain.shared_notes status | add | save`;
@@ -38,8 +38,8 @@ Worktree `../claw-dj-dj-notes`, branch `feat/versioned-dj-notes`, stacked on
 
 He tuned Say I transition 3 himself ("this sounds like fire and is
 fantastic"), asked to have the options remembered as "highly suggested
-guidelines", and to have them applied to the plan. Branch
-`feat/combo1-ernest-pick`, local, not merged.
+guidelines", and to have them applied to the plan. Merged to `master` with the
+entry above; not pushed.
 
 - **The setting.** Deck 2 enters 32 beats before deck 1 is gone and rises over
   32; deck 1 stays at full for 16, its Echo on after 8, then leaves over 16;

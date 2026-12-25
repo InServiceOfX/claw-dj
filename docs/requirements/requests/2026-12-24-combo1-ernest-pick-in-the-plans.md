@@ -4,7 +4,7 @@ Received: 2026-12-24, night. Action: record a verdict, edit two built plans,
 fix one fault found on the way. Affected accepted intent:
 `2026-12-24-combo1-echo-while-held.md` (the settings) and
 `2026-12-24-anthology-combo1-five-transitions.md` (the five transitions).
-Status: done on branch `feat/combo1-ernest-pick`, local, not merged. **Verdict,
+Status: done; merged to `master` on 2026-12-24, not pushed. **Verdict,
 the same evening: he heard the five anthology transitions and likes them all**
 ("even where it's not perfect, it's fine, largely because the backbeat matching
 is great"). Say I 3 he had approved before. Say I 4 and the call-out's new place
