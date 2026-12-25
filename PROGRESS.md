@@ -1,5 +1,34 @@
 # PROGRESS — current state & next steps (for any agent harness)
 
+## 2026-12-24 late — versioned DJ notes; Build settles one-beat misses
+
+Ernest liked all five anthology echo transitions (36, 52, 53, 68, 99: "even
+where it's not perfect, it's fine, largely because the backbeat matching is
+great") and asked for versioned DJ notes that agents and the GUI pick up.
+Worktree `../claw-dj-dj-notes`, branch `feat/versioned-dj-notes`, stacked on
+`feat/combo1-ernest-pick`; both local, not merged.
+
+- **Notes.** `dj_notes/*.toml`: 58 songs and 10 order notes, his 35 typed
+  library notes included. `python -m brain.shared_notes status | add | save`;
+  the editor has them under Curate set. Rules: `AGENTS.md`, "DJ notes".
+- **Already in his library** (added 2026-12-24; typed notes unchanged). Backup:
+  `Data/claw-dj-backups/library-before-versioned-dj-notes-2026-12-24/`.
+- **Build** follows starts, limits, skips and order, then ends with a second
+  snare read (`backbeat_check.settle_new_build`). Trial on a copy, 189 songs:
+  129 blends together, 57 marked "check by ear", none known to be apart. Nobody
+  has heard it. A start from a note never slides.
+- **Echo handoffs** get 8 beats to prepare instead of 2; his first try of 36
+  had missed its beat. Checked silently on the decks.
+- **His real plan is untouched and not rebuilt.** He is removing duplicates in
+  the GUI. Build drops hand edits; the five echo transitions each join two
+  versions of one song, so they go when the duplicates go.
+- **Left:** prompts, `architecture.json`, request doc with his exact words, user
+  story, `docs/DJ_STYLE_GUIDE.md`, `docs/MIX_WORKFLOW.md`,
+  `docs/SETUP_NEW_MACHINE.md`, `docs/EXPERIMENTAL_FX_COMBOS.md` (verdict).
+  The Look Of Love must be added to the plan before it can sit by Can I Live.
+  212 test bunches sit in his live library from an old test leak (fixed);
+  deleting them needs his word.
+
 ## 2026-12-24 night — Ernest's combo 1 setting is in both plans (one pair heard)
 
 He tuned Say I transition 3 himself ("this sounds like fire and is

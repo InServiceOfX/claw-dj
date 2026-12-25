@@ -86,8 +86,16 @@ date = 2026-12-24
   shift = -0.95
   ```
 
+  Every time in the note moves by that much for that copy.
 - A second note on the same song is fine, in any file. The newest one decides.
 - Write down only what somebody heard or approved. A guess is not a note.
+
+A note typed in the editor lives only in that computer's library. This writes
+all of them to `from-library.toml`, ready to commit:
+
+```sh
+uv run python -m brain.shared_notes save
+```
 
 Songs that belong together, or in one part of a mix:
 

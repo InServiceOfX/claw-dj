@@ -61,6 +61,10 @@ Mutations require the revision from `show --json` or an intentional `--force`.
 
 - Do not equate a playlist with a DJ performance.
 - Ground cue points and verse/chorus claims in real analysis or synced lyrics.
+- Pick up new notes from the repository's `dj_notes/` before every Build
+  (`python -m brain.shared_notes status --plan <slug>`, then `add`), follow them
+  as strong recommendations, and write down what Ernest says by ear. The rules
+  are in `AGENTS.md`, "DJ notes"; the format is in `dj_notes/README.md`.
 - Preserve intentional `dj_notes`; identify tracks by exact `track_id`, not title alone.
 - Dry-run plans and audition transitions live in Mixxx (`docs/LIVE_MINI_EXPERIMENTS.md`) before a full live set; never render audio previews.
 - Treat Ernest's audible feedback as higher-quality evidence than a plausible plan.

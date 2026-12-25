@@ -14,7 +14,9 @@ Build and operate `claw-dj`: an autonomous or semi-autonomous DJ that plays Mixx
    Start with the latest resume summary in `PROGRESS.md`; newer dated song
    requirements supersede older timings in historical sections. Recheck live
    active-plan identity and staleness instead of assuming the summary is current.
-4. Read the specific docs for the task. In particular:
+4. If the work touches a mix or a song, pick up new DJ notes:
+   `python -m brain.shared_notes status`. See "DJ notes" below.
+5. Read the specific docs for the task. In particular:
    - `docs/MIX_WORKFLOW.md` — a first build without direction, then agent
      refinement of the same named plan with revisions and source safeguards.
    - `docs/ARCHITECTURE.md` — brain/hands split.
@@ -25,7 +27,7 @@ Build and operate `claw-dj`: an autonomous or semi-autonomous DJ that plays Mixx
      editorial standard, short-form research, and promotion lifecycle.
    - `docs/SETUP_NEW_MACHINE.md` — music/database portability.
    - `docs/HERMES_AGENT_SETUP.md` — lightweight Hermes reconstruction.
-5. In Hermes, load the repository skill from `agent/hermes-skill/` (installed as `clawdj`). Load `agent/pdd-skill/` (installed as `prompt-driven-development`) for PDD work.
+6. In Hermes, load the repository skill from `agent/hermes-skill/` (installed as `clawdj`). Load `agent/pdd-skill/` (installed as `prompt-driven-development`) for PDD work.
 
 Do not ask the user to repeat context that is already in these files.
 
@@ -68,6 +70,31 @@ saved (found 2026-12-24; see `docs/BUILD_MIXXX.md`). Ask Ernest to quit it
 from its own menu, or leave it running. The same doc says which build is
 installed and how to rebuild it.
 
+### DJ notes: pick them up, follow them, write them down
+
+`dj_notes/` holds what Ernest heard: where a song really starts, what never
+plays, which verse to play in full, which songs belong together. It is in git,
+so a note reaches every computer and every agent. The format and all commands
+are in `dj_notes/README.md`.
+
+1. **Pick up** new notes at the start of a session that touches a mix and
+   before every Build. `python -m brain.shared_notes status --plan <slug>` lists
+   what is new for the songs this computer has, and changes nothing;
+   `... add` puts it into the song library. Ernest asked for this on 2026-12-24,
+   so do it without waiting to be told, and say which notes you added. A note he
+   edited or took out here stays the way he left it.
+2. **Follow** them. `must` is never broken. `should` and `maybe` are strong
+   recommendations: break one rarely, for a musical reason you can say out loud
+   (it would cut a verse, or he approved something else by ear), and tell him.
+   Build applies the starts, limits, skips and order by itself. Read the words
+   too: they say things no setting can.
+3. **Write down** new ones. When he says something about a song from listening
+   ("the beat starts at 0:06", "play these two together"), put it in `dj_notes/`
+   in the same session, close to his own words, then run `... check` and
+   `... add` and commit it on your branch. Only what somebody heard or approved
+   is a note; a measurement goes beside it as `measured`, and a guess stays out.
+   A note typed in the editor reaches these files with `... save`.
+
 Before composing or revising a mix, read every included track's effective DJ
 notes (global library notes plus plan overrides). Honor all relevant cue,
 exclusion, source-end, layering, order, and performance instructions. Mandatory
@@ -84,27 +111,12 @@ Use **backbeat matching** as the primary musical term. Accept "match the
 snare" and "beat parity" as user synonyms; preserve existing `snare_align`
 and `snare_parity` machine identifiers.
 
-Human-confirmed verse observation: **K-Dot — Who Shot Ya (Freestyle), Training
-Day**, final verse ends at source **2:31 (151s)**. Read its global DJ note
-(`observed_final_verse_end_seconds=151`) even when a plan has an older override.
-Future agents/mixes may begin blending out there without cutting the final
-verse. This is an optional exit opportunity based on a firm fact, not a hard
-cutoff; audio after 151s remains allowed. See the verse-respect user story.
-
-For **Jadakiss — Who Shot Ya, The Champ Is Here Pt. 3**, the final verse ends
-at source **2:29 (149s)** and a DJ rewind/replay occurs around **2:39 (159s)**.
-Read this exact recording's global note even with older plan overrides. Prefer
-starting the outgoing blend around **2:29–2:30**, completing the handoff before
-the rewind when practical. These are observations and an advisory exit choice,
-not a mandatory cutoff or excluded region. The separate hard entry minimum of
-**0:32** remains unchanged. Preserve this guidance in future mix briefs.
-For **The_Notorious_BIG — Who_Shot_Ya (Club Mix), Promo VLS**, Biggie's first
-verse starts at source **0:43 (43 seconds)**. Read
-`observed_first_verse_start_seconds=43` in that recording's global DJ note.
-A blend may enter on a later part of the intro, before this verse, instead of
-at 0:00. This is an observed fact and an available entry choice, not a
-mandatory cue or an excluded opening. Audio before 43s remains allowed. The
-separate mandatory skip inside the recording stays in force.
+The **Who Shot Ya** recordings each have their own times (first and last
+verses, DJ rewinds, the interlude that never plays): `dj_notes/who-shot-ya.toml`.
+Identify the exact recording, not every song with this title, and read its note
+even when a plan has an older override. Where the file says `maybe`, the time is
+a fact and the exit an option: later audio stays allowed, and a final verse is
+never cut. Keep this guidance in mix briefs.
 
 If a live blend is "on beat but off the backbeat / off by one count," first
 read that blend's `landing:` line in the run output (also one JSON line per
@@ -112,7 +124,12 @@ blend in `brain/data/runs/`). "came in on its planned beat" means the run did
 what the plan said, so the plan is wrong: check it with
 `python -m brain.backbeat_check --plan <slug>`. A repair or a warning means the
 run slipped (2026-12-23: a song parked one beat before its cue; see
-`docs/requirements/backbeat-start-safety.md`). Then
+`docs/requirements/backbeat-start-safety.md`). A Build already ends with this
+check: its second snare read moves what it hears a beat apart and marks what it
+cannot call "check by ear" (2026-12-24; right on all 21 blends it called out of
+27 Ernest judged). It only knows songs that were measured, so after songs are
+added run `uv run --with beat-this --with soundfile python -m
+brain.downbeat_frames --plan <slug>` first. Then
 check the exact recording, actual cue, current grid, real musical cadence and
 blend-window snare timing. Do not infer a one-beat jump from that description.
 The shared measured `backbeat_start` / `source_clock_anchor` path preserves
