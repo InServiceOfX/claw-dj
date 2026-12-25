@@ -1,0 +1,395 @@
+# Notes that were typed into a song library, written here by
+# `python -m brain.shared_notes save`. To change one, change the song's note in
+# that library and save again. Notes saved on other computers are kept, and so
+# is a [[song.copy]] added here by hand.
+
+[[song]]
+artist = "112"
+title = "112 Intro"
+album = "112"
+length = "2:13.1"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-15 (Ernest, RnB-cooldown-mix-vol-02 live run, transition 147): approved as the landing from Jodeci - Love U 4 Life (see that song's note); whenever both songs are in a mix, this pairing is welcome. As played: 112 Intro cued at 16.51 s (grid beat 32, grid 119.83 BPM), 32-beat smooth blend."
+by = "Ernest"
+date = 2026-10-15
+
+[[song]]
+artist = "112"
+title = "Someone to Hold"
+album = "Room 112"
+length = "5:03.9"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-18 (Ernest, audition of transition 207 in candidate mix plan.10-17-C of RnB-cooldown-mix-vol-02): Someone to Hold into Babyface - Two Occasions (Live) is KEPT. A boom-bap groove into a ballad with a live, drumless introduction: nothing to beat-match, so a long gentle blend is the right answer. As played: outgoing fade starts on grid beat 536 (grid 112.05 BPM); Two Occasions (Live) cued at 0.049 s (grid beat 0); 32-beat smooth blend, no sync, each at its own tempo, no nudge."
+by = "Ernest"
+date = 2026-10-18
+
+[[song]]
+artist = "Aaliyah"
+title = "Rock The Boat"
+album = "Aaliyah"
+length = "4:34.6"
+
+[[song.note]]
+words = "Cue the hummed intro at the very top — 'Mm, yeah' into 'Boy you know you make me float'. Do not start at the first chorus. Synced: verse 1 ~0:22; chorus 1:01; verse 2 1:23 'Ooh, baby, I love your stroke'; second chorus 2:03. Ride through verse 2 and some of the second chorus so the 32-beat blend into Mario Just a Friend still happens on that chorus (the live landing that worked)."
+settings = "cue_seconds=0.027; trust_cue_seconds; ride_beats=176; trust_ride_beats; no_flourish"
+
+[[song]]
+artist = "Anita Baker"
+title = "Caught Up In The Rapture"
+album = "Rapture"
+length = "5:17.5"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-17 (Ernest, RnB-cooldown-mix-vol-02 live run, transition 221 at plan rev 22556f2e): Caught Up In The Rapture into Cassie - About Time is APPROVED ('GOOD'). Always start this song from 0:00 so its iconic intro plays; give it a soft or ballad-friendly song before it, never a percussive groove (Nick Jonas - Jealous into it did not fit). As played: cued at 0.457 s (grid beat 0, grid 91.29 BPM), fade starts on grid beat 444, 32-beat smooth blend into About Time."
+by = "Ernest"
+date = 2026-10-17
+
+[[song]]
+artist = "Baby aka The #1 Stunna"
+title = "Baby You Can Do It (feat. Toni Braxton) (prod. by Timbaland)"
+album = "Birdman"
+length = "4:19.5"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-18 (Ernest, audition of transitions 217 and 218 in candidate mix plan.10-17-C of RnB-cooldown-mix-vol-02): approved landing from Majid Jordan - Small Talk and approved blend into Majid Jordan - Pacifico ('good job' both). Its Timbaland beat is very syncopated, so a blend only works when the snares line up exactly (both measured 0 ms here); R. Kelly - Only The Loot into it was rejected 2026-10-17. As played: outgoing fade starts on grid beat 393 (grid 99.90 BPM); Pacifico cued at 0.600 s (grid beat 0); 32-beat smooth blend, synced, no nudge."
+by = "Ernest"
+date = 2026-10-18
+
+[[song]]
+artist = "Babyface"
+title = "Two Occasions [Live]"
+album = "A Closer Look"
+length = "5:54.1"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-18 (Ernest, audition of transition 207 in candidate mix plan.10-17-C of RnB-cooldown-mix-vol-02): kept as the landing from 112 - Someone to Hold; its live intro is drumless, so that entry is a long unsynced ballad blend. Its own snare is prominent on 2 and 4 later in the song. Next (transition 208, into D'Angelo - Cruisin'): Ernest asked for a longer blend so both snares overlap for at least a bar; candidate D uses 64 beats from its grid beat 360 (snares measured 0 ms apart), not yet heard. UPDATE 2026-10-18: transition 208 into D'Angelo - Cruisin' APPROVED ('a 208 is fine now') as a 64-beat smooth blend from its grid beat 360, with Babyface 'just slightly softer' during the blend (outgoing level 0.85, eased down over the first 16 beats) so both snares on 2 and 4 intersect for several bars."
+by = "Ernest"
+date = 2026-10-18
+
+[[song]]
+artist = "Bee Gees"
+title = "How Deep Is Your Love"
+album = "Story"
+length = "4:01.9"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-18 (Ernest, audition of transition 202 in candidate mix plan.10-17-C of RnB-cooldown-mix-vol-02): approved as the landing from Sade - Turn My Back (see that song's note). As played: cued at 0.059 s (grid beat 0, grid 105.58 BPM), synced down to Turn My Back's 99.42 for the 32-beat smooth blend, then settles back to native tempo; measured offset about +6 ms, no nudge."
+by = "Ernest"
+date = 2026-10-18
+
+[[song]]
+artist = "Boyz II Men"
+title = "4 Seasons Of Loneliness"
+album = "Evolution (EU)"
+length = "4:52.4"
+
+[[song.note]]
+words = "2026-10-15 (Ernest, RnB-cooldown-mix-vol-02 transition 49): the blend into Christina Milian - Whatever U Want was off by 1 beat. This song is half-time on its 98.42 BPM Mixxx grid (kick on grid beats 2 mod 4, snare on 0 mod 4); the plan started Christina's count 1 on grid beat 441, an off-beat. Approved fix: start the fade on grid beat 442 (269.85 s), this song's count 1 (610 ms later); Christina still blends in from the very top of her song. Approved to try; NOT yet heard by ear - pending audition."
+by = "Ernest"
+date = 2026-10-15
+
+[[song]]
+artist = "Boyz II Men"
+title = "End Of The Road"
+album = "Platinum Collection"
+length = "5:49.1"
+
+[[song.note]]
+words = "Rhythm note 2026-10-18 (Ernest's ear + measurement, RnB-cooldown-mix-vol-02 #38): this is a 12/8 (triplet / compound) ballad. Its Mixxx grid (149.89) counts eighth notes; the pulse repeats every 3/6/12 grid beats, and the a cappella ending's claps land every 6 grid beats (about 2.4 s). A 4/4 song's snare (every 4 grid beats on a ~150 grid) can never lock to those claps at any offset: Violet failed at three offsets. To blend out, match the claps to the next song's snare (backbeat or count 1 of each 4-count) only if that song is also 12/8, otherwise blend over a drumless intro (candidate: Keith Sweat - I'll Give All My Love To You, unsynced)."
+by = "Ernest"
+date = 2026-10-18
+
+[[song]]
+artist = "Cassie"
+title = "About Time"
+album = "Cassie"
+length = "3:33.5"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-17 (Ernest, RnB-cooldown-mix-vol-02 live run, transition 221): approved as the landing from Anita Baker - Caught Up In The Rapture (see that song's note). As played: cued at 0.206 s (grid beat 0, grid 90.00 BPM), 32-beat smooth blend."
+by = "Ernest"
+date = 2026-10-17
+
+[[song]]
+artist = "Christina Milian"
+title = "Say I (Clean)"
+album = "Say I (ft. Young Jeezy) (Promo CDS)"
+length = "3:33.6"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-18 (Ernest, audition of transition 6 in candidate mix plan.10-17-C of RnB-cooldown-mix-vol-02): kept for now as a best-effort landing from Justin Bieber - Sorry (see that song's rhythm note). As played: outgoing fade starts on grid beat 297 (grid 100.00 BPM); Say I (Clean) cued at 0.369 s (grid beat 0); 32-beat smooth blend, synced, no nudge."
+by = "Ernest"
+date = 2026-10-18
+
+[[song]]
+artist = "Christina Milian"
+title = "Whatever U Want (ft. Joe Budden)"
+album = "It's About Time"
+length = "3:49.4"
+
+[[song.note]]
+words = "2026-10-15 (Ernest, RnB-cooldown-mix-vol-02 transition 49): her intro has no snare, but her grid beat 0 (0.26 s) is her count 1 (bass accents on grid beats 24, 32, 36, 40; snares on odd beats). Keep blending in from the very start; her count 1 goes on Boyz II Men's count 1 (4 Seasons grid beat 442). Approved to try; NOT yet heard by ear - pending audition."
+by = "Ernest"
+date = 2026-10-15
+
+[[song]]
+artist = "D'Angelo"
+title = "Cruisin'"
+album = "Brown Sugar"
+length = "6:24.7"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-18 (Ernest, RnB-cooldown-mix-vol-02 (plan installed 2026-10-18 from candidate mix plan.10-18-E), transition 208): approved landing from Babyface - Two Occasions (Live). Drums from the first beat: kick on 1, snare on 2 and 4. As played: cued at 0.166 s (grid beat 0, grid 79.86 BPM), synced up to Babyface's 85.19 BPM for a 64-beat smooth blend (snares 0 ms apart), then settles back to native tempo; its ride is 416 beats so its fade still starts on grid beat 481."
+by = "Ernest"
+date = 2026-10-18
+
+[[song]]
+artist = "Group Home"
+title = "Supa Star"
+album = "Livin Proof (Instrumentals) LP"
+length = "4:10.9"
+
+[[song.note]]
+words = "Ernest, 2026-11-29: really likes this instrumental. No vocal to pair with it yet: play it as its own song, beat-matched, away from the full Supa Star."
+by = "Ernest"
+date = 2026-11-29
+
+[[song]]
+artist = "Jodeci"
+title = "Feenin'"
+album = "Diary Of A Mad Band"
+length = "5:10.7"
+
+[[song.note]]
+words = "2026-10-15 (Ernest, RnB-cooldown-mix-vol-02 transition 24): the blend into Christina Milian - Highway was off by 1 count. Cause: this song is half-time on its 121.70 BPM Mixxx grid (kick on grid beats 2 mod 4, snare on 0 mod 4), and the plan started Highway's count 1 (its grid beat 3) on Feenin' grid beat 592, a snare. Approved fix: start the fade 2 grid beats later, on beat 594 (293.00 s), Feenin's count 1, so the counts line up (986 ms later). Approved to try; NOT yet heard by ear - pending audition."
+by = "Ernest"
+date = 2026-10-15
+
+[[song]]
+artist = "Jodeci"
+title = "Good Luv"
+album = "The Show  The After Party The Hotel"
+length = "4:48.3"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-17 (Ernest, RnB-cooldown-mix-vol-02 live run, transition 214 at plan rev 22556f2e): Good Luv into Toni Braxton - Another Sad Love Song is APPROVED, 'SUPERB backbeat/snare matching even though the snares are different types' (Jodeci's snap vs Toni's snare drum). Whenever both songs are in a mix, this pairing is welcome. As played: Good Luv cued at 10.435 s (grid beat 16, grid 94.10 BPM), fade starts on grid beat 412, 32-beat smooth blend with bass swap; Another Sad Love Song cued at 10.353 s (its grid beat 16)."
+by = "Ernest"
+date = 2026-10-17
+
+[[song]]
+artist = "Jodeci"
+title = "Love U 4 Life"
+album = "The Show  The After Party The Hotel"
+length = "4:50.1"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-15 (Ernest, RnB-cooldown-mix-vol-02 live run, transition 147): Love U 4 Life into 112 - 112 Intro is APPROVED. Whenever both songs are in a mix, this pairing is welcome. Why it works: this ballad ends with Jodeci singing the chorus a cappella, light on drums, and 112 Intro opens on 112 singing, so a long vocal-focused crossfade sounds beautiful. As played: smooth blend over 32 beats with sync, a mid EQ dip on this song and a gradual bass swap; fade starts at grid beat 533 (271.09 s, grid 118.08 BPM)."
+by = "Ernest"
+date = 2026-10-15
+
+[[song]]
+artist = "Joe"
+title = "How Soon"
+album = "All That I Am"
+length = "4:53.8"
+
+[[song.note]]
+words = "2026-10-15 (Ernest, RnB-cooldown-mix-vol-02 transition 62): the blend into Joe - Don't Wanna Be a Player was off by 1 count with the backbeat not matched. Player is gridded at double time (163.43 BPM) and its cue (grid beat 64, 23.84 s) is its count 1, but the plan started it on How Soon grid beat 333, a snare. Approved fix: start the fade on grid beat 332 (262.85 s), How Soon's kick (791 ms earlier). Approved to try; NOT yet heard by ear - pending audition."
+by = "Ernest"
+date = 2026-10-15
+
+[[song]]
+artist = "Joe"
+title = "More & More"
+album = "And Then...."
+length = "3:44"
+
+[[song.note]]
+words = "Ear note 2026-10-18 (Ernest, RnB-cooldown-mix-vol-02 (plan installed 2026-10-18 from candidate mix plan.10-18-E), transition 36 from Majid Jordan - A Place Like This): kept for now as a best effort. Song-specific rhythm: its only snare hit is on the 'and' of 4 (count 4.5, right after the 4th count), not on 2 and 4, so there is no 2-and-4 backbeat to line up with a straight R&B song; pair it with something that tolerates that. The 2026-10-15 echo-out repair was rejected (no abrupt cut-offs). As played: cued at 0:00 (grid beat 0), 32-beat smooth blend from A Place Like This."
+by = "Ernest"
+date = 2026-10-18
+
+[[song]]
+artist = "Justin Bieber"
+title = "Sorry"
+album = "Purpose (Japanese Limited Deluxe Edition)"
+length = "3:20.8"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-18 (Ernest): kept for now as a best-effort landing from SWV - I'm So Into You (transition 5) and into Christina Milian - Say I (transition 6). Rhythm (Ernest, 2026-10-18; Wikipedia describes it as dancehall pop, tropical house and moombahton with a 'bouncy dembow riddim' drum beat): its percussion is a syncopated dancehall / tropical-house (dembow) pattern, not a straight R&B backbeat. The drum hits are spread across the bar in that dance pattern rather than resting on a plain 2-and-4 snare, so there is no simple backbeat to line up with an R&B song, and blend-window snare reads on it are unreliable. Great song; pair it with grooves that tolerate that (other syncopated or dance-leaning pop/R&B at ~99-100 BPM) and treat any blend with a straight backbeat song as best effort. Never cut into or out of it to escape the pairing."
+by = "Ernest"
+date = 2026-10-18
+
+[[song]]
+artist = "Keith Sweat"
+title = "Right And A Wrong Way"
+album = "Make It Last Forever"
+length = "5:17.1"
+
+[[song.note]]
+words = "2026-10-15 (Ernest, RnB-cooldown-mix-vol-02 transition 25): the blend from Christina Milian - Highway was off by 1 count. This song is half-time on its 119.69 BPM Mixxx grid (snare on grid beats 0 mod 4, kick on 2 mod 4); the plan cued grid beat 16 (8.42 s), a snare. Approved fix: cue grid beat 18 (9.42 s), the first kick and this song's count 1, so it lands on Highway's count 1 (grid beat 275). Approved to try; NOT yet heard by ear - pending audition."
+by = "Ernest"
+date = 2026-10-15
+
+[[song]]
+artist = "Lil' Kim"
+title = "Drugs (feat. Biggie)"
+album = "Hard Core"
+length = "4:20.9"
+
+[[song.note]]
+words = "Ernest, 2026-11-29: do not skip the beginning; it is a nice atmospheric setup (about 12 seconds before the beat comes in). Bring it in from the very start, 0:00."
+settings = "cue_seconds=0; trust_cue_seconds"
+by = "Ernest"
+date = 2026-11-29
+
+[[song]]
+artist = "Majid Jordan"
+title = "Pacifico"
+album = "Majid Jordan"
+length = "4:35.9"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-18 (Ernest, audition of transition 218 in candidate mix plan.10-17-C of RnB-cooldown-mix-vol-02): approved as the landing from Baby - Baby You Can Do It (see that song's note)."
+by = "Ernest"
+date = 2026-10-18
+
+[[song]]
+artist = "Majid Jordan"
+title = "Small Talk"
+album = "Majid Jordan"
+length = "4:19.3"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-18 (Ernest, audition of transition 217 in candidate mix plan.10-17-C of RnB-cooldown-mix-vol-02): Small Talk into Baby - Baby You Can Do It is APPROVED ('good job'). As played: outgoing fade starts on grid beat 394 (grid 100.00 BPM); Baby You Can Do It (feat. Toni Braxton) (prod. by Timbaland) cued at 9.864 s (grid beat 16); 32-beat smooth blend, synced, no nudge."
+by = "Ernest"
+date = 2026-10-18
+
+[[song]]
+artist = "Majid Jordan"
+title = "Violet"
+album = "Good People"
+length = "7:18.4"
+
+[[song.note]]
+words = "Rhythm note 2026-10-18 (RnB-cooldown-mix-vol-02 #38): straight 4/4 on a double-time 150 grid (hits every 2 grid beats from 0.8 s; drums from the start). Does not lock with Boyz II Men - End Of The Road's 12/8 claps; Ernest heard it off at its 0, +2 and +6 grid-beat starts. Needs a 4/4 song (or a drumless outro) before it."
+by = "Ernest"
+date = 2026-10-18
+
+[[song]]
+artist = "Maxwell"
+title = "The Suite Theme"
+album = "Maxwell's Urban Hang Suite"
+length = "13:47.1"
+
+[[song.note]]
+words = "Human listening observation (Ernest): Maxwell — The Suite Theme, Maxwell's Urban Hang Suite. Two usable parts: 0:00 up to 6:00, and 12:05 to the end. The instrumental opening at 0:00 is already interesting and useful in a mix; the later part beginning at 12:05 is also interesting. By 6:00 the first part ends and complete silence begins; 6:00–12:05 is silence. Album listening may retain that gap, but NO mix may play through it. For every mix, either finish mixing out before 6:00, enter directly at/after 12:05, or play both parts while skipping the entire silent interval. Follow the current skip tools and same-song handoff user story: beat-match a second copy on another deck, use a short blend, finish the outgoing handoff before 6:00, and have the incoming copy start at/after 12:05; never expose the excluded silence. Align by the actual music, not an assumed grid-only jump."
+settings = "mandatory_skip; skip_from_seconds=360; skip_to_seconds=725; skip_handoff"
+by = "Ernest"
+
+[[song]]
+artist = "Maxwell"
+title = "Whenever Wherever Whatever"
+album = "Maxwell's Urban Hang Suite"
+length = "3:45.3"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-17 (Ernest, auditioned candidate mix plan.10-17-A.json, RnB-cooldown-mix-vol-02 transition 212): Whenever Wherever Whatever into Anita Baker - Caught Up In The Rapture is APPROVED, 'keep it'. Why it works: both are ballads and they overlap only on melodic harmony, with no percussion to match. As played: Maxwell's fade starts on grid beat 292 (grid 88.00 BPM), 32-beat smooth blend with bass swap; Rapture from 0:00 (0.457 s, its grid beat 0), incoming nudge ms -80."
+by = "Ernest"
+date = 2026-10-17
+
+[[song]]
+artist = "Nick Jonas"
+title = "Jealous"
+album = "Nick Jonas"
+length = "3:43.1"
+
+[[song.note]]
+words = "Ear note 2026-10-18 (Ernest, RnB-cooldown-mix-vol-02 (plan installed 2026-10-18 from candidate mix plan.10-18-E), transition 220): best effort so far as the landing from R. Kelly - Only The Loot Can Make Me Happy, synced, incoming nudge -185 ms (see R. Kelly's note)."
+by = "Ernest"
+date = 2026-10-18
+
+[[song]]
+artist = "R. Kelly"
+title = "Only The Loot Can Make Me Happ"
+album = "R."
+length = "4:58"
+
+[[song.note]]
+words = "Ear note 2026-10-18 (Ernest, RnB-cooldown-mix-vol-02 (plan installed 2026-10-18 from candidate mix plan.10-18-E), transition 220 into Nick Jonas - Jealous): best effort so far, 'almost there', picked --nudge-ms -185 by ear (matching by each song's snare). This recording speeds up against its 98.08 Mixxx grid after about beat 100 (~2.2 ms per beat), so in a blend the offset drifts (-255 ms at the start to -185 ms at the end of a 32-beat blend from its grid beat 307). Its blend with Baby - Baby You Can Do It was rejected 2026-10-17."
+by = "Ernest"
+date = 2026-10-18
+
+[[song]]
+artist = "Sade"
+title = "Cherry Pie"
+album = "Diamond Life LP"
+length = "6:15"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-17 (Ernest, audition of transition 199 in candidate mix plan.10-17-C of RnB-cooldown-mix-vol-02): Cherry Pie into Sade - Paradise is APPROVED ('it sounds very good'). This is a vinyl rip with a live drummer, so it wanders off its Mixxx grid (about -65 to +55 ms, then down to -270 ms near the end); around the fade it runs about 100 ms ahead of the grid. Match it to other songs by measured hits, not by the grid alone. As played: grid 98.80 BPM, native tempo, fade starts on grid beat 384, 32-beat smooth blend with a gradual bass swap; Paradise's incoming nudge +140 ms (incoming early), measured lead +140 ms after sync."
+by = "Ernest"
+date = 2026-10-17
+
+[[song]]
+artist = "Sade"
+title = "Paradise"
+album = "Life Promise Pride Love"
+length = "3:36.6"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-17 (Ernest, audition of transition 199 in candidate mix plan.10-17-C of RnB-cooldown-mix-vol-02): approved as the landing from Sade - Cherry Pie (see that song's note). Its hits sit about 40 ms behind its Mixxx grid. As played: cued at 0.035 s (grid beat 0, grid 99.67 BPM), synced to Cherry Pie, incoming nudge +140 ms, 32-beat smooth blend, settles back to native tempo."
+by = "Ernest"
+date = 2026-10-17
+
+[[song]]
+artist = "Sade"
+title = "Turn My Back"
+album = "Life Promise Pride Love"
+length = "4:06.5"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-18 (Ernest, audition of transition 202 in candidate mix plan.10-17-C of RnB-cooldown-mix-vol-02): Turn My Back into Bee Gees - How Deep Is Your Love is APPROVED ('This is good'). This re-pair replaced Justin Bieber - Sorry, whose syncopated intro had no backbeat to line up with, and a rejected 4-beat echo-out (no abrupt cut-offs). Its hits sit close to its Mixxx grid (about +15 ms). As played: grid 99.42 BPM, native tempo, fade starts on grid beat 368, 32-beat smooth blend with sync and a gradual bass swap, no nudge."
+by = "Ernest"
+date = 2026-10-18
+
+[[song]]
+artist = "SWV"
+title = "I'm So Into You"
+album = "It's About Time"
+length = "4:38.7"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-18 (Ernest, audition of transition 5 in candidate mix plan.10-17-C of RnB-cooldown-mix-vol-02): I'm So Into You into Justin Bieber - Sorry is KEPT for now as a best effort (Sorry's dembow-style dance rhythm has no 2-and-4 snare to match). As played: outgoing fade starts on grid beat 320 (grid 99.00 BPM); Sorry cued at 0.009 s (grid beat 0); 32-beat smooth blend, synced, incoming nudge +126 ms."
+by = "Ernest"
+date = 2026-10-18
+
+[[song]]
+artist = "The Notorious B.I.G."
+title = "Warning"
+album = "Ready To Die (The Remaster)"
+length = "3:40.6"
+
+[[song.note]]
+words = "Ernest, 2026-11-29: play Biggie's last verse to its last word; do not blend out under it. The beat stops at 2:50.6 and his last line, 'hold on, I hear somebody coming', is spoken without it and ends at 2:52.2 (measured from the file). A skit follows from about 2:52.4 to the end (3:40): never play any of it. An echo on his last word is a good way out (heard into Lil' Kim's Drugs and approved, 2026-11-29: 'this is fire'). Mix it live from this file; do not cut a copy. This recording only (Ready To Die, The Remaster, track 05)."
+settings = "exit_before_seconds=172.35"
+by = "Ernest"
+date = 2026-11-29
+
+[[song.copy]]
+album = "Ready to Die"
+length = "3:40.7"
+shift = 0.27
+
+[[song]]
+artist = "Toni Braxton"
+title = "Another Sad Love Song"
+album = "Toni Braxton"
+length = "5:01.8"
+
+[[song.note]]
+words = "Human-verified by ear 2026-10-17 (Ernest, RnB-cooldown-mix-vol-02 live run, transition 214): approved as the landing from Jodeci - Good Luv (see that song's note). As played: cued at 10.353 s (grid beat 16, grid 96.08 BPM), 32-beat smooth blend."
+by = "Ernest"
+date = 2026-10-17

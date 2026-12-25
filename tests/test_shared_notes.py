@@ -280,6 +280,42 @@ class SavingTest(Files):
         self.assertEqual(self.states(), {"Case — Touch Me Tease Me": "typed"})
         self.assertEqual((shared_notes.add(), self.note("/a.mp3")), ([], self.TYPED))
 
+    def test_planner_settings_move_with_a_copy_but_a_start_at_the_top_stays(self) -> None:
+        self.write('''
+[[song]]
+artist = "Case"
+title = "Touch Me Tease Me"
+length = "4:22.4"
+
+[[song.note]]
+words = "x"
+settings = "cue_seconds=0; trust_cue_seconds; ride_beats=64; exit_before_seconds=172.35"
+
+[[song.copy]]
+length = "4:23.4"
+shift = 0.27
+''')
+        (song,) = load(self.notes).songs
+        self.assertEqual(shared_notes.planner_settings(song),
+                         ["cue_seconds=0", "trust_cue_seconds", "ride_beats=64", "exit_before_seconds=172.35"])
+        self.assertEqual(shared_notes.planner_settings(song, 0.27),
+                         ["cue_seconds=0", "trust_cue_seconds", "ride_beats=64", "exit_before_seconds=172.62"])
+
+    def test_a_copy_added_to_a_saved_note_by_hand_is_kept(self) -> None:
+        self.song("/a.mp3", "Case", "Touch Me Tease Me", 262.4, self.TYPED)
+        shared_notes.save()
+        saved = self.notes / shared_notes.SAVE_FILE
+        copy = '\n[[song.copy]]\nalbum = "Best Of"\nlength = "4:23.4"\nshift = 0.27\n'
+        saved.write_text(saved.read_text() + copy)
+        self.assertEqual(shared_notes.save(), [])
+        self.assertTrue(saved.read_text().endswith(copy))
+        with closing(library_index.connect(self.index)) as db, db:
+            db.execute("UPDATE tracks SET dj_notes = 'Long blend; cue_seconds=12'")
+        self.assertEqual(len(shared_notes.save()), 1)
+        (song,) = load(self.notes).songs
+        self.assertEqual((song.notes[0].words, len(song.copies)), ("Long blend", 1))
+        self.assertTrue(saved.read_text().endswith(copy))
+
     def test_notes_saved_on_another_computer_are_kept(self) -> None:
         self.song("/a.mp3", "Case", "Touch Me Tease Me", 262.4, self.TYPED)
         shared_notes.save()

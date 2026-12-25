@@ -136,6 +136,13 @@ def planner_settings(song: Song, shift: float = 0.0) -> list[str]:
     def at(value: float) -> str:
         return _number(max(0.0, value + shift))
 
+    def moved(setting: str) -> str:
+        # Every `..._seconds` setting is a place in the song.
+        found = re.fullmatch(r"(\w+_seconds)=(\d+(?:\.\d+)?)", setting) if shift else None
+        if found is None or found[1] == "cue_seconds" and float(found[2]) == 0:
+            return setting
+        return f"{found[1]}={at(float(found[2]))}"
+
     out: list[str] = []
     start = song.newest("start")
     if start is not None:
@@ -154,7 +161,7 @@ def planner_settings(song: Song, shift: float = 0.0) -> list[str]:
     if (passage := song.newest("play_through")) is not None:
         out += [f"play_through_from_seconds={at(passage[0])}", f"play_through_to_seconds={at(passage[1])}"]
     for note in song.notes:
-        out += note.settings
+        out += map(moved, note.settings)
     return list(dict.fromkeys(out))
 
 
@@ -523,8 +530,10 @@ def song_as_toml(artist: str, title: str, album: str, length: float, typed: str)
 
 SAVE_HEADER = """# Notes that were typed into a song library, written here by
 # `python -m brain.shared_notes save`. To change one, change the song's note in
-# that library and save again. Notes saved on other computers are kept.
+# that library and save again. Notes saved on other computers are kept, and so
+# is a [[song.copy]] added here by hand.
 """
+COPIES = re.compile(r"(?m)^\[\[song\.copy\]\][ \t]*\n(?:(?!\[\[).*(?:\n|\Z))*")
 
 
 def _saved_blocks(path: Path) -> list[tuple[Song, str]]:
@@ -566,6 +575,9 @@ def save(*, index: Path | None = None, directory: Path | None = None, dry_run: b
             if book.problems:
                 raise ValueError("; ".join(book.problems))
             before = [block for song, block in blocks if _shift(song, row) is not None]
+            for block in COPIES.findall("".join(before)):
+                text += "\n" + block.rstrip("\n") + "\n"
+            book = _parse(text)
             blocks = [(song, block) for song, block in blocks if _shift(song, row) is None]
             blocks.append((book.songs[0], text))
             mine.append((book.songs[0], row["track_id"]))
