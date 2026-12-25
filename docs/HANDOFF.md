@@ -5,9 +5,9 @@
 Ernest, 2026-12-24 at 23:37 and 23:42: merge and clean up, double-check the
 transitions that got built, keep Deep Cover → Twinz and The Message → Dead
 Presidents II together, build the mix from the songs he added, and judge six
-TikTok videos. **Nobody has heard the new mix or the new technique.** Two local
-branches, stacked, not merged, not pushed: `fix/anthology-224-songs`, then
-`feat/voice-over-next-beat`.
+TikTok videos. **Nobody has heard the new mix or the new technique.** Merged to
+`master` on 2026-12-25 at his word (`fix/anthology-224-songs`, then
+`feat/voice-over-next-beat`); not pushed.
 
 - **Done at his word.** `feat/versioned-dj-notes` is in `master` (`ff9acdb`); the
   212 junk test bunches are out of his library (backup:
@@ -22,11 +22,15 @@ branches, stacked, not merged, not pushed: `fix/anthology-224-songs`, then
   12 blends a bar early or up to two bars late, and a nudge landed 60 ms short.
   All three are fixed. On the decks, silently: 25 of 25 blends started on the
   planned beat, and the nudges land within 0.1 ms.
-- **The merge matters for the whole mix.** The player on `master` still starts
-  blends beside their planned beat and lands a nudge about 60 ms short. It refuses
-  or gets wrong the nudges of 87, 147, 148, 161 and 212, so in the plan those five
-  are still as built. The complete plan:
-  `Data/claw-dj-reviews/anthology-224-2026-12-25/complete.json`.
+- **In place with the merge.** The player is rebuilt (`cd core-rust && cargo build
+  --release --offline -p clawdj-cli`) and the plan has its last five timing fixes:
+  87, 147, 148, 161, 212. The plan before those five:
+  `Data/claw-dj-backups/hip-hop-anthology-vol-01-before-last-five-fixes-2026-12-25/`.
+  A checkout from before the merge still starts blends beside their planned beat,
+  and refuses those five nudges or gets them wrong.
+- **An order for this mix only.** Album Intro → The Message → Dead Presidents II is
+  a bunch in this plan and no shared note: "this ordering is just specific to this"
+  mix (Ernest, 2026-12-25).
 - **The videos.** Six write-ups in `docs/research/tiktok-dj-transitions/`. One
   idea was worth building: the old song's voice stays over the next song's beat
   and leaves on the Echo. `audition_transition --voice-lead-beats N`, 8 to 32. It
@@ -34,9 +38,9 @@ branches, stacked, not merged, not pushed: `fix/anthology-224-songs`, then
   (Hey AZ → The Pressure) and 167 (I'll Be There For You → One Love Remix): voice,
   drums and Echo each moved on their beat. How it sounds is open. Settings:
   `docs/EXPERIMENTAL_FX_COMBOS.md`.
-- **After the merge.** Rebuild the player (`cd core-rust && cargo build --release
-  --offline -p clawdj-cli`), put the complete plan in place, and restart the
-  editor before pressing anything: an editor from before still has the old Build.
+- **Restart the editor** before pressing anything in it. The one running since
+  2026-12-24, 23:04 still has the Build from before both merges, and that Build
+  would replace this mix.
 - **Written down.** `docs/requirements/requests/2026-12-25-anthology-224-songs-double-check.md`,
   `docs/requirements/requests/2026-12-25-voice-over-the-next-beat.md`, rules BL1
   to BL6 in `docs/requirements/backbeat-start-safety.md`. Prompts edited by hand
@@ -52,7 +56,7 @@ great") and asked for versioned DJ notes that agents and the GUI pick up.
 Merged to `master` the same night at Ernest's word, with
 `feat/combo1-ernest-pick` below it; not pushed.
 
-- **Notes.** `dj_notes/*.toml`: 58 songs and 10 order notes (11 now), his 35 typed
+- **Notes.** `dj_notes/*.toml`: 58 songs and 10 order notes, his 35 typed
   library notes included. `python -m brain.shared_notes status | add | save`;
   the editor has them under Curate set. Rules: `AGENTS.md`, "DJ notes".
 - **Already in his library** (added 2026-12-24; typed notes unchanged). Backup:

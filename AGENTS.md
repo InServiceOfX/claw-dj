@@ -98,6 +98,10 @@ are in `dj_notes/README.md`.
    `... add` and commit it on your branch. Only what somebody heard or approved
    is a note; a measurement goes beside it as `measured`, and a guess stays out.
    A note typed in the editor reaches these files with `... save`.
+   An order he wants in one mix only stays in that mix: songs that belong
+   together are a bunch in that plan and no note at all (Ernest, 2026-12-25,
+   about The Message → Dead Presidents II); a place such as "near the end" is a
+   note with `only_in`.
 
 Before composing or revising a mix, read every included track's effective DJ
 notes (global library notes plus plan overrides). Honor all relevant cue,

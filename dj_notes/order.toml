@@ -79,16 +79,6 @@ date = 2026-11-29
 
 [[order]]
 songs = [
-  { artist = "Nas", title = "The Message" },
-  { artist = "Jay-Z", title = "Dead Presidents II" },
-]
-together = "this order"
-words = "Dead Presidents II comes after The Message. I like the choice of songs of this transition."
-by = "Ernest"
-date = 2026-12-24
-
-[[order]]
-songs = [
   { artist = "Jodeci", title = "Love U 4 Life" },
   { artist = "112", title = "112 Intro" },
 ]

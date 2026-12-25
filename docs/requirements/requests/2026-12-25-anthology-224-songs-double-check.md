@@ -5,8 +5,8 @@ operate (merge, clean up, build). Affected accepted intent:
 `docs/requirements/backbeat-start-safety.md` (SR1 to SR7, extended there as
 BL1 to BL6), `docs/requirements/requests/2026-12-24-versioned-dj-notes.md`.
 The six videos he sent five minutes later are a request of their own:
-`2026-12-25-voice-over-the-next-beat.md`. Status: built and settled; **nobody
-has heard the new mix.**
+`2026-12-25-voice-over-the-next-beat.md`. Status: built, settled and merged, with
+the whole plan in place since 2026-12-25; **nobody has heard the new mix.**
 
 ## Original intent (exact)
 
@@ -20,6 +20,14 @@ has heard the new mix.**
 > Fat Joe immediately after? also Dead Presidents II comes after The Message
 > also in the GUI I added many additional songs, please help me build the mix
 > plan for this
+
+On 2026-12-25 he was asked about the merge, the last five timing fixes and adding
+the new Message → Dead Presidents II note to his song library:
+
+> yes please merge those 2 branches into master please and yes put the last 5
+> timing fixes into that plan please. no need to add the new Message - > Dead
+> Presidents II note to song library this ordering is just specific to this
+> hip-hop-anthonology-vol-1 mix plan
 
 ## What was found
 
@@ -73,8 +81,9 @@ has heard the new mix.**
   drifts 0.8% off its grid, so the tracker cannot follow it and the check leaves
   it alone. Its hits and its drums heard alone say 107, the tracker read over a
   longer stretch 144; it got 125. It stays marked "check by ear".
-- **Order.** Deep Cover → Twinz was already a note; The Message → Dead Presidents
-  II is one now, "this order".
+- **Order.** Deep Cover → Twinz was already a note. The Message → Dead Presidents
+  II was written down as one too and taken out again at his word: it counts in this
+  mix only, where the bunch Album Intro → The Message → Dead Presidents II holds it.
 
 ## Done
 
@@ -89,12 +98,12 @@ has heard the new mix.**
   the check and one by hand, none known to be apart, 17 for his ear: 21, 94, 97,
   113, 114, 122, 124, 130, 153, 154, 183, 186, 187, 190, 193, 211, 212. One is
   not judged (1, a start he chose).
-- **Two versions of the plan**, because his command runs `master`:
-  - in place now: everything today's player can do. Five blends (87, 147, 148,
-    161, 212) are exactly as Build made them and marked "snares apart" or "check
-    by ear", because they need a nudge today's player refuses or gets wrong;
-  - complete, for after the merge:
-    `Data/claw-dj-reviews/anthology-224-2026-12-25/complete.json`.
+- **Two versions of the plan** until the merge, because his command runs `master`.
+  Both are in `Data/claw-dj-reviews/anthology-224-2026-12-25/`:
+  - `live.json`, everything the older player could do. Five blends (87, 147, 148,
+    161, 212) were still exactly as Build made them, because they need a nudge
+    that player refuses or gets wrong;
+  - `complete.json`, with those five as well: in place since the merge.
 
 ## Checked with something that is not part of the check
 
