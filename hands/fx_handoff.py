@@ -47,10 +47,12 @@ def config(event):
     if event['from_deck']==event['to_deck']:raise ValueError('Combo1 needs TWO decks')
     for key in ('from_track_id','to_track_id'):
         if not isinstance(event.get(key),str) or not event[key]:raise ValueError(f'Missing original {key}')
-    for key,lo,hi in [('wet',0,.75),('feedback',0,.65),('filter_peak',.5,.85),('effect_start_beat',0,64),('filter_rise_beats',1,64),('tail_beats',1,4),('max_late_seconds',.005,.05)]:
+    for key,lo,hi in [('wet',0,.75),('feedback',0,.65),('filter_peak',.5,.85),('effect_start_beat',-32,64),('filter_rise_beats',1,64),('tail_beats',1,4),('max_late_seconds',.005,.05)]:
         pp.number(c[key],key,lo,hi)
     pp.number(c['incoming_lead_beats'],'incoming lead',0,48)
     pp.number(c['outgoing_hold_beats'],'outgoing hold',0,32)
+    # The Echo may come on while the outgoing is still held at full, so it is fed a full-level deck; never before the handoff itself.
+    if c['effect_start_beat']<-c['outgoing_hold_beats']:raise ValueError('FX starts before the handoff anchor; hold the outgoing that long or start the effect later')
     if c['incoming_fade_beats'] is not None:pp.number(c['incoming_fade_beats'],'incoming fade',16,64)
     pp.number(c['crossfade_start_beats'],'crossfade start',0,64)
     if c['crossfade_beats'] is not None:
@@ -118,6 +120,29 @@ def timeline_beats(event,c):
     return c['outgoing_hold_beats']+max(beats+c['tail_beats'],beats-c['incoming_lead_beats']+(c['incoming_fade_beats'] or beats),c['crossfade_start_beats']+(c['crossfade_beats'] or 0)) if c['entry_after_fade'] else beats+c['tail_beats']
 
 
+def fader_gains(event,c,t):
+    """The two channel-fader gains (outgoing, incoming) t beats after the handoff starts; channel-fader exit mode."""
+    beats=float(event['transition_beats']);hold=float(c.get('outgoing_hold_beats') or 0)
+    start=hold+beats-float(c.get('incoming_lead_beats') or 0);fade=float(c.get('incoming_fade_beats') or beats)
+    return (1. if t<=hold else max(0.,1-(t-hold)/beats)),min(1.,max(0.,(t-start)/fade))
+
+
+def effect_description(event,c):
+    """Where the Echo and the high-pass switch on, and where the two faders stand at that moment.
+
+    Mixxx feeds a deck's Echo from behind its channel fader, so how loud the Echo can be follows the outgoing
+    fader at switch-on, and how exposed it is follows the incoming fader.
+    """
+    start=float(c['effect_start_beat']);hold=float(c.get('outgoing_hold_beats') or 0)
+    count=lambda n:f"{n:g} beat{'' if n==1 else 's'}"
+    where=f"{count(-start)} before the outgoing fade starts" if start<0 else 'as the outgoing fade starts' if start==0 else f"{count(start)} into the outgoing fade"
+    text=f"Echo and high-pass switch on {where}"
+    if c.get('entry_after_fade'):
+        a,b=fader_gains(event,c,hold+start)
+        text+=f", with the outgoing fader at {a*100:.0f}% and the incoming at {b*100:.0f}%"
+    return text+f"; wet {c['wet']:g}, feedback {c['feedback']:g}, repeats {c['echo_beats']:g} beat apart, high-pass up over {count(c['filter_rise_beats'])}, {count(c['tail_beats'])} of tail"
+
+
 def level_range(event,c):
     """Estimated combined level of the two channel faders while the outgoing leaves.
 
@@ -129,12 +154,10 @@ def level_range(event,c):
     """
     if not c.get('entry_after_fade'):return None
     beats=float(event['transition_beats']);hold=float(c.get('outgoing_hold_beats') or 0)
-    start=hold+beats-float(c.get('incoming_lead_beats') or 0);fade=float(c.get('incoming_fade_beats') or beats)
     lowest=(math.inf,0.);highest=-math.inf
     for i in range(int(round((hold+beats)*4))+1):
         t=i/4
-        a=1. if t<=hold else max(0.,1-(t-hold)/beats)
-        b=min(1.,max(0.,(t-start)/fade))
+        a,b=fader_gains(event,c,t)
         db=max(-60.,10*math.log10(a*a+b*b)) if a*a+b*b>0 else -60.
         if db<lowest[0]-1e-9:lowest=(db,t)
         highest=max(highest,db)

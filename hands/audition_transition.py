@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import signal
@@ -63,6 +64,10 @@ from hands.run_mix_plan import (
 from hands.transition import deck_group
 
 BEATS_PER_BAR = 4
+# The handoff holds the outgoing at full for this many beats at most (hands/fx_handoff.py, core-rust fx_handoff.rs).
+MAX_PREVIEW_HOLD_BEATS = 32
+# ... and starts the incoming this many beats before the outgoing is gone at most.
+MAX_PREVIEW_LEAD_BEATS = 48
 DEFAULT_LEAD_BARS = 8
 DEFAULT_TAIL_BARS = 16
 # Start half a beat before the lead-in downbeat, so the first beat_active edge
@@ -330,21 +335,35 @@ def _enter_before_the_fade(events: list[dict], t_index: int, early: float) -> No
     event["fx_combo"]["outgoing_hold_beats"] = float(event["fx_combo"].get("outgoing_hold_beats") or 0) + early
 
 
-def preview_fx_overrides(plan: dict, number: int, *, wet=None, incoming_lead_beats=None, incoming_fade_beats=None, crossfade_start_beats=None, crossfade_beats=None, beat_lock=None) -> dict:
+def _finite_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def preview_fx_overrides(plan: dict, number: int, *, wet=None, incoming_lead_beats=None, incoming_fade_beats=None,
+                         crossfade_start_beats=None, crossfade_beats=None, beat_lock=None,
+                         fx_lead_beats=None, feedback=None, filter_rise_beats=None) -> dict:
     """Copy only the selected FX recipe. No source cue or plan-file writes.
 
     A lead up to the exit length starts the incoming inside the outgoing fade.
     A longer lead starts it before the fade begins: the handoff then starts
     that many beats earlier and the outgoing is held at full meanwhile, so the
-    fade itself and its effect stay where the plan put them. An overlapped
-    entry gets one beat lock to the outgoing grid unless ``beat_lock`` is False.
+    fade itself stays where the plan put it. An overlapped entry gets one beat
+    lock to the outgoing grid unless ``beat_lock`` is False.
+
+    ``fx_lead_beats`` places the Echo and high-pass the same way, counted back
+    from the end of the outgoing fade. Longer than the exit, they switch on
+    while the outgoing is still held at full. Mixxx feeds a deck's Echo from
+    behind its channel fader, so that is where the Echo is loudest; inside the
+    fade it is fed an ever quieter deck. ``feedback`` sets how strongly each
+    repeat returns; ``filter_rise_beats`` how gradually the high-pass takes the
+    outgoing's bass away.
     """
     import copy
-    from hands.fx_handoff import config
+    from hands.fx_handoff import DEFAULTS, config
 
-    overrides = {k: v for k, v in dict(wet=wet, incoming_lead_beats=incoming_lead_beats,
+    overrides = {k: v for k, v in dict(wet=wet, feedback=feedback, filter_rise_beats=filter_rise_beats, incoming_lead_beats=incoming_lead_beats,
                                       incoming_fade_beats=incoming_fade_beats, crossfade_start_beats=crossfade_start_beats, crossfade_beats=crossfade_beats).items() if v is not None}
-    if not overrides and beat_lock is None:
+    if not overrides and beat_lock is None and fx_lead_beats is None:
         return plan
     result = copy.deepcopy(plan)
     events = result.get("events") or []
@@ -360,12 +379,45 @@ def preview_fx_overrides(plan: dict, number: int, *, wet=None, incoming_lead_bea
     try:
         lead = fx.get("incoming_lead_beats") or 0
         beats = event.get("transition_beats")
+
+        def held() -> float:
+            return fx.get("outgoing_hold_beats") or 0
+
         # A lead that is not a finite number is left for config() to refuse.
-        if isinstance(lead, (int, float)) and isinstance(beats, (int, float)) and not isinstance(lead, bool) \
-                and lead == lead and abs(lead) != float("inf") \
-                and incoming_lead_beats is not None and lead > beats + (fx.get("outgoing_hold_beats") or 0):
-            _enter_before_the_fade(events, indexes[number - 1], lead - beats - (fx.get("outgoing_hold_beats") or 0))
+        if _finite_number(lead) and _finite_number(beats) and incoming_lead_beats is not None and lead > beats + held():
+            if lead > MAX_PREVIEW_LEAD_BEATS:
+                raise AuditionError(f"--incoming-lead-beats can be {MAX_PREVIEW_LEAD_BEATS} at most")
+            off_bar = (lead - beats - held()) % BEATS_PER_BAR
+            if off_bar:
+                works = [f"{n:g}" for n in (lead - off_bar, lead - off_bar + BEATS_PER_BAR) if n <= MAX_PREVIEW_LEAD_BEATS]
+                raise AuditionError(
+                    f"--incoming-lead-beats {lead:g} would put the incoming's first beat off the outgoing's bar; "
+                    f"use {' or '.join(works)} here"
+                )
+            _enter_before_the_fade(events, indexes[number - 1], lead - beats - held())
             shown["outgoing_hold_beats"] = fx["outgoing_hold_beats"]
+        if fx_lead_beats is not None:
+            if not _finite_number(fx_lead_beats) or not _finite_number(beats):
+                raise AuditionError("--fx-lead-beats must be a number of beats")
+            rise = {**DEFAULTS, **fx}["filter_rise_beats"]
+            if _finite_number(rise) and fx_lead_beats < rise:
+                raise AuditionError(
+                    f"--fx-lead-beats must be at least {rise:g} here: the high-pass takes that many beats to rise "
+                    "and has to finish before the outgoing fade does"
+                )
+            if fx_lead_beats > beats + MAX_PREVIEW_HOLD_BEATS:
+                raise AuditionError(
+                    f"--fx-lead-beats can be {beats + MAX_PREVIEW_HOLD_BEATS:g} at most here: "
+                    f"the outgoing is held at full for {MAX_PREVIEW_HOLD_BEATS} beats at most"
+                )
+            fx["effect_start_beat"] = beats - fx_lead_beats
+            shown["effect_start_beat"] = fx["effect_start_beat"]
+            before = fx_lead_beats - beats - held()
+            if before > 0:
+                # Only the handoff start has to move, and it moves in whole bars so the ride's bar guard still holds.
+                # The incoming keeps its own entry beat, and the Echo may start on any beat.
+                _enter_before_the_fade(events, indexes[number - 1], math.ceil(before / BEATS_PER_BAR) * BEATS_PER_BAR)
+                shown["outgoing_hold_beats"] = fx["outgoing_hold_beats"]
         if beat_lock is None:
             beat_lock = bool(fx.get("phase_lock")) or (incoming_lead_beats is not None and bool(lead))
         if beat_lock != bool(fx.get("phase_lock")):
@@ -644,13 +696,15 @@ def describe(spec: dict, *, plan_path: Path | str | None = None) -> list[str]:
         f"[audition] {tr.get('technique')}, {tr.get('transition_beats')} beats, "
         f"moves: {', '.join(tr.get('moves') or []) or 'none'}"
     )
+    combo = None
     if tr.get("fx_combo"):
+        from hands.fx_handoff import DEFAULTS, effect_description, entry_description, level_range
         fx = tr["fx_combo"]
-        from hands.fx_handoff import entry_description
+        combo = {**DEFAULTS, **fx}
         mode = entry_description(tr, fx)
         lines.append(f"[audition] EXPERIMENT {fx['name']}, wet{fx.get('wet', .5)}: {mode}; outgoing-only FX; same full-plan handler")
-        from hands.fx_handoff import DEFAULTS, level_range
-        level = level_range(tr, {**DEFAULTS, **fx})
+        lines.append(f"[audition] {effect_description(tr, combo)}")
+        level = level_range(tr, combo)
         if level:
             low, at, high = level
             lines.append(
@@ -663,12 +717,20 @@ def describe(spec: dict, *, plan_path: Path | str | None = None) -> list[str]:
         tempo = f"native {out['native_bpm']:.2f} BPM ({out['tempo_reason']})"
     else:
         tempo = f"native ({out['tempo_reason']})"
-    hold = (tr.get("fx_combo") or {}).get("outgoing_hold_beats") or 0
-    landing = (
-        f"to the handoff start at beat {out['anchor_beat_index']}, where the incoming enters; "
-        f"the outgoing fade starts {hold:g} beat{'' if hold == 1 else 's'} later at beat {out['anchor_beat_index'] + hold:g} "
-        if hold else f"to the planned fade start at beat {out['anchor_beat_index']} "
-    )
+    hold = combo["outgoing_hold_beats"] if combo else 0
+    if hold:
+        first = [
+            what for what, here in (
+                ("the incoming enters", combo["incoming_lead_beats"] >= tr["transition_beats"] + hold),
+                ("the Echo switches on", combo["effect_start_beat"] <= -hold),
+            ) if here
+        ]
+        landing = (
+            f"to the handoff start at beat {out['anchor_beat_index']}{', where ' + ' and '.join(first) if first else ''}; "
+            f"the outgoing fade starts {hold:g} beat{'' if hold == 1 else 's'} later at beat {out['anchor_beat_index'] + hold:g} "
+        )
+    else:
+        landing = f"to the planned fade start at beat {out['anchor_beat_index']} "
     lines.append(
         f"[audition] outgoing: {out['lead_beats']}-beat lead-in from grid beat {out['lead_in_beat_index']} "
         f"(seek {out['lead_in_seconds']:.3f}s{', half-beat pre-roll' if out['preroll_beats'] else ''}) "
@@ -907,6 +969,17 @@ def main(argv: list[str] | None = None) -> int:
                              "0 = after it (no overlap); 16 = as a 16-beat fade begins; 24 = two bars before it begins "
                              "(the outgoing is held at full meanwhile; above the exit length use whole bars). "
                              ">0 deliberately overlaps the two songs")
+    parser.add_argument("--fx-lead-beats", type=float, default=None,
+                        help="preview-only: how many beats before the outgoing fade FINISHES the Echo and high-pass switch on "
+                             "(counted like --incoming-lead-beats). 8 = the last 8 beats of a 16-beat fade; 16 = as the fade "
+                             "begins; 24 or 32 = two or four bars before it begins, while the outgoing is still at full. "
+                             "Mixxx feeds the Echo from behind the channel fader, so it is loudest there")
+    parser.add_argument("--fx-feedback", type=float, default=None,
+                        help="preview-only Echo feedback 0..0.65: how strongly each repeat returns, so how long the echoes last")
+    parser.add_argument("--fx-filter-rise-beats", type=float, default=None,
+                        help="preview-only: over how many beats the high-pass takes the outgoing's bass away once the Echo is on "
+                             "(1..64, and no longer than --fx-lead-beats). Longer keeps the bass until the incoming's has arrived, "
+                             "and makes the middle louder")
     parser.add_argument("--beat-lock", action=argparse.BooleanOptionalAction, default=None,
                         help="preview-only: align the incoming's beat to the outgoing's once, just after an overlapped entry "
                              "(default: on whenever --incoming-lead-beats is above 0; --no-beat-lock to hear it without)")
@@ -916,7 +989,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.lead_bars < 1 or args.tail_bars < 0:
         parser.error("--lead-bars must be >=1; --tail-bars must be >=0")
-    has_fx_overrides = any(v is not None for v in (args.fx_wet,args.incoming_lead_beats,args.incoming_fade_beats,args.crossfade_start_beats,args.crossfade_beats,args.beat_lock))
+    has_fx_overrides = any(v is not None for v in (args.fx_wet,args.incoming_lead_beats,args.incoming_fade_beats,args.crossfade_start_beats,args.crossfade_beats,args.beat_lock,args.fx_lead_beats,args.fx_feedback,args.fx_filter_rise_beats))
     if has_fx_overrides and (args.transition is None or args.list):
         parser.error("FX preview controls require --transition N (not --list)")
 
@@ -929,7 +1002,10 @@ def main(argv: list[str] | None = None) -> int:
                                        incoming_fade_beats=args.incoming_fade_beats,
                                        crossfade_start_beats=args.crossfade_start_beats,
                                        crossfade_beats=args.crossfade_beats,
-                                       beat_lock=args.beat_lock)
+                                       beat_lock=args.beat_lock,
+                                       fx_lead_beats=args.fx_lead_beats,
+                                       feedback=args.fx_feedback,
+                                       filter_rise_beats=args.fx_filter_rise_beats)
         except AuditionError as error:
             parser.error(str(error))
         print("[audition] FX overrides for this preview ONLY; saved full plan unchanged")

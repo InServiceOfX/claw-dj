@@ -1,5 +1,43 @@
 # Experimental Phil Harris combos — audition guide
 
+## 2026-12-24 evening — Combo 1: Echo while deck 1 is still up (unheard)
+
+Ernest heard the two overlapped versions below (lead 16, lead 24) and **likes
+neither**. He wants deck 1 to stay up longer and its Echo clearly heard while
+deck 2 comes up. In both versions the Echo came on half-way down deck 1's
+fade, under a nearly full deck 2; Mixxx feeds a deck's Echo from behind its
+channel fader, so that is where it is weakest. It can now come on while deck 1
+is still at full:
+
+```sh
+.venv/bin/python -m hands.audition_transition \
+  --plan experiment-christina-milian-cool-dre-say-i-etc --transition 3 \
+  --incoming-lead-beats 32 --incoming-fade-beats 32 --fx-lead-beats 32 \
+  --fx-wet .75 --fx-feedback .5
+```
+
+Every count below is beats back from the moment deck 1 is gone; its fade is
+the last 16.
+
+| Turn this | To change | Range | Saved recipe |
+|---|---|---|---|
+| `--fx-lead-beats` | when the Echo starts (above 16: deck 1 still at full) | 4 to 48 | 8 |
+| `--incoming-lead-beats` | when deck 2 comes in; above 16 also holds deck 1 at full that much longer | 0 to 48, in fours above 16 | 0 |
+| `--incoming-fade-beats` | how slowly deck 2 rises | 16 to 64 | 16 |
+| `--fx-wet` | how loud the Echo is | 0 to .75 | .50 |
+| `--fx-feedback` | how long the repeats last | 0 to .65 | .35 |
+| `--fx-filter-rise-beats` | how slowly deck 1's bass is taken away | 1 to 64, not above `--fx-lead-beats` | 4 |
+
+- The audition prints where the Echo switches on and where both faders stand
+  then. Those are positions, not loudness.
+- The five anthology transitions in the next section have the same buried
+  Echo by the same estimate. Hold those auditions until a setting is picked
+  here, then re-time them.
+- Rebuild the player with `-p clawdj-cli`; `-p clawdj` builds only the library.
+
+Numbers, silent runs and limits:
+[2026-12-24 evening request](requirements/requests/2026-12-24-combo1-echo-while-held.md).
+
 ## 2026-12-24 — Combo 1 on five anthology transitions (unheard)
 
 At Ernest's word combo 1 is now inside five blends of
@@ -31,7 +69,7 @@ Pressing Build on that plan still loses hand edits, these included. What was
 measured, the two failures that were forced, and the limits:
 [2026-12-24 anthology request](requirements/requests/2026-12-24-anthology-combo1-five-transitions.md).
 
-## 2026-12-24 — Combo 1 without the silent gap (unheard)
+## 2026-12-24 — Combo 1 without the silent gap (heard: neither version liked)
 
 Ernest heard the separated combo 1 exit on the rebuilt Mixxx and likes it, but
 between the two songs the sound drops away ("where'd the sound go"). He asked

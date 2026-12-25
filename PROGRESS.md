@@ -1,5 +1,41 @@
 # PROGRESS — current state & next steps (for any agent harness)
 
+## 2026-12-24 evening — Combo 1: Echo while deck 1 is still up (unheard)
+
+Asked by Ernest after hearing this morning's overlapped versions of the Say I
+experiment's transition 3: **he likes neither** (lead 16, lead 24). He wants
+deck 1 brought down later and its Echo clearly heard while deck 2 comes up,
+and parameters to tune that. Branch `feat/combo1-echo-while-held`, stacked on
+`feat/anthology-combo1`, local, not merged. **Nobody has heard the new
+timing.** No saved plan was changed.
+
+- **Try it.**
+  `.venv/bin/python -m hands.audition_transition --plan experiment-christina-milian-cool-dre-say-i-etc --transition 3 --incoming-lead-beats 32 --incoming-fade-beats 32 --fx-lead-beats 32 --fx-wet .75 --fx-feedback .5`
+- **New flags.** `--fx-lead-beats` (when the Echo starts), `--fx-feedback`
+  (how long it repeats), `--fx-filter-rise-beats` (how slowly deck 1's bass
+  goes). Table with ranges: top of `docs/EXPERIMENTAL_FX_COMBOS.md`.
+- **Why the Echo was lost.** It always came on half-way down deck 1's fade,
+  and Mixxx feeds a deck's Echo from behind its channel fader. Offline
+  estimate: 10 to 21 dB under everything else in the two versions he disliked,
+  3 to 5 dB under in the one he likes, 0 to 5 dB under for six bars now.
+- **In the handoff.** `fx_combo.effect_start_beat` may be negative, down to
+  minus `outgoing_hold_beats`. At 0 or later nothing changes.
+- **Checked silently.** Five runs on the decks, all inside the 50 ms deadline;
+  deck 1 at 100% with the Echo on for 16 beats while deck 2 rose to 50%. The
+  saved recipe hit its old times exactly.
+- **Rebuild the player with `cargo build --release -p clawdj-cli --offline`.**
+  `-p clawdj` builds only the library and leaves the old player in place.
+- **The five anthology transitions share the buried timing.** Do not spend
+  Ernest's ear on them yet: once he picks a setting here, re-time all five.
+- **Tests.** Python 1,114 with the same three failures as `master`; Rust 83,
+  clippy and fmt clean; strict lint on the three edited prompts.
+- **Open.** The setting he picks; then save it into the Say I plan (backup
+  first; the feedback is shared, so change it on both of its combo 1 events)
+  and re-time the five.
+
+Request, numbers and limits:
+`docs/requirements/requests/2026-12-24-combo1-echo-while-held.md`.
+
 ## 2026-12-24 — Combo 1 on five anthology transitions (unheard)
 
 Asked by Ernest ("please go ahead", no backup needed). Branch
@@ -28,20 +64,19 @@ is edited in place; pressing Build still loses hand edits.
   itself; in check mode it reproduced the earlier plan byte for byte.
 - **Tests.** Python 1,111 with the same three failures as `master`; Rust 82,
   clippy and fmt clean; strict lint on the edited prompts.
-- **Open.** Ernest's ear on each of the five, and which overlapped version of
-  the Say I transition he prefers.
+- **Open.** Superseded the same evening: he likes neither overlapped Say I
+  version, and these five share that timing. Re-time them first (entry above).
 
 Request, table and limits:
 `docs/requirements/requests/2026-12-24-anthology-combo1-five-transitions.md`.
 
-## 2026-12-24 — Combo 1 can overlap without a gap (unheard)
+## 2026-12-24 — Combo 1 can overlap without a gap (heard: neither version liked)
 
 Asked by Ernest after auditioning the Say I experiment's transition 3 on the
 rebuilt Mixxx: he likes the Echo exit, but the level falls to silence between
 the songs. Merged to `master` by fast-forward on 2026-12-24 at Ernest's word
-(from `feat/combo1-overlap-keeps-level`); not pushed. Ernest began auditioning
-the overlapped versions the same morning; **no verdict is recorded yet.** The
-saved plan is unchanged.
+(from `feat/combo1-overlap-keeps-level`). **Verdict, same evening: neither lead
+16 nor lead 24 is liked**; see the top entry. The saved plan is unchanged.
 
 - **Try it.** Same audition command plus `--incoming-lead-beats 16` (deck 2
   rises as deck 1 falls) or `--incoming-lead-beats 24` (deck 2 comes in two
@@ -62,8 +97,7 @@ saved plan is unchanged.
   branch's Python needs it; `master`'s Python also runs with it.
 - **Tests.** Rust 81 passed, clippy and fmt clean. Python 1,089 with the same
   three failures as `master`. Strict lint passes on the three edited prompts.
-- **Open.** Ernest's verdict; then, on his word, save the version he picks
-  into the plan (back the plan up first) and author it on anthology seams.
+- **Open.** Nothing here; the top entry carries on from the verdict.
 
 Request, numbers and limits:
 `docs/requirements/requests/2026-12-24-combo1-overlap-keeps-level.md`.

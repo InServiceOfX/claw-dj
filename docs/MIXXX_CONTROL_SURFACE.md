@@ -76,6 +76,11 @@ preset** (echo, reverb wash…), not just filter.
 ## Effect units — `[EffectRack1_EffectUnitN]` (N = 1..4)
 - Unit: `mix` (dry/wet), `super1` (metaknob), `group_[ChannelX]_enable`
   (route any deck through any unit), `focused_effect`
+- A unit is fed from **behind the deck's channel fader and crossfader gain**
+  (`src/engine/channelmixer.cpp`, `processPostFaderAndMix`). Lower the fader
+  and an Echo's input drops with it; only what is already in the delay buffer
+  still plays out. An Echo that has to be heard must start while the deck is
+  up (2026-12-24, `docs/EXPERIMENTAL_FX_COMBOS.md`).
 - Effect slot `[EffectRack1_EffectUnitN_EffectM]`: `enabled`, `meta`,
   `parameterK`, `effect_selector`
 - **26 built-in effects** (verified `src/effects/backends/builtin/`): Echo,

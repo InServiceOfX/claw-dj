@@ -44,6 +44,9 @@ pub struct Score {
     pub to_deck: u8,
     pub bpm: f64,
     pub beats: f64,
+    /// Beats after the outgoing fade begins at which the Echo and the filter
+    /// switch on. Negative: during the hold, while the outgoing is still at
+    /// full gain, so the Echo is fed a full-level deck. Never before the anchor.
     pub effect_start_beat: f64,
     pub filter_rise_beats: f64,
     pub tail_beats: f64,
@@ -122,7 +125,7 @@ impl Score {
                 64.,
                 "incoming fade",
             ),
-            (self.effect_start_beat, 0., 64., "effect start"),
+            (self.effect_start_beat, -32., 64., "effect start"),
             (self.filter_rise_beats, 1., 64., "rise"),
             (self.tail_beats, 1., 4., "tail"),
             (self.wet, 0., 0.75, "wet"),
@@ -166,6 +169,11 @@ impl Score {
         ensure!(
             self.incoming_lead_beats <= self.beats + self.outgoing_hold_beats,
             "incoming lead starts before the handoff anchor"
+        );
+        // The effect may come on inside the hold, never before the handoff itself.
+        ensure!(
+            self.effect_start_beat >= -self.outgoing_hold_beats,
+            "effect starts before the handoff anchor"
         );
         // The lock follows the outgoing deck, so both must be playing and audible.
         ensure!(
@@ -294,7 +302,7 @@ impl Score {
                 add(start + p * fade, &inc, "volume", p);
             }
         }
-        let begin = hold + self.effect_start_beat * 60. / self.bpm;
+        let begin = (hold + self.effect_start_beat * 60. / self.bpm).max(0.);
         let rise = self.filter_rise_beats * 60. / self.bpm;
         add(begin, &unit, "mix", self.wet);
         let n = (rise / 0.05).ceil() as usize;

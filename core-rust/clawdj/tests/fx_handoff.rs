@@ -582,6 +582,83 @@ fn incoming_never_starts_before_the_anchor_and_hold_is_bounded() {
 }
 
 #[test]
+fn echo_can_switch_on_while_the_outgoing_is_still_held_at_full() {
+    // Incoming and Echo both start on the anchor. The outgoing stays at full
+    // for 16 beats under its own Echo, then makes its usual 16-beat exit.
+    let mut s = overlap_score();
+    s.outgoing_hold_beats = 16.;
+    s.incoming_lead_beats = 32.;
+    s.effect_start_beat = -16.;
+    let es = s.compile().unwrap();
+    let beat = 60. / s.bpm;
+    let wet = es.iter().find(|e| e.key == "mix" && e.value > 0.).unwrap();
+    assert!(wet.seconds.abs() < 1e-9);
+    assert_eq!(wet.value, s.wet);
+    // The outgoing is at full gain for as long as the Echo runs before the fade.
+    let first_fade = es
+        .iter()
+        .find(|e| e.group == "[Channel2]" && e.key == "volume" && e.value < 1.)
+        .unwrap();
+    assert!(first_fade.seconds > 16. * beat);
+    // The filter starts with the Echo and takes the same rise to its peak.
+    let filter: Vec<_> = es.iter().filter(|e| e.key == "super1").collect();
+    assert!(filter.first().unwrap().seconds.abs() < 1e-9);
+    assert_eq!(filter.first().unwrap().value, 0.5);
+    let peak = filter
+        .iter()
+        .find(|e| (e.value - s.filter_peak).abs() < 1e-12)
+        .unwrap();
+    assert!((peak.seconds - 4. * beat).abs() < 1e-9);
+    // Effect and deck still end together, one tail after the fade.
+    let off = es.iter().rev().find(|e| e.key == "mix").unwrap();
+    assert_eq!(off.value, 0.);
+    assert!((off.seconds - 34. * beat).abs() < 1e-9);
+    assert!((s.seconds() - 34. * beat).abs() < 1e-9);
+    // Part-way into the hold works the same; the exit itself does not move.
+    s.effect_start_beat = -8.;
+    let es = s.compile().unwrap();
+    let wet = es.iter().find(|e| e.key == "mix" && e.value > 0.).unwrap();
+    assert!((wet.seconds - 8. * beat).abs() < 1e-9);
+    let first_fade = es
+        .iter()
+        .find(|e| e.group == "[Channel2]" && e.key == "volume" && e.value < 1.)
+        .unwrap();
+    assert!(first_fade.seconds > 16. * beat);
+    // Never before the handoff starts, and never in the old crossfader mode.
+    s.effect_start_beat = -16.5;
+    assert!(s.compile().is_err());
+    let mut unheld = overlap_score();
+    unheld.effect_start_beat = -1.;
+    assert!(unheld.compile().is_err());
+    let mut legacy = score();
+    legacy.effect_start_beat = -1.;
+    assert!(legacy.compile().is_err());
+    for bad in [-33., f64::NAN, f64::NEG_INFINITY] {
+        let mut s = overlap_score();
+        s.outgoing_hold_beats = 32.;
+        s.incoming_lead_beats = 48.;
+        s.effect_start_beat = bad;
+        assert!(s.compile().is_err());
+    }
+    let mut longest = overlap_score();
+    longest.outgoing_hold_beats = 32.;
+    longest.incoming_lead_beats = 48.;
+    longest.effect_start_beat = -32.;
+    assert!(longest.compile().is_ok());
+    // An effect start at or after the fade start is compiled exactly as before.
+    let mut same = overlap_score();
+    same.outgoing_hold_beats = 8.;
+    same.incoming_lead_beats = 24.;
+    let wet = same
+        .compile()
+        .unwrap()
+        .into_iter()
+        .find(|e| e.key == "mix" && e.value > 0.)
+        .unwrap();
+    assert!((wet.seconds - 16. * beat).abs() < 1e-9);
+}
+
+#[test]
 fn beat_lock_is_one_phase_alignment_right_after_the_overlapped_entry() {
     let mut s = overlap_score();
     s.incoming_lead_beats = 16.;

@@ -293,7 +293,7 @@ class HandoffTests(unittest.TestCase):
     def overlap_event(self,**fx):
         e=copy.deepcopy(self.event)
         e.update(technique='echo_filter_exit',transition_beats=16,moves=['eq_restore'])
-        e['fx_combo'].update(entry_after_fade=True,effect_start_beat=8,filter_rise_beats=4,**fx)
+        e['fx_combo'].update({**dict(entry_after_fade=True,effect_start_beat=8,filter_rise_beats=4),**fx})
         return e
     def test_held_outgoing_and_beat_lock_reach_the_native_score_and_the_button_is_released(self):
         # Incoming enters two bars before the outgoing starts to fade; one beat lock.
@@ -344,6 +344,49 @@ class HandoffTests(unittest.TestCase):
             with self.assertRaises(ValueError,msg=str(fx)):handoff.config(e)
         handoff.config(self.overlap_event(incoming_lead_beats=20,outgoing_hold_beats=4,phase_lock=True))
         handoff.config(self.overlap_event(incoming_lead_beats=48,outgoing_hold_beats=32))
+    def test_the_echo_may_switch_on_while_the_outgoing_is_still_held_at_full(self):
+        # Incoming and Echo start together four bars before the outgoing fades, so the Echo is fed a full-level deck.
+        e=self.overlap_event(incoming_lead_beats=32,outgoing_hold_beats=16,effect_start_beat=-16,phase_lock=True)
+        c=handoff.config(e)
+        self.assertEqual(handoff.timeline_beats(e,c),34)                # the exit and its tail do not move
+        self.assertEqual(handoff.fader_gains(e,c,0),(1.,0.))
+        self.assertEqual(handoff.fader_gains(e,c,16),(1.,1.))
+        self.assertEqual(handoff.fader_gains(e,c,24),(.5,1.))
+        self.assertEqual(handoff.fader_gains(e,c,40),(0.,1.))
+        text=handoff.effect_description(e,c)
+        self.assertIn('switch on 16 beats before the outgoing fade starts, with the outgoing fader at 100% and the incoming at 0%',text)
+        self.assertIn('wet 0.5, feedback 0.35, repeats 0.75 beat apart, high-pass up over 4 beats, 2 beats of tail',text)
+        self.api.values['[Channel1]','orientation']=0
+        self.api.values['[Channel2]','orientation']=2
+        seen={}
+        def native(score,port,gate):
+            seen.update(score);self.native_success(score,port,gate)
+        with patch.object(handoff,'child_execute',side_effect=native),redirect_stdout(io.StringIO()):
+            with handoff.session_for_events(self.api,[e],9995):
+                self.api.values['[Channel2]','play']=1
+                handoff.perform(self.api,e,9995)
+        self.assertEqual((seen['effect_start_beat'],seen['outgoing_hold_beats'],seen['incoming_lead_beats']),(-16,16,32))
+        # The saved recipe says where its own Echo sits: half-way down the fade, with nothing under it.
+        plain=self.overlap_event()
+        self.assertIn('switch on 8 beats into the outgoing fade, with the outgoing fader at 50% and the incoming at 0%',handoff.effect_description(plain,handoff.config(plain)))
+        at_fade=self.overlap_event(incoming_lead_beats=24,outgoing_hold_beats=8,effect_start_beat=0)
+        self.assertIn('switch on as the outgoing fade starts, with the outgoing fader at 100% and the incoming at 50%',handoff.effect_description(at_fade,handoff.config(at_fade)))
+        one=self.overlap_event(incoming_lead_beats=20,outgoing_hold_beats=4,effect_start_beat=-1)
+        self.assertIn('switch on 1 beat before the outgoing fade starts',handoff.effect_description(one,handoff.config(one)))
+        # The old crossfader mode has no channel faders to report.
+        legacy=handoff.effect_description(self.event,handoff.config(self.event))
+        self.assertIn('switch on 16 beats into the outgoing fade; wet 0.5',legacy)
+    def test_an_echo_before_the_handoff_itself_is_refused(self):
+        for fx in [dict(effect_start_beat=-1),                             # nothing holds the outgoing
+                   dict(effect_start_beat=-8.5,outgoing_hold_beats=8,incoming_lead_beats=24),
+                   dict(effect_start_beat=-33,outgoing_hold_beats=32,incoming_lead_beats=48),
+                   dict(effect_start_beat=float('nan')),dict(effect_start_beat=float('-inf')),dict(effect_start_beat=True),
+                   dict(effect_start_beat=13)]:                             # the filter rise must still fit inside the fade
+            with self.assertRaises(ValueError,msg=str(fx)):handoff.config(self.overlap_event(**fx))
+        e=copy.deepcopy(self.event);e['fx_combo'].update(effect_start_beat=-1)  # the old synced crossfader mode has no hold
+        with self.assertRaises(ValueError):handoff.config(e)
+        handoff.config(self.overlap_event(effect_start_beat=-32,outgoing_hold_beats=32,incoming_lead_beats=48))
+        handoff.config(self.overlap_event(effect_start_beat=-8,outgoing_hold_beats=8))  # Echo first, the incoming after the fade
     def test_a_held_beat_lock_button_is_refused_before_deck_writes(self):
         e=self.overlap_event(incoming_lead_beats=16,phase_lock=True)
         self.api.values['[Channel1]','orientation']=0

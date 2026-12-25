@@ -4,9 +4,10 @@ Received: 2026-12-24. Action: add (two handoff controls, one audition flag, one
 readout). Affected accepted intent: the 2026-11-17 separated combo 1 exit,
 which stays the saved recipe.
 Status: implemented and merged to `master` on 2026-12-24 at Ernest's word
-(from `feat/combo1-overlap-keeps-level`); verified silently. He began
-auditioning the same morning; **no verdict is recorded yet**. The saved plan is
-unchanged. Ernest's ear decides.
+(from `feat/combo1-overlap-keeps-level`); verified silently. **Verdict, same
+evening: Ernest likes neither lead 16 nor lead 24** and asks to hear the Echo
+more while deck 2 comes up (`2026-12-24-combo1-echo-while-held.md`). The saved
+plan is unchanged.
 
 ## Original intent (exact)
 
@@ -100,7 +101,8 @@ every level restored and read back. Files:
 
 ## Limits and what is not claimed
 
-- No listening verdict exists for any overlapped version.
+- Heard 2026-12-24, evening: lead 16 and lead 24 are not liked. No other
+  overlapped version has a verdict.
 - The library lists the two instrumentals in unrelated keys (G#m and Cm). The
   longer the overlap, the longer the two melodies sound together.
 - The lock aligns the two beat grids. That the grids sit on the drums and that

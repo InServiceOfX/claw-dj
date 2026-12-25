@@ -91,6 +91,10 @@ Files: `Data/claw-dj-reviews/anthology-combo1-2026-12-24/`.
 ## Limits and what is not claimed
 
 - No listening verdict exists for any of the five, or for the fallback path.
+- Added the same evening: Ernest likes neither of the two overlapped Say I
+  versions whose timing these five share, and by the same estimate the Echo
+  here is just as buried. Re-time them once he has picked a setting
+  (`2026-12-24-combo1-echo-while-held.md`).
 - Nos. 68 and 99 blend two versions that share a backing track. Two copies of
   the same sound a few milliseconds apart can sound hollow while both are
   loud. The old synced blends had the same property.
