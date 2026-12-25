@@ -1,5 +1,38 @@
 # PROGRESS — current state & next steps (for any agent harness)
 
+## 2026-12-24 night — Ernest's combo 1 setting is in both plans (one pair heard)
+
+He tuned Say I transition 3 himself ("this sounds like fire and is
+fantastic"), asked to have the options remembered as "highly suggested
+guidelines", and to have them applied to the plan. Branch
+`feat/combo1-ernest-pick`, local, not merged.
+
+- **The setting.** Deck 2 enters 32 beats before deck 1 is gone and rises over
+  32; deck 1 stays at full for 16, its Echo on after 8, then leaves over 16;
+  wet .75, feedback .60. Written down at the top of
+  `docs/EXPERIMENTAL_FX_COMBOS.md`, in the last lines of
+  `python -m hands.audition_transition --help`, and in `AGENTS.md`.
+- **Say I plan.** Transition 3 plays what he heard, with no flags. The
+  call-out moved to the second hook (76.66 s of the instrumental), because the
+  longer blend is still on its deck at the old place. Transition 4 had the
+  silent gap; it has his setting now.
+- **Anthology.** 36, 52, 53, 68 and 99 re-timed: same numbers, start beats
+  383, 264, 209, 352, 288 chosen per pair. Old blends still kept as fallbacks.
+- **Fixed on the way.** A mix or audition started within about two seconds of
+  another song lost its combos: Mixxx was still showing the song in its window
+  title and the start-up check could not find the window (`ui_labels`).
+- **Checked silently.** All six changed transitions, and three runs in a row
+  (Say I 3, call-out, 4; anthology 52, 53; blend, 36, blend). Both snare reads
+  agree on all of them.
+- **Tests.** Python 1,116 with the same three failures as `master`; no Rust
+  change; strict lint on the two edited prompts.
+- **Open: his ear.** Only Say I 3 has been heard. Next: the five, Say I 4 and
+  the call-out's new place. **Build** still loses the anthology's hand edits.
+- **Undo.** `Data/claw-dj-backups/combo1-ernest-pick-2026-12-24/`.
+
+Why each start beat, numbers and limits:
+`docs/requirements/requests/2026-12-24-combo1-ernest-pick-in-the-plans.md`.
+
 ## 2026-12-24 evening — Combo 1: Echo while deck 1 is still up (heard: "fire")
 
 Asked by Ernest after hearing this morning's overlapped versions of the Say I
@@ -27,30 +60,29 @@ at his word (from `feat/combo1-echo-while-held`, which carried
   saved recipe hit its old times exactly.
 - **Rebuild the player with `cargo build --release -p clawdj-cli --offline`.**
   `-p clawdj` builds only the library and leaves the old player in place.
-- **The five anthology transitions still have the buried timing.** He asked
-  for his pick to be applied to the plan; that is the next piece of work.
+- **The five anthology transitions had the buried timing.** Re-timed the same
+  night (entry above).
 - **Tests.** Python 1,114 with the same three failures as `master`; Rust 83,
   clippy and fmt clean; strict lint on the three edited prompts.
-- **Open.** Save his pick into the Say I plan (its call-out at bed 38.26 s
-  falls inside the longer blend and has to move) and re-time the five.
+- **Open.** Nothing here; his pick went into both plans (entry above).
 
 Request, numbers and limits:
 `docs/requirements/requests/2026-12-24-combo1-echo-while-held.md`.
 
 ## 2026-12-24 — Combo 1 on five anthology transitions (unheard)
 
-Asked by Ernest ("please go ahead", no backup needed). Branch
-`feat/anthology-combo1`, local, not merged. **Nobody has heard any of the
-five.** The plan file `brain/data/plans/hip-hop-anthology-vol-01/mix_plan.json`
+Asked by Ernest ("please go ahead", no backup needed). Merged to `master` the
+same day. **Nobody has heard any of the five.** The plan file `brain/data/plans/hip-hop-anthology-vol-01/mix_plan.json`
 is edited in place; pressing Build still loses hand edits.
 
 - **The five.** 36 Right Back At You → Freestyle, 52 Life's A Bitch → Arsenal
   Mix, 53 Arsenal Mix → Remix, 68 Crush On You → the Lil Doug version,
   99 About Me → About Me (Original). Audition:
   `.venv/bin/python -m hands.audition_transition --plan hip-hop-anthology-vol-01 --transition 36`.
-- **Shape.** Same start beat and incoming cue as before. The incoming rises
-  over 16 counts; the outgoing stays up 1 to 9 counts, then a 16-count exit
-  with Echo and high-pass on its last 8; tempo-matched and beat-locked once.
+- **Shape (replaced the same night, top entry).** Same start beat and incoming
+  cue as before. The incoming rises over 16 counts; the outgoing stays up 1 to
+  9 counts, then a 16-count exit with Echo and high-pass on its last 8;
+  tempo-matched and beat-locked once.
 - **Safe in a stream.** Each event keeps its old blend (`fx_combo_fallback`).
   In a full run a combo that cannot run, or an effect unit that cannot be
   reserved at start, costs only the effect: the old blend plays on its planned
@@ -65,8 +97,8 @@ is edited in place; pressing Build still loses hand edits.
   itself; in check mode it reproduced the earlier plan byte for byte.
 - **Tests.** Python 1,111 with the same three failures as `master`; Rust 82,
   clippy and fmt clean; strict lint on the edited prompts.
-- **Open.** Superseded the same evening: he likes neither overlapped Say I
-  version, and these five share that timing. Re-time them first (entry above).
+- **Open.** Superseded the same night: re-timed to the setting he tuned (top
+  entry).
 
 Request, table and limits:
 `docs/requirements/requests/2026-12-24-anthology-combo1-five-transitions.md`.

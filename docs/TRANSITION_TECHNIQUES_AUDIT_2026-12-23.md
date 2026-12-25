@@ -29,7 +29,7 @@ and [`research/BACKBEAT_ANALYZERS_2026-12-23.md`](research/BACKBEAT_ANALYZERS_20
 | Openers (`echo_tease_drop`, `juggle_intro`, `juggle_brake_intro`) | Yes, by note | |
 | Flourishes (`stutter_fill`, `censor_fill`, `loop_roll`, `transformer_cut`) | Yes, in the showcase profile | See problems 3 and 4 below. |
 | Abrupt exits (`echo_out_exit`, `filter_drop_exit`, `brake_out`, hard cut) | Only with Ernest's `abrupt_reason` | Refused otherwise by planner and runner. |
-| **Combo 1** `echo_high_pass` handoff | Only where hand-authored (the Say I experiment plan) | See problem 1. |
+| **Combo 1** `echo_high_pass` handoff | Only where hand-authored (the Say I experiment plan; since 2026-12-24 also five transitions of `hip-hop-anthology-vol-01`) | See problem 1. |
 | **Combo 2** `slip_filter`, **combo 3** `echo_fader` | **No.** One-deck auditions on an empty deck | "Not a mid-set command" by design. |
 | Pitch play, TikTok demos (tempo ramp, scratch out, hook swap, loop chops, catch and drop) | No. Standalone demos | `docs/live_experiments/`. |
 
@@ -94,7 +94,7 @@ vocals respected, 1990s to 2000s hip-hop and R&B with short intros.
 | 2 | **Outro loop on the outgoing** (A3) | The same, for records that end on a vocal or a fade. | Loop controls, `exit_before_seconds`. | A move that loops the last clean bar or two under the fade and takes the fader to zero before releasing. Never release into the ending. |
 | 3 | **Real EQ blending** (Phil Harris 16-bar; research A1) | Bass cut on the incoming, bass swap on a phrase "1", then mids and highs of the outgoing taken away slowly. Today only the low EQ moves. | The gradual low handover. | Mid and high ramps, and the incoming entering with its low cut (Ernest's 2026-07-14 note says hip-hop needs the bass kept: try it on the outgoing side first). One variable per audition. |
 | 4 | **Filter fade** (A5) | For busy overlaps and for swing that will not sit: the incoming enters high-passed, the outgoing is swept away. | `filter_sweep_out` (low-pass, outgoing). | High-pass "ghost-in" on the incoming, returning to neutral on a phrase "1". |
-| 5 | **Combo 1 as a phrase-end accent** | Ernest liked it at wet .50 with a 16-beat exit and a clean 16-beat entry. 2026-12-24: he likes it on the rebuilt Mixxx but hears a silent gap between the songs. | The handoff, now safe to fail inside a mix. Since 2026-12-24 the incoming can start inside or before the exit, beat-locked once (`docs/EXPERIMENTAL_FX_COMBOS.md`). | 2026-12-24, evening: he likes neither overlapped version and wants the Echo clearly heard while deck 2 comes up. The Echo can now start while deck 1 is still at full (`--fx-lead-beats`). Next: the setting he picks. |
+| 5 | **Combo 1 as a phrase-end accent** | Ernest liked it at wet .50 with a 16-beat exit and a clean 16-beat entry. 2026-12-24: he likes it on the rebuilt Mixxx but hears a silent gap between the songs. | The handoff, now safe to fail inside a mix. Since 2026-12-24 the incoming can start inside or before the exit, beat-locked once (`docs/EXPERIMENTAL_FX_COMBOS.md`). | 2026-12-24, evening: he likes neither overlapped version and wants the Echo clearly heard while deck 2 comes up. The Echo can now start while deck 1 is still at full (`--fx-lead-beats`). **He tuned it himself the same evening: "this sounds like fire and is fantastic".** His setting is the starting point for any combo 1 blend (cheat sheet: top of `docs/EXPERIMENTAL_FX_COMBOS.md`). Next: his ear on the five anthology transitions. |
 | 6 | **Hook doubling** (A4) | Repeats an 8-bar hook to cover a 16-bar intro. | Beat jump, hot cues, the skip machinery. | A planned jump back 16 or 32 beats at a hook end, landing before a clean bar. |
 | 7 | **Stem handover, one drummer at a time** (A8) | Removes vocal clashes and snare flams at the root. | Stem separation and measured stem layers. | Mixxx cannot make stems live, so this means prepared stems per song. Worth it for a few showpiece seams only. |
 | 8 | **Drum-loop bridge** (A6) | The continuous answer to a key or tempo clash, instead of a cut. | Three and four deck layering experiments. | A neutral loop library and a third deck in the runner. |
@@ -122,9 +122,10 @@ verse: Right Back At You → Freestyle, Life's A Bitch → Arsenal Mix, Arsenal 
 All five were authored on 2026-12-24 at Ernest's word, as the Echo exit
 inside the existing blend, each with its old blend kept as the fallback
 (`docs/requirements/requests/2026-12-24-anthology-combo1-five-transitions.md`).
-They share the timing of the two overlapped Say I versions he did not like, so
-re-time them once he has picked a setting there, then have him hear each one
-(`docs/requirements/requests/2026-12-24-combo1-echo-while-held.md`).
+They first shared the timing of the two overlapped Say I versions he did not
+like. The same night all five were re-timed to the setting he tuned by ear
+(`docs/requirements/requests/2026-12-24-combo1-ernest-pick-in-the-plans.md`).
+He has not heard any of the five yet.
 
 ## 5. Checking a plan's backbeats
 

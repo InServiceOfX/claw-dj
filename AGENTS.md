@@ -47,9 +47,17 @@ The project contains multiple generations of similar code. Do not assume the new
 
 Trace a symbol and its usages before changing behavior. Validate DJ changes with dry runs, tests, transition previews, and live Mixxx only when appropriate.
 
-FX handoffs (combo 1) inside a long mix: read the top of
-`docs/EXPERIMENTAL_FX_COMBOS.md` first. Keep the blend a handoff replaces in
-its `fx_combo_fallback`, so a combo that cannot run plays the old blend on its
+FX handoffs (combo 1): read the top of `docs/EXPERIMENTAL_FX_COMBOS.md` first.
+Start every combo 1 blend from the setting Ernest tuned by ear on 2026-12-24
+("this sounds like fire and is fantastic"; "highly suggested guidelines"):
+deck 2 enters 32 beats before deck 1 is gone and rises over 32; deck 1 stays at
+full for the first 16, its Echo comes on after 8, and it leaves over the last
+16; wet .75, feedback .60. Suit a pair by moving the start beat before touching
+those numbers. He liked neither version that kept the Echo for the last 8 beats
+of the fade; an estimate says it is buried there.
+
+Inside a long mix, keep the blend a handoff replaces in its
+`fx_combo_fallback`, so a combo that cannot run plays the old blend on its
 planned beat; give the rides before and after it `source_clock_anchor`; check
 the pair with `brain.backbeat_check`. Toggling quantize on a paused deck can
 move it (`docs/MIXXX_CONTROL_SURFACE.md`).

@@ -319,6 +319,23 @@ class PlanAuditionTests(TestCase):
                 preview_fx_overrides(plan, 2, **kw)
         self.assertEqual(plan, before)
 
+    def test_help_ends_with_ernests_combo1_settings_and_they_work_as_printed(self):
+        from hands.audition_transition import COMBO1_PICK, describe, main, preview_fx_overrides
+        out = io.StringIO()
+        with redirect_stdout(out), self.assertRaises(SystemExit) as stop:
+            main(["--help"])
+        self.assertEqual(stop.exception.code, 0)
+        self.assertIn(f"\n  {COMBO1_PICK}\n", out.getvalue())  # one line, ready to copy
+        words = COMBO1_PICK.split()
+        for flag in words[::2]:
+            self.assertIn(f"  {flag} ", out.getvalue())  # each one is a real flag of this command
+        names = {"--fx-wet": "wet", "--fx-feedback": "feedback"}
+        settings = {names.get(flag, flag[2:].replace("-", "_")): float(value) for flag, value in zip(words[::2], words[1::2])}
+        new = preview_fx_overrides(self.combo_plan(), 2, **settings)
+        self.assertEqual(new["events"][9]["fx_combo"]["outgoing_hold_beats"], 16)
+        self.assertIn("Echo and high-pass switch on 8 beats before the outgoing fade starts, with the outgoing fader at 100% "
+                      "and the incoming at 25%; wet 0.75, feedback 0.6", " ".join(describe(plan_audition(new, 2))))
+
     def test_bad_overlap_flags_fail_before_discovery(self):
         from hands.audition_transition import main
         with patch("hands.mixxx_control.discover_mixxx_control_port") as discover:

@@ -16,6 +16,12 @@ What that plays, in beats: deck 2 enters and rises over 32; deck 1 stays at
 full for the first 16, its Echo and high-pass come on after 8, and it leaves
 over the last 16.
 
+These settings are saved in the Say I plan (transitions 3 and 4) and in five
+transitions of `hip-hop-anthology-vol-01`, so those need no flags. The flags
+are for trying something else on a saved transition, or his setting on a
+combo 1 transition that does not have it yet. Forgot them? They are the last
+lines of `.venv/bin/python -m hands.audition_transition --help`.
+
 Every count below is beats back from the moment deck 1 is gone; its fade is
 the last 16.
 
@@ -34,6 +40,11 @@ the last 16.
 - Not liked, same pair, same evening: deck 2 up with the Echo only in the last
   8 beats of deck 1's fade (`--incoming-lead-beats 16` or `24` alone). Mixxx
   feeds a deck's Echo from behind its channel fader, so there it is buried.
+- For a new pair, choose the start beat first and leave the numbers alone:
+  keep deck 1's own fade-out and its last words clear of the Echo's start,
+  keep the two loops and count 1 in step, and let deck 2's beat or verse
+  arrive as deck 1 is gone. How that was done for six pairs:
+  [2026-12-24 night request](requirements/requests/2026-12-24-combo1-ernest-pick-in-the-plans.md).
 - The audition prints where the Echo switches on and where both faders stand
   then. Those are positions, not loudness.
 - Rebuild the player with `-p clawdj-cli`; `-p clawdj` builds only the library.
@@ -53,10 +64,12 @@ At Ernest's word combo 1 is now inside five blends of
 .venv/bin/python -m hands.audition_transition --plan hip-hop-anthology-vol-01 --transition 36
 ```
 
-- Each keeps its start beat and its incoming cue. The incoming rises over 16
-  counts; the outgoing stays up for 1 to 9 counts, then leaves over 16 with
-  the Echo and high-pass on its last 8. Where the record fades on its own
-  (36, 52, 68) the exit comes early, so the Echo has something to work on.
+- **Re-timed the same night to his setting** (cheat sheet above). They start
+  on beats 383, 264, 209, 352 and 288 of the outgoing song; each keeps its
+  incoming cue. The first version, that morning, had the Echo on the last 8
+  counts of the exit, where it is buried.
+- 53 used to put the new song's count 1 on the old one's count 3; it now lines
+  up. 99 used to sit 12 beats off the loop both versions share.
 - The decks are tempo-matched and beat-locked once (`tempo_lock`,
   `phase_lock`). Silent measurement: 0.00 ms between them through all five.
 - The old blend is kept in each event as `fx_combo_fallback`. In a full run
@@ -65,11 +78,14 @@ At Ernest's word combo 1 is now inside five blends of
   warning. An audition still stops on a failure.
 - A run may now hold twelve handoffs (it was two).
 - `python -m brain.backbeat_check --plan <slug>` now checks these blends too.
-- Useful audition flags: `--fx-wet .65` (the Echo is less exposed with the
-  incoming already up), `--incoming-fade-beats 24`.
+- A mix or audition started within about two seconds of another song used to
+  lose its combos, because Mixxx was still showing that song's name in its
+  window title. Fixed 2026-12-24.
 
-Pressing Build on that plan still loses hand edits, these included. What was
-measured, the two failures that were forced, and the limits:
+Pressing Build on that plan still loses hand edits, these included. Why each
+start beat, and what was measured:
+[2026-12-24 night request](requirements/requests/2026-12-24-combo1-ernest-pick-in-the-plans.md).
+How a long set carries a combo, and the two failures that were forced:
 [2026-12-24 anthology request](requirements/requests/2026-12-24-anthology-combo1-five-transitions.md).
 
 ## 2026-12-24 — Combo 1 without the silent gap (heard: neither version liked)
@@ -77,7 +93,8 @@ measured, the two failures that were forced, and the limits:
 Ernest heard the separated combo 1 exit on the rebuilt Mixxx and likes it, but
 between the two songs the sound drops away ("where'd the sound go"). He asked
 to bring deck 2 up as deck 1 comes down, or to run the Echo during a blend.
-Both can now be auditioned; the saved plan still holds the separated recipe.
+Both could be auditioned that morning; the plan kept the separated recipe until
+his own setting replaced it the same night.
 
 ```sh
 # deck 2 rises exactly as deck 1 falls (level dips about 3 dB halfway)

@@ -3,7 +3,10 @@
 Received: 2026-12-24. Action: add (plan edit, plus what a six-hour set needs
 before it can carry FX handoffs). Status: the plan is edited and every piece
 was run silently on the decks; **nobody has heard any of the five**. Branch
-`feat/anthology-combo1`.
+`feat/anthology-combo1`, merged to `master` the same day at Ernest's word.
+**The timing in the table below was replaced that night** by the setting he
+tuned on the Say I pair: `2026-12-24-combo1-ernest-pick-in-the-plans.md`. The
+rest (fallbacks, tempo match, limits of a long set) still holds.
 
 ## Original intent (exact)
 
@@ -93,8 +96,7 @@ Files: `Data/claw-dj-reviews/anthology-combo1-2026-12-24/`.
 - No listening verdict exists for any of the five, or for the fallback path.
 - Added the same evening: Ernest likes neither of the two overlapped Say I
   versions whose timing these five share, and by the same estimate the Echo
-  here is just as buried. Re-time them once he has picked a setting
-  (`2026-12-24-combo1-echo-while-held.md`).
+  here is just as buried. *Re-timed that night (see Status).*
 - Nos. 68 and 99 blend two versions that share a backing track. Two copies of
   the same sound a few milliseconds apart can sound hollow while both are
   loud. The old synced blends had the same property.

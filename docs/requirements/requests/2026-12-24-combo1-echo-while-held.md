@@ -133,6 +133,8 @@ it was restored only after all decks were confirmed stopped.
   authored that morning with A's and B's timing; the same estimate puts their
   Echo at -8 to -14 dB in its first bar and -19 to -26 dB in the second.
   Re-time them once Ernest has picked a setting here. They are not changed.
+  *Later the same night: he picked, and all five were re-timed to it
+  (`2026-12-24-combo1-ernest-pick-in-the-plans.md`).*
 - Saving a changed feedback into a plan means changing it on every combo 1
   event of that plan: one run shares one Echo recipe (`validate_events`).
 - Rebuild the player with `cargo build --release -p clawdj-cli --offline`.

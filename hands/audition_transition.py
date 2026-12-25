@@ -70,6 +70,9 @@ MAX_PREVIEW_HOLD_BEATS = 32
 MAX_PREVIEW_LEAD_BEATS = 48
 DEFAULT_LEAD_BARS = 8
 DEFAULT_TAIL_BARS = 16
+# Combo 1 as Ernest tuned it by ear on 2026-12-24 ("this sounds like fire and is fantastic"): where any combo 1
+# blend starts from ("highly suggested guidelines"). Ranges: top of docs/EXPERIMENTAL_FX_COMBOS.md.
+COMBO1_PICK = "--incoming-lead-beats 32 --incoming-fade-beats 32 --fx-lead-beats 24 --fx-wet .75 --fx-feedback .60"
 # Start half a beat before the lead-in downbeat, so the first beat_active edge
 # the body counter sees is that downbeat rather than a race with the seek.
 PREROLL_BEATS = 0.5
@@ -943,7 +946,11 @@ def _raise_interrupt(signum, frame) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Audition one planned transition live in Mixxx (lead-in, the real transition, a short tail)."
+        description="Audition one planned transition live in Mixxx (lead-in, the real transition, a short tail).",
+        epilog="Combo 1 (Echo) settings Ernest picked by ear on 2026-12-24; start any combo 1 blend from these:\n"
+               f"  {COMBO1_PICK}\n"
+               "What each one does, with its range: top of docs/EXPERIMENTAL_FX_COMBOS.md",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "--plan", default=None,
