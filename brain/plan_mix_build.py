@@ -1,6 +1,7 @@
 """Single plan-aware entry point for mix composition."""
 from __future__ import annotations
 
+import copy
 import json
 import os
 import tempfile
@@ -43,6 +44,25 @@ def check_segue_end(event: dict, outgoing_note: str, outgoing_label: str = "") -
         )
 
 
+def second_read(plan: dict) -> dict:
+    """The plan with the one-beat misses of the planner's own drum read settled.
+
+    The last thing that moves a blend, so it sees the plan as it will play. A
+    Build is worth more than this check: if it fails, the plan stays as it was.
+    """
+    from brain import backbeat_check
+
+    settled = copy.deepcopy(plan)
+    try:
+        said = backbeat_check.in_plain_words(backbeat_check.settle_new_build(settled))
+    except Exception as error:  # noqa: BLE001 - reported, and the finished plan is kept
+        print(f"  [backbeat] the second snare read failed ({type(error).__name__}: {error}); "
+              "every blend stays where the planner put it")
+        return plan
+    print(f"  [backbeat] {said}")
+    return settled
+
+
 def playlist_path(slug: str):
     return plan_paths.resolve(slug).playlist
 
@@ -51,7 +71,9 @@ def mix_plan_path(slug: str):
     return plan_paths.resolve(slug).mix_plan
 
 
-def build(slug: str, *, profile=None, dj_format=None, seconds_per_track=None, base_rev=None, **opts) -> dict:
+def build(
+    slug: str, *, profile=None, dj_format=None, seconds_per_track=None, base_rev=None, second_snare_read=True, **opts,
+) -> dict:
     paths = plan_paths.resolve(slug)
     inputs_before = plan_rev(paths)
     if base_rev is not None and base_rev != inputs_before.token:
@@ -148,6 +170,8 @@ def build(slug: str, *, profile=None, dj_format=None, seconds_per_track=None, ba
         for layer in mix_stem_layers.attach(plan, notes):
             state = "measured layer" if layer["measured"] else f"beatsync layer ({layer.get('reason')})"
             print(f"  [stems] {layer['vocal']} over {layer['instrumental']}: {state}")
+        if second_snare_read:
+            plan = second_read(plan)
         plan = upgrade(plan, paths.root / "advanced_mix.json", slug=slug)
         inputs_after = plan_rev(paths)
         if inputs_after.token != inputs_before.token:

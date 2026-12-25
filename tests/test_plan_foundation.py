@@ -278,6 +278,35 @@ class PlanFoundationTest(TestCase):
         self.assertEqual(result["events"][1]["technique"], "cut")
         self.assertEqual((result["version"], result["runtime"]["mixxx_control_port"]), (3, 10001))
 
+    def test_13a_build_ends_with_the_second_snare_read_unless_told_otherwise(self):
+        meta = self._plan("Second Read")
+        paths = plan_paths.resolve(meta.slug)
+        rows = [{"track_id": "a", "artist": "A", "title": "A", "bpm": 90, "key": "Am"}, {"track_id": "b", "artist": "B", "title": "B", "bpm": 91, "key": "Am"}]
+        paths.playlist.write_text(json.dumps(rows))
+        transition_overrides.upsert(meta.slug, TransitionOverride("a", "b", technique="cut", author=Author.HUMAN), plan_revision.file_rev(paths.transitions))
+        seen = []
+
+        def settle(plan):  # it must see the blends as they will play, stored edits included
+            seen.append(plan["events"][1]["technique"])
+            plan["backbeat_check"] = {"corrected": [1], "together": [], "apart": [], "unsure": [], "songs_not_measured": []}
+            return plan["backbeat_check"]
+
+        def fake_compose(**kwargs):
+            return {"version": 2, "track_count": 2, "tracks": rows, "segments": [{"technique": "blend", "beats": 16}], "events": [{"op": "load"}, {"op": "transition", "technique": "blend", "transition_beats": 16}]}
+        with patch.object(plan_mix_build, "compose_mix_plan", fake_compose), patch("brain.backbeat_check.settle_new_build", settle):
+            built = plan_mix_build.build(meta.slug)
+            self.assertEqual((seen, built["backbeat_check"]["corrected"]), (["cut"], [1]))
+            self.assertEqual(json.loads(paths.mix_plan.read_text())["backbeat_check"]["corrected"], [1])
+            self.assertNotIn("backbeat_check", plan_mix_build.build(meta.slug, second_snare_read=False))
+        self.assertEqual(seen, ["cut"])
+
+        def breaks(plan):
+            plan["events"].clear()
+            raise OSError("no disk")
+        with patch.object(plan_mix_build, "compose_mix_plan", fake_compose), patch("brain.backbeat_check.settle_new_build", breaks):
+            built = plan_mix_build.build(meta.slug)
+        self.assertEqual([event["op"] for event in built["events"]], ["load", "transition"])
+
     def test_13b_real_plan_build_preserves_complete_pool_and_atomic_bunch(self):
         meta = self._plan("Real Build")
         paths = plan_paths.resolve(meta.slug)

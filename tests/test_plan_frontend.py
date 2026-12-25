@@ -116,6 +116,28 @@ setImmediate(async () => {
         self.assertEqual(result.returncode, 0, result.stderr)
 
     @skipUnless(shutil.which("node"), "node is not installed")
+    def test_built_blends_say_what_the_second_snare_read_heard(self):
+        page = (WEB / "playlist.html").read_text()
+        source = page[page.index("const BACKBEAT_LABELS"):page.index("const providerState")]
+        script = r"""
+const assert = require('node:assert/strict');
+const esc = text => String(text);
+eval(process.argv[1].replace(/const /g, 'var '));
+const read = (corrected, together, apart, unsure, songs_not_measured = []) => ({corrected, together, apart, unsure, songs_not_measured});
+assert.equal(backbeatTotals({backbeat: {matched: 4, unverified: 2, listener_locked: 1}}), '4 matched · 2 unverified · 1 locked');
+assert.equal(backbeatTotals({backbeat: {matched: 4}, backbeat_check: read([3], [1, 2], [4], [5, 6], ['x'])}),
+  'snares together on 3, 1 of them after a small move · 3 to check by ear · 1 song not measured yet');
+assert.equal(backbeatTotals({backbeat: {matched: 4}, backbeat_check: read([], [], [], [1], ['x', 'y'])}), '4 matched · 0 unverified');
+assert.match(backbeatBadge({status: 'matched', second_read: 'unsure'}), /b45309.*check by ear/);
+assert.match(backbeatBadge({status: 'unverified', second_read: 'corrected'}), /^<span title.*snare ✓ · moved/);
+assert.match(backbeatBadge({status: 'matched', second_read: 'apart'}), /b45309.*snares apart/);
+assert.match(backbeatBadge({status: 'listener_locked', second_read: 'apart'}), /locked/);
+assert.match(backbeatBadge({status: 'matched'}), /snare ✓</);
+"""
+        result = subprocess.run([shutil.which("node"), "-e", script, source], capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @skipUnless(shutil.which("node"), "node is not installed")
     def test_song_note_editor_behavior(self):
         result = subprocess.run([shutil.which("node"), str(ROOT / "tests/song_notes_frontend.cjs")],
                                 cwd=ROOT, capture_output=True, text=True, check=False)

@@ -128,7 +128,7 @@ def cmd_build(args):
     slug = _active(args)
     return plan_mix_build.build(slug, profile=args.profile, dj_format=args.dj_format,
                                 order_engine=args.provider, mix_brief=args.brief,
-                                base_rev=args.base_rev)
+                                base_rev=args.base_rev, second_snare_read=args.second_snare_read)
 
 
 def cmd_log(args):
@@ -218,6 +218,8 @@ def parser():
     item = commands.add_parser("build"); item.add_argument("--plan"); item.add_argument("--profile", default="dj-showcase"); item.add_argument("--dj-format", default="none")
     item.add_argument("--provider", choices=["none", *sorted(llm_providers.PROVIDERS)], default="none")
     item.add_argument("--brief", default=""); item.add_argument("--base-rev")
+    item.add_argument("--no-second-snare-read", action="store_false", dest="second_snare_read",
+                      help="leave every blend where the planner's own drum read put it")
     item.set_defaults(func=cmd_build)
     item = commands.add_parser("log"); item.add_argument("--plan"); item.add_argument("--limit", type=int, default=50); item.add_argument("--actor"); item.add_argument("--author"); item.set_defaults(func=cmd_log)
     item = commands.add_parser("status"); _plan_json(item); item.set_defaults(func=cmd_status)

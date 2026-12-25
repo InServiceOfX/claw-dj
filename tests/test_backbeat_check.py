@@ -294,6 +294,114 @@ class BackbeatCheckTest(TestCase):
             row = run_check(self.combo_plan(anchor=400, **kw), planner=(1, 1, 0.6))[0]
             self.assertEqual(row["verdict"], "skipped", msg=str(kw))
 
+    def settle(self, the_plan, *, planner=None, with_frames=True, in_downbeat=0, in_bpm=90.0, stored=None):
+        """What a fresh Build does. The readers are those of run_check."""
+        out_parity, in_parity, confidence = planner or (0, 0, 0.0)
+        beat_phase = {
+            OUT_ID: {"snare_parity": out_parity, "confidence": confidence, "bpm": 90.0, "first_beat_seconds": 0.4},
+            IN_ID: {"snare_parity": in_parity, "confidence": confidence, "bpm": in_bpm, "first_beat_seconds": 0.2},
+        }
+        store = stored if stored is not None else {
+            OUT_ID: frames(bpm=90.0, first=0.4, downbeat_at=0, seconds=400.0),
+            IN_ID: frames(bpm=in_bpm, first=0.2, downbeat_at=in_downbeat, seconds=400.0),
+        }
+        the_plan["tracks"] = [{"track_id": track, "cue_seconds": 0.2, "bpm": in_bpm} for track in (OUT_ID, IN_ID)]
+        return backbeat_check.settle_new_build(
+            the_plan, stamp="2026-12-24", beat_phase=beat_phase, window_reader=lambda track, grid, beat: None,
+            frames_loader=store.get if with_frames else (lambda track: None))
+
+    def test_a_fresh_build_follows_the_second_read_even_against_the_drum_read(self):
+        for planner in (None, (1, 1, 0.6), (1, 0, 0.6)):  # no call, agrees, disagrees
+            with self.subTest(planner=planner):
+                the_plan = plan(anchor=401)
+                summary = self.settle(the_plan, planner=planner)
+                self.assertEqual((summary["corrected"], summary["together"], summary["songs_not_measured"]), ([1], [], []))
+                self.assertEqual(the_plan["events"][3]["moves"], ["sync", "snare_align", "crossfade"])
+                self.assertEqual(the_plan["events"][2]["backbeat"]["second_read"], "corrected")
+                self.assertIs(the_plan["backbeat_check"], summary)
+                self.assertIn("snares together on 1 blends (1 of them after a small move just now)", backbeat_check.in_plain_words(summary))
+                # Building on the result changes nothing more.
+                self.assertEqual(self.settle(the_plan, planner=planner)["together"], [1])
+
+    def test_a_fresh_build_never_moves_a_song_on_the_drum_read_alone(self):
+        the_plan = plan(anchor=401)
+        summary = self.settle(the_plan, planner=(1, 1, 0.9), with_frames=False)
+        self.assertEqual((summary["corrected"], summary["unsure"], len(summary["songs_not_measured"])), ([], [1], 2))
+        self.assertEqual(the_plan["events"][3]["moves"], ["sync", "crossfade"])
+
+    def test_a_fresh_build_keeps_what_an_ear_or_an_author_decided(self):
+        locked = plan(anchor=401, body_extra={"backbeat": {"status": "listener_locked"}})
+        self.assertEqual(self.settle(locked)["apart"], [1])
+        combo = self.combo_plan(anchor=401, hold=8, lead=24)
+        self.assertEqual(self.settle(combo)["apart"], [1])
+        self.assertEqual((locked["events"][3]["moves"], combo["events"][3]["moves"]), (["sync", "crossfade"], ["eq_restore"]))
+
+    def test_a_start_from_a_dj_note_stays_and_the_outgoing_song_leaves_a_beat_earlier(self):
+        for source in ("dj_notes", "guided_human_downbeat", "mandatory_start"):
+            with self.subTest(source):
+                the_plan = plan(anchor=401)
+                the_plan["events"][1]["cue_source"] = source
+                ride = the_plan["events"][2]
+                before = ride["beats"]
+                self.assertEqual(self.settle(the_plan)["corrected"], [1])
+                self.assertEqual(the_plan["events"][3]["moves"], ["sync", "crossfade"])
+                self.assertEqual((the_plan["events"][1]["cue_seconds"], the_plan["events"][1]["cue_beat_index"]), (0.2, 0))
+                self.assertEqual((ride["beats"], ride["phase_anchor"]["planned_anchor_beat_index"]), (before - 1, 400))
+                self.assertEqual((ride["phase_anchor"]["target_beat_mod4"], ride["phase_anchor"]["target_beat_parity"]), (0, 0))
+                self.assertIn("the outgoing song leaves 1 grid beat(s) earlier", ride["backbeat"]["checked"])
+
+    def test_write_on_a_built_mix_never_slides_a_start_from_a_dj_note(self):
+        the_plan = plan(anchor=401)
+        the_plan["events"][1]["cue_source"] = "dj_notes"
+        rows = run_check(the_plan, planner=(1, 1, 0.6))
+        self.assertEqual(rows[0]["verdict"], "apart")
+        self.assertEqual(backbeat_check.apply_fixes(the_plan, rows, stamp="x"), [])
+
+    def double_time_plan(self, *, cue_source="phrase_intro", following=None):
+        """An 85 BPM song gridded at 180 comes in on an off-beat; it later rides 200 grid beats."""
+        the_plan = plan(anchor=400, in_bpm=180.0)
+        the_plan["events"][1]["cue_source"] = cue_source
+        ride = {"op": "play_body", "deck": 2, "track_id": IN_ID, "beats": 200,
+                "phase_anchor": {"grid_bpm": 180.0, "first_beat_seconds": 0.2, "planned_anchor_beat_index": 264}, **(following or {})}
+        the_plan["events"] += [ride, {"op": "transition", "from_deck": 2, "to_deck": 1, "technique": "standard_blend",
+                                      "transition_beats": 32, "moves": ["fade"]}]
+        return the_plan
+
+    def settle_double_time(self, the_plan, downbeat_at):
+        stored = {OUT_ID: frames(bpm=90.0, first=0.4, downbeat_at=0, seconds=400.0),
+                  IN_ID: frames(bpm=180.0, first=0.2, downbeat_at=downbeat_at, beats_per_grid=2, seconds=400.0)}
+        return self.settle(the_plan, in_bpm=180.0, stored=stored)
+
+    def test_a_start_on_the_off_beat_of_a_double_time_grid_is_moved(self):
+        the_plan = self.double_time_plan()
+        summary = self.settle_double_time(the_plan, 3)
+        self.assertEqual((summary["corrected"], summary["apart"]), ([1], []))
+        self.assertEqual(the_plan["events"][3]["moves"], ["sync", "crossfade"])
+        load, ride = the_plan["events"][1], the_plan["events"][4]
+        self.assertEqual((load["cue_beat_index"], load["cue_source"]), (3, "phrase_intro+second_read"))
+        self.assertAlmostEqual(load["cue_seconds"], 0.2 + 3 * 60.0 / 180.0, places=3)
+        self.assertEqual(ride["beats"], 197)  # so the next blend still starts where it was planned
+        self.assertEqual(ride["phase_anchor"]["planned_anchor_beat_index"], 264)
+
+    def test_a_blend_out_of_a_double_time_grid_starts_a_little_earlier_or_later(self):
+        the_plan = plan(anchor=400, out_bpm=180.0)
+        stored = {OUT_ID: frames(bpm=180.0, first=0.4, downbeat_at=1, beats_per_grid=2, seconds=400.0),
+                  IN_ID: frames(bpm=90.0, first=0.2, downbeat_at=0, seconds=400.0)}
+        summary = self.settle(the_plan, stored=stored)
+        self.assertEqual((summary["corrected"], summary["apart"]), ([1], []))
+        ride = the_plan["events"][2]
+        moved = ride["phase_anchor"]["planned_anchor_beat_index"] - 400
+        self.assertIn(moved, (1, -1))
+        self.assertEqual(ride["beats"], 300 + moved)
+        self.assertEqual(ride["phase_anchor"]["target_beat_mod4"], (400 + moved) % 4)
+
+    def test_a_start_somebody_chose_is_reported_instead_of_moved(self):
+        for change in ({"cue_source": "dj_notes"}, {"following": {"trust_ride_beats": True}}, {"following": {"skip_beats": 32}}):
+            with self.subTest(change):
+                the_plan = self.double_time_plan(**change)
+                self.assertEqual(self.settle_double_time(the_plan, 3)["apart"], [1])
+                self.assertEqual((the_plan["events"][1]["cue_beat_index"], the_plan["events"][4]["beats"]), (0, 200))
+
     def test_neither_read_is_unknown(self):
         rows = run_check(plan(), planner=None, with_frames=False)
         self.assertEqual(rows[0]["verdict"], "unknown")

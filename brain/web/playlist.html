@@ -1026,7 +1026,7 @@
         `<span>profile <strong>${esc(profile.name || mixState.profile)}</strong></span>` +
         `<span>DJ format <strong>${esc(djFormat.label || djFormat.name || 'none')}</strong></span>` +
         `<span>model <strong>${esc(engine === 'none' ? 'graph optimizer only' : engine)}</strong></span>` +
-        `<span>backbeat <strong>${(summary.backbeat || {}).matched || 0} matched · ${(summary.backbeat || {}).unverified || 0} unverified${(summary.backbeat || {}).listener_locked ? ' · ' + summary.backbeat.listener_locked + ' locked' : ''}</strong></span>` +
+        `<span>backbeat <strong>${esc(backbeatTotals(summary))}</strong></span>` +
         `<span>brief tweaks: ${esc(adjustments)}</span>` +
         `<span>${esc(tech)}</span>` +
         (compliance ? `<span>format: ${esc(compliance)}</span>` : '') +
@@ -1061,9 +1061,28 @@
       listener_locked: ['locked', 'Ride locked by a listener-approved DJ note'],
       unverified: ['bar count only', 'Snare could not be verified on one side — listen to this blend'],
     };
+    // Build's last step: a second, independent snare read on the finished plan.
+    const SECOND_READ_LABELS = {
+      together: ['snare ✓', 'The second snare read hears the snares together'],
+      corrected: ['snare ✓ · moved', 'The second snare read heard the snares apart, so Build moved this start by a beat or so until they met. Nobody has heard it yet.'],
+      apart: ['snares apart', 'The second snare read hears the snares apart, and Build could not move them together. Listen to this blend.'],
+      unsure: ['check by ear', 'The second snare read cannot call this blend, and on its own the first one is often wrong. Listen to it.'],
+    };
+    function backbeatTotals(summary) {
+      const second = summary.backbeat_check;
+      const counts = summary.backbeat || {};
+      const locked = counts.listener_locked ? ` · ${counts.listener_locked} locked` : '';
+      if (!second || !(second.together.length + second.corrected.length)) return `${counts.matched || 0} matched · ${counts.unverified || 0} unverified${locked}`;
+      const listen = second.apart.length + second.unsure.length;
+      const unmeasured = second.songs_not_measured.length;
+      return `snares together on ${second.together.length + second.corrected.length}, ${second.corrected.length} of them after a small move · ${listen} to check by ear`
+        + (unmeasured ? ` · ${unmeasured} ${unmeasured === 1 ? 'song' : 'songs'} not measured yet` : '') + locked;
+    }
     function backbeatBadge(blend) {
       if (!blend) return '<span title="No backbeat data for this blend">—</span>';
-      const [label, hint] = BACKBEAT_LABELS[blend.status] || [blend.status, ''];
+      const second = blend.status !== 'listener_locked' && SECOND_READ_LABELS[blend.second_read];
+      const [label, hint] = second || BACKBEAT_LABELS[blend.status] || [blend.status, ''];
+      if (second) return `<span${['apart', 'unsure'].includes(blend.second_read) ? ' style="color:#b45309;font-weight:600"' : ''} title="${esc(hint)}">${esc(label)}</span>`;
       const cls = blend.status === 'unverified' ? ' style="color:#b45309;font-weight:600"' : '';
       return `<span${cls} title="${esc(hint + (blend.reason ? ' · ' + blend.reason : ''))}">${esc(label)}</span>`;
     }

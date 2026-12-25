@@ -213,8 +213,12 @@ class PlanIntegrationTest(TestCase):
             "--profile", "mix-to-listen", "--provider", "llama-server", "--base-rev", revision])
         with patch("brain.plan_mix_build.build", return_value={}) as build:
             plan_cli.cmd_build(args)
-        build.assert_called_once_with(meta.slug, profile="mix-to-listen", dj_format="none",
-                                      order_engine="llama-server", mix_brief="", base_rev=revision)
+        build.assert_called_once_with(meta.slug, profile="mix-to-listen", dj_format="none", order_engine="llama-server",
+                                      mix_brief="", base_rev=revision, second_snare_read=True)
+        args = plan_cli.parser().parse_args(["build", "--plan", meta.slug, "--no-second-snare-read"])
+        with patch("brain.plan_mix_build.build", return_value={}) as build:
+            plan_cli.cmd_build(args)
+        self.assertIs(build.call_args.kwargs["second_snare_read"], False)
 
     def test_stale_agent_build_refuses_before_model_or_artifact_write(self):
         from brain.plan_mix_build import build

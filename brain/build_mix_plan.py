@@ -3441,6 +3441,7 @@ def plan_summary(plan: dict, *, plan_path: Path | None = None) -> dict:
         "format_compliance": format_compliance,
         "cue_sources": cue_sources,
         "backbeat": backbeat_counts,
+        "backbeat_check": plan.get("backbeat_check"),
         "tracks": [
             {
                 "track_id": t.get("track_id"),

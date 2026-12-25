@@ -56,7 +56,9 @@ def read(frames, *, bpm: float, first_beat_seconds: float, start_beat: int, beat
     between = []
     for index in range(int(start_beat), int(start_beat) + int(beats)):
         seconds = float(first_beat_seconds) + index * period
-        if seconds < 0 or seconds * FPS >= len(down_logits) - 3:
+        if seconds * FPS >= len(down_logits) - 3:
+            break
+        if seconds < 0:
             continue
         slot = index % 8
         beat_sum[slot] += _sigmoid(_peak(beat_logits, seconds))
