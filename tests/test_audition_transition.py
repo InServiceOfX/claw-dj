@@ -847,13 +847,14 @@ element('audition-bar').querySelectorAll = selector =>
   selector === '[data-audition-step]' ? [nextButton] : [];
 const snapshot = {
   tracks: ['a', 'b', 'c'].map(track_id => ({track_id, title: `Song ${track_id}`})),
-  bunches: [], notes: [], segments: [], rev: 'r1', revs: {}, stale: true, artifact: {version: 1},
+  slug: 'saved-plan', bunches: [], notes: [], segments: [], rev: 'r1', revs: {}, stale: true, artifact: {version: 1},
 };
 const started = [];
 const playing = number => ({playing: true, phase: 'loading', transition: number, count: 3,
   from_label: 'Song b', to_label: 'Song c', from_track_id: 'b', to_track_id: 'c'});
 const context = vm.createContext({
   document: {getElementById: element, addEventListener() {}},
+  window: {addEventListener() {}},
   setTimeout() { return 1; }, clearTimeout() {},
   client: {
     async refreshPlan() { return snapshot; },

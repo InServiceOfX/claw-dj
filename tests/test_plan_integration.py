@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
-from brain import api_router, bunch_store, library_index, plan_cli, plan_mix_envelope, plan_notes, plan_paths, plan_revision, plan_store, transition_overrides
+from brain import api_router, bunch_store, collection_registry, library_index, plan_cli, plan_mix_envelope, plan_notes, plan_paths, plan_revision, plan_store, transition_overrides
 from brain.api import (
     api_bunch_item, api_bunches_collection, api_plan_arrange, api_plan_bunches,
     api_plan_detail, api_plan_duplicate, api_plan_journal, api_plan_notes,
@@ -33,6 +33,9 @@ class PlanIntegrationTest(TestCase):
             patch.object(bunch_store, "DEFAULT_INDEX", self.db),
             patch.object(plan_notes, "DEFAULT_INDEX", self.db),
             patch.object(library_index, "DEFAULT_INDEX", self.db),
+            # On a computer with a registered music drive these tests would
+            # otherwise read the real library and write their bunches into it.
+            patch.object(collection_registry, "DEFAULT_REGISTRY", self.root / "no-registry.json"),
         ]
         for item in self.patches:
             item.start()
@@ -197,7 +200,7 @@ class PlanIntegrationTest(TestCase):
 
     def test_cli_parser_exposes_every_required_command_family(self):
         command_names = set(plan_cli.parser()._subparsers._group_actions[0].choices)
-        self.assertEqual(command_names, {"list", "new", "switch", "show", "add", "remove", "move", "note", "transition", "mark", "bunch", "build", "log", "status"})
+        self.assertEqual(command_names, {"list", "new", "switch", "show", "add", "remove", "move", "note", "transition", "mark", "bunch", "build", "clip", "log", "status"})
         parsed = plan_cli.parser().parse_args(["transition", "set", "--from", "a", "--to", "b", "--note", "cut here", "--author", "llm", "--force"])
         self.assertEqual((parsed.transition_command, parsed.note, parsed.author), ("set", "cut here", "llm"))
 
