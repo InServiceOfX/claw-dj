@@ -50,6 +50,7 @@ class HandoffTests(unittest.TestCase):
             fx_combo=dict(name='echo_high_pass',effects_xml=str(manifest),wet=.5))
         self.real_child_execute=handoff.child_execute
         self.real_sources=handoff.sources
+        self.real_ui_labels=handoff.ui_labels
         self.originals=[(Path('/synthetic/A.wav'),213.44,44100,'hash'),(Path('/synthetic/B.wav'),211.36,44100,'hash')]
         self.api=Fake()
         for p in [patch.object(handoff,'sources',return_value=self.originals),patch.object(handoff,'ui_labels',return_value=['Echo']),patch.object(handoff.pp,'source_notes',return_value=''),patch.object(handoff.pp,'digest',return_value='hash'),patch.object(runner,'wait_for_source_anchor'),patch.object(runner,'wait_for_next_beat'),patch.object(runner,'read_source_clock',side_effect=[(190.3,.6),(190.45,.6)]),patch.object(handoff.subprocess,'run',return_value=Mock(returncode=0)),patch.object(handoff,'child_execute',side_effect=self.native_success)]:
@@ -197,6 +198,13 @@ class HandoffTests(unittest.TestCase):
         with patch.object(handoff,'ui_labels',return_value=['Not Echo']),redirect_stdout(io.StringIO()):
             with self.assertRaises(ValueError),handoff.session_for_events(self.api,[self.event],9995):pass
         self.assertEqual(self.api.get('[EffectRack1_EffectUnit2_Effect3]','loaded'),0)
+    def test_ui_labels_finds_the_window_while_a_song_is_in_its_title(self):
+        # Mixxx titles its window "<song> | Mixxx" while a deck plays and for about 2 s after it stops.
+        with patch.object(handoff.subprocess,'check_output',return_value='Filter, Echo, ---\n') as run:
+            self.assertEqual(self.real_ui_labels(),['Filter','Echo','---'])
+        script=run.call_args.args[0][2]
+        self.assertIn('first window whose name is "Mixxx" or name ends with "| Mixxx"',script)
+        self.assertNotIn('of window "Mixxx"',script)
     def test_native_clear_failure_is_reported_and_other_restorations_attempted(self):
         with redirect_stdout(io.StringIO()):
             session=handoff.Session(self.api,self.event,9995);session.enter()

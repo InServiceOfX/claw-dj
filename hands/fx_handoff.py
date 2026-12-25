@@ -189,7 +189,10 @@ def manifest_signature(path):
 
 
 def ui_labels():
-    return subprocess.check_output(['osascript','-e','tell application "System Events" to tell process "Mixxx" to get name of menu buttons of splitter group 1 of group 1 of window "Mixxx"'],text=True,timeout=5).strip().split(', ')
+    # While a deck plays, and for about 2 s after it stops, Mixxx titles its window "<song> | Mixxx". A run started
+    # right after another one found no window called just "Mixxx" and lost its combos (2026-12-24).
+    window='(first window whose name is "Mixxx" or name ends with "| Mixxx")'
+    return subprocess.check_output(['osascript','-e',f'tell application "System Events" to tell process "Mixxx" to get name of menu buttons of splitter group 1 of group 1 of {window}'],text=True,timeout=5).strip().split(', ')
 
 
 def child_execute(score,port,gate):
